@@ -36,24 +36,18 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
+
+import { Command } from "commander";
+import { PNG } from "pngjs";
+
+import { logger } from "../src/core/logger.mjs";
+import { isMainModule } from "../src/core/meta.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MARKER = 'import "./dmg-probe";';
 
-function values(argv, name) {
-  const found = [];
-  argv.forEach((entry, index) => { if (entry === name && argv[index + 1] !== undefined) found.push(argv[index + 1]); });
-  return found;
-}
-
-function single(argv, name, fallback = null) {
-  const found = values(argv, name);
-  return found.length > 0 ? found[found.length - 1] : fallback;
-}
-
 function fail(message) {
-  console.error(`error: ${message}`);
+  logger.error(`error: ${message}`);
   return 1;
 }
 
@@ -121,53 +115,11 @@ export function remove({ project }) {
 
 // ── collect ──────────────────────────────────────────────────────────────────
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buffer) {
-  let crc = 0xffffffff;
-  for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function chunk(type, data) {
-  const head = Buffer.alloc(8);
-  head.writeUInt32BE(data.length, 0);
-  head.write(type, 4, "ascii");
-  const tail = Buffer.alloc(4);
-  tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
-  return Buffer.concat([head, data, tail]);
-}
-
-/** An 8-bit RGB PNG from rows of RGBA pixels. */
+/** An 8-bit RGB PNG from rows of RGBA pixels, encoded with `pngjs`. */
 export function encodePng(width, height, rgba) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // colour type: RGB
-  const raw = Buffer.alloc(height * (1 + width * 3));
-  for (let row = 0; row < height; row += 1) {
-    const line = row * (1 + width * 3);
-    for (let column = 0; column < width; column += 1) {
-      const source = (row * width + column) * 4;
-      const target = line + 1 + column * 3;
-      raw[target] = rgba[source];
-      raw[target + 1] = rgba[source + 1];
-      raw[target + 2] = rgba[source + 2];
-    }
-  }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0)),
-  ]);
+  const png = new PNG({ width, height, colorType: 2, inputHasAlpha: true });
+  Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength).copy(png.data);
+  return PNG.sync.write(png, { colorType: 2, filterType: 0 });
 }
 
 /** What a saved frame shows, in numbers: how much of it differs from its most common colour. */
@@ -223,57 +175,80 @@ export function collect({ storage, out, label = "run" }) {
 
 // ── command line ─────────────────────────────────────────────────────────────
 
-function main(argv) {
-  const [command, ...rest] = argv;
-  if (command === "inject") {
-    const project = single(rest, "--project");
-    if (!project) return fail("inject needs --project <export>");
-    const captures = values(rest, "--capture").map(Number);
-    const finish = single(rest, "--finish");
-    const range = single(rest, "--capture-frames");
-    const config = inject({
-      project,
-      label: single(rest, "--label", "run"),
-      captures: captures.length > 0 ? captures : undefined,
-      captureFrames: range === null ? null : range.split("-").map(Number),
-      touches: values(rest, "--touch").map(parseTouch),
-      finishAt: finish === null ? undefined : Number(finish),
-      mute: !rest.includes("--audible"),
-      captureSize: Number(single(rest, "--capture-size", "720")),
-      storage: Object.fromEntries(values(rest, "--storage").map(parseStorage)),
-    });
-    console.log(`probe injected into ${resolve(project)}: ${JSON.stringify(config)}`);
-    console.log("This project is for the developer tool only; remove the probe before uploading.");
-    return 0;
-  }
-  if (command === "remove") {
-    const project = single(rest, "--project");
-    if (!project) return fail("remove needs --project <export>");
-    remove({ project });
-    console.log(`probe removed from ${resolve(project)}`);
-    return 0;
-  }
-  if (command === "collect") {
-    const storage = single(rest, "--storage");
-    const out = single(rest, "--out");
-    if (!storage || !out) return fail("collect needs --storage <simulator user data> and --out <folder>");
-    const result = collect({ storage, out, label: single(rest, "--label", "run") });
-    console.log(`run ${result.run}`);
-    console.log(result.log.trimEnd());
-    console.log("");
-    for (const frame of result.frames) {
-      console.log(`${frame.file}  ${frame.width}x${frame.height}  ${frame.colours} colours, ${Math.round(frame.drawnShare * 100)}% differs from the background ${frame.background}`);
-    }
-    if (result.summary) console.log(`summary: ${JSON.stringify(result.summary)}`);
-    return 0;
-  }
-  console.error("usage: node scripts/devtools_probe.mjs inject --project <export> [options]");
-  console.error("       node scripts/devtools_probe.mjs collect --storage <simulator user data> --out <folder>");
-  console.error("       node scripts/devtools_probe.mjs remove --project <export>");
-  return 2;
+function collectOption(value, previous) {
+  return [...previous, value];
 }
 
-if (process.argv[1] && process.argv[1].endsWith("devtools_probe.mjs")) {
+function main(argv) {
+  let exitCode = 0;
+  const program = new Command();
+  program
+    .name("devtools_probe")
+    .exitOverride()
+    .configureOutput({ writeErr: (message) => process.stderr.write(message) });
+
+  program
+    .command("inject")
+    .requiredOption("--project <export>", "Exported WeChat or Douyin project folder")
+    .option("--label <name>", "Run label", "run")
+    .option("--capture <ms>", "Capture timestamp in ms (repeatable)", collectOption, [])
+    .option("--capture-frames <first-last>", "Capture a frame range")
+    .option("--touch <spec>", "Touch event <type>:<x>,<y>@<ms> (repeatable)", collectOption, [])
+    .option("--finish <ms>", "Stop the probed run after ms")
+    .option("--audible", "Keep audio unmuted")
+    .option("--capture-size <pixels>", "Longer side of saved frames in pixels", "720")
+    .option("--storage <key=value>", "Pre-populate host storage (repeatable)", collectOption, [])
+    .action((options) => {
+      const captures = options.capture.map(Number);
+      const config = inject({
+        project: options.project,
+        label: options.label,
+        captures: captures.length > 0 ? captures : undefined,
+        captureFrames: options.captureFrames === undefined ? null : options.captureFrames.split("-").map(Number),
+        touches: options.touch.map(parseTouch),
+        finishAt: options.finish === undefined ? undefined : Number(options.finish),
+        mute: !options.audible,
+        captureSize: Number(options.captureSize),
+        storage: Object.fromEntries(options.storage.map(parseStorage)),
+      });
+      logger.log(`probe injected into ${resolve(options.project)}: ${JSON.stringify(config)}`);
+      logger.log("This project is for the developer tool only; remove the probe before uploading.");
+    });
+
+  program
+    .command("remove")
+    .requiredOption("--project <export>", "Exported project folder")
+    .action((options) => {
+      remove({ project: options.project });
+      logger.log(`probe removed from ${resolve(options.project)}`);
+    });
+
+  program
+    .command("collect")
+    .requiredOption("--storage <dir>", "Simulator user data folder")
+    .requiredOption("--out <folder>", "Output folder")
+    .option("--label <name>", "Run label", "run")
+    .action((options) => {
+      const result = collect({ storage: options.storage, out: options.out, label: options.label });
+      logger.log(`run ${result.run}`);
+      logger.log(result.log.trimEnd());
+      logger.log("");
+      for (const frame of result.frames) {
+        logger.log(`${frame.file}  ${frame.width}x${frame.height}  ${frame.colours} colours, ${Math.round(frame.drawnShare * 100)}% differs from the background ${frame.background}`);
+      }
+      if (result.summary) logger.log(`summary: ${JSON.stringify(result.summary)}`);
+    });
+
+  try {
+    program.parse(argv, { from: "user" });
+  } catch (error) {
+    if (error && error.code === "commander.helpDisplayed") return 0;
+    exitCode = error && typeof error.exitCode === "number" ? Math.min(2, error.exitCode) : 2;
+  }
+  return exitCode;
+}
+
+if (isMainModule(import.meta.url)) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {

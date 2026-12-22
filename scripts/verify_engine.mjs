@@ -8,8 +8,8 @@
  * dmengine_release.wasm) from d.defold.com and dmloader.js from the Defold
  * source tree at that tag, then runs the exporter's own checks on them:
  *
- *   - the loader and glue contract (src/engine_module.mjs)
- *   - the WebAssembly feature scan (src/wasm_features.mjs)
+ *   - the loader and glue contract (src/engine/module_composer.mjs)
+ *   - the WebAssembly feature scan (src/engine/wasm_scanner.mjs)
  *   - a full export for every platform, including the sloppy and strict
  *     compile check of the composed module
  *
@@ -23,69 +23,62 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { exportMiniGame, inspectBundle } from "../src/exporter.mjs";
+import { Command } from "commander";
+
+import { logger } from "../src/core/logger.mjs";
+import { formatBytes } from "../src/core/meta.mjs";
+import { MiniGameExporter } from "../src/exporter/exporter.mjs";
 import { PLATFORM_NAMES } from "../src/platforms.mjs";
-import { formatBytes } from "../src/util.mjs";
-import { makeBundle } from "../test/helpers/bundle_fixture.mjs";
+import { DefoldReleaseClient, writeSyntheticBundle } from "./lib/defold_release.mjs";
 
-const LOADER_PATHS = [
-  "com.dynamo.cr/com.dynamo.cr.bob/src/com/dynamo/bob/bundle/resources/web/dmloader.js",
-  "com.dynamo.cr/com.dynamo.cr.bob/src/com/dynamo/bob/bundle/resources/jsweb/dmloader.js",
-];
-
-function argument(name) {
-  const index = process.argv.indexOf(name);
-  return index === -1 ? null : process.argv[index + 1];
-}
-
-async function download(url, { binary = false, optional = false } = {}) {
-  const response = await fetch(url);
-  if (!response.ok) {
-    if (optional) return null;
-    throw new Error(`GET ${url} → ${response.status}`);
-  }
-  return binary ? Buffer.from(await response.arrayBuffer()) : response.text();
-}
+const client = new DefoldReleaseClient();
+const exporter = new MiniGameExporter();
 
 async function main() {
-  const version = argument("--version");
+  const program = new Command();
+  program
+    .name("verify_engine")
+    .option("--version <version>", "Defold version")
+    .option("--sha1 <sha1>", "Engine SHA1")
+    .option("--channel <channel>", "stable | beta | alpha", "stable")
+    .option("--keep <dir>", "Directory to keep downloaded artefacts")
+    .exitOverride();
+  try {
+    program.parse(process.argv.slice(2), { from: "user" });
+  } catch (error) {
+    if (error && error.code === "commander.helpDisplayed") return 0;
+    return 2;
+  }
+  const values = program.opts();
+  const version = values.version;
   if (!version) {
-    console.error("usage: node scripts/verify_engine.mjs --version <defold version> [--sha1 <sha1>] [--channel stable|beta|alpha] [--keep <dir>]");
+    logger.error("usage: node scripts/verify_engine.mjs --version <defold version> [--sha1 <sha1>] [--channel stable|beta|alpha] [--keep <dir>]");
     return 2;
   }
   // Releases are published per channel. A pre-release build is only found
   // under its own channel, and its loader only under its commit, not a tag.
-  const channel = argument("--channel") || "stable";
+  const channel = values.channel || "stable";
   if (!["stable", "beta", "alpha"].includes(channel)) {
-    console.error(`unknown channel '${channel}'; use stable, beta, or alpha`);
+    logger.error(`unknown channel '${channel}'; use stable, beta, or alpha`);
     return 2;
   }
-  let sha1 = argument("--sha1");
+  let sha1 = values.sha1;
   if (!sha1) {
-    const info = JSON.parse(await download(`https://d.defold.com/${channel}/info.json`));
+    const info = await client.fetchReleaseInfo(channel);
     if (info.version !== version) {
-      console.error(`the current ${channel} release is ${info.version}; pass --sha1 for ${version}`);
+      logger.error(`the current ${channel} release is ${info.version}; pass --sha1 for ${version}`);
       return 2;
     }
     sha1 = info.sha1;
   }
 
-  const keep = argument("--keep");
+  const keep = values.keep;
   const work = keep ? resolve(keep) : mkdtempSync(join(tmpdir(), "dmg-verify-"));
   mkdirSync(work, { recursive: true });
   try {
-    const base = `https://d.defold.com/archive/${channel}/${sha1}/engine/wasm-web`;
-    console.log(`Defold ${version} (${sha1})${channel === "stable" ? "" : `, ${channel} channel`}`);
-    const glue = await download(`${base}/dmengine_release.js`);
-    const wasm = await download(`${base}/dmengine_release.wasm`, { binary: true });
-    let loaderTemplate = null;
-    for (const ref of [version, sha1]) {
-      for (const path of LOADER_PATHS) {
-        loaderTemplate = await download(`https://raw.githubusercontent.com/defold/defold/${ref}/${path}`, { optional: true });
-        if (loaderTemplate) break;
-      }
-      if (loaderTemplate) break;
-    }
+    logger.log(`Defold ${version} (${sha1})${channel === "stable" ? "" : `, ${channel} channel`}`);
+    const { glue, wasm } = await client.fetchEngine(channel, sha1);
+    const loaderTemplate = await client.fetchLoaderTemplate([version, sha1]);
     if (!loaderTemplate) throw new Error(`dmloader.js was not found in the Defold source tree at tag ${version} or commit ${sha1}`);
     if (keep) {
       writeFileSync(join(work, "dmengine_release.js"), glue);
@@ -94,33 +87,39 @@ async function main() {
     }
 
     // A bundle with the real loader, glue, and binary; only the archive is filler.
-    const bundle = makeBundle({
-      directory: join(work, "bundle"), exeName: "StockEngine", glue, wasm, loaderTemplate, engineVersion: version,
+    const bundle = writeSyntheticBundle({
+      directory: join(work, "bundle"),
+      exeName: "StockEngine",
+      glue,
+      wasm,
+      loaderTemplate,
+      engineVersion: version,
+      sdkSha1: sha1,
     });
-    const inspection = inspectBundle(bundle.directory);
+    const inspection = exporter.inspect(bundle.directory);
     const features = Object.keys(inspection.scan.features).filter((name) => inspection.scan.features[name]);
-    console.log(`  engine binary   ${formatBytes(wasm.length)}, ${inspection.scan.functions.defined} functions, all decoded: ${inspection.scan.complete}`);
-    console.log(`  wasm features   ${features.join(", ") || "none"}; blocking: ${inspection.scan.blocking.join(", ") || "none"}`);
-    console.log(`  memory          ${JSON.stringify(inspection.scan.memory)}`);
+    logger.log(`  engine binary   ${formatBytes(wasm.length)}, ${inspection.scan.functions.defined} functions, all decoded: ${inspection.scan.complete}`);
+    logger.log(`  wasm features   ${features.join(", ") || "none"}; blocking: ${inspection.scan.blocking.join(", ") || "none"}`);
+    logger.log(`  memory          ${JSON.stringify(inspection.scan.memory)}`);
     if (!inspection.policy.ok) {
-      for (const error of inspection.policy.errors) console.error(`  blocked         ${error}`);
+      for (const error of inspection.policy.errors) logger.error(`  blocked         ${error}`);
       return 1;
     }
 
     let report = null;
     for (const platform of PLATFORM_NAMES) {
-      const result = exportMiniGame({
+      const result = exporter.export({
         bundleDir: bundle.directory, platform, appId: "verify", outputDir: join(work, `out-${platform}`),
       });
       report = result;
-      console.log(`  ${platform.padEnd(15)} main ${formatBytes(result.sizes.main)}, engine binary packaged ${formatBytes(result.sizes.wasmPackaged)}`);
+      logger.log(`  ${platform.padEnd(15)} main ${formatBytes(result.sizes.main)}, engine binary packaged ${formatBytes(result.sizes.wasmPackaged)}`);
     }
-    console.log(`  engine module   ${formatBytes(report.sizes.engineModule)}, eval sites ${report.report.engineModule.evalSites}, `
+    logger.log(`  engine module   ${formatBytes(report.sizes.engineModule)}, eval sites ${report.report.engineModule.evalSites}, `
       + `strict-mode rewrites ${report.report.engineModule.duplicateParameterRewrites}`);
-    console.log("  contract        matched; the composed module parses in sloppy and strict mode");
-    console.log("");
-    console.log("support-matrix.json entry:");
-    console.log(JSON.stringify({
+    logger.log("  contract        matched; the composed module parses in sloppy and strict mode");
+    logger.log("");
+    logger.log("support-matrix.json entry:");
+    logger.log(JSON.stringify({
       defoldVersion: version,
       engineSha1: sha1,
       variant: "release",
@@ -146,6 +145,6 @@ async function main() {
 }
 
 main().then((code) => { process.exitCode = code; }, (error) => {
-  console.error(`error: ${error.message}`);
+  logger.error(`error: ${error.message}`);
   process.exitCode = 1;
 });

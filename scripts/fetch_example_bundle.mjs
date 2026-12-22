@@ -22,43 +22,30 @@
  * Nothing is executed here. The files are downloaded and written to disk.
  */
 
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { renderMustache } from "../test/helpers/bundle_fixture.mjs";
+import { Command } from "commander";
+import ini from "ini";
+
+import { logger } from "../src/core/logger.mjs";
+import { sha1 } from "../src/core/meta.mjs";
+import { DefoldReleaseClient, renderMustache } from "./lib/defold_release.mjs";
 
 const SITE = "https://defold.com";
-const LOADER_PATHS = [
-  "com.dynamo.cr/com.dynamo.cr.bob/src/com/dynamo/bob/bundle/resources/web/dmloader.js",
-  "com.dynamo.cr/com.dynamo.cr.bob/src/com/dynamo/bob/bundle/resources/jsweb/dmloader.js",
-];
-
-function argument(name) {
-  const index = process.argv.indexOf(name);
-  return index === -1 ? null : process.argv[index + 1];
-}
-
-async function download(url, { binary = false, optional = false } = {}) {
-  const response = await fetch(url);
-  if (!response.ok) {
-    if (optional) return null;
-    throw new Error(`GET ${url} → ${response.status}`);
-  }
-  return binary ? Buffer.from(await response.arrayBuffer()) : response.text();
-}
-
-const sha1 = (data) => createHash("sha1").update(data).digest("hex");
+const client = new DefoldReleaseClient();
+const download = (url, options) => client.download(url, options);
 
 /** game.projectc is the project's settings as an ini file. */
 function parseProject(text) {
+  const parsed = ini.parse(text);
   const settings = {};
-  let section = "";
-  for (const line of text.split("\n")) {
-    const header = /^\[([\w.]+)\]\s*$/.exec(line);
-    if (header) { section = header[1]; continue; }
-    const pair = /^([\w.]+)\s*=\s*(.*)$/.exec(line);
-    if (pair) settings[`${section}.${pair[1]}`] = pair[2].trim();
+  for (const [section, entries] of Object.entries(parsed)) {
+    if (entries && typeof entries === "object") {
+      for (const [key, value] of Object.entries(entries)) {
+        settings[`${section}.${key}`] = String(value).trim();
+      }
+    }
   }
   return settings;
 }
@@ -70,16 +57,27 @@ function field(loader, name) {
 }
 
 async function main() {
-  const example = argument("--example");
-  const out = argument("--out");
+  const program = new Command();
+  program
+    .name("fetch_example_bundle")
+    .option("--example <category/name>", "Example path on defold.com/examples/")
+    .option("--out <folder>", "Empty destination folder")
+    .exitOverride();
+  try {
+    program.parse(process.argv.slice(2), { from: "user" });
+  } catch (error) {
+    if (error && error.code === "commander.helpDisplayed") return 0;
+    return 2;
+  }
+  const { example, out } = program.opts();
   if (!example || !out || !/^[\w-]+\/[\w-]+$/.test(example)) {
-    console.error("usage: node scripts/fetch_example_bundle.mjs --example <category>/<name> --out <folder>");
-    console.error("       for example --example sprite/flip; see https://defold.com/examples/");
+    logger.error("usage: node scripts/fetch_example_bundle.mjs --example <category>/<name> --out <folder>");
+    logger.error("       for example --example sprite/flip; see https://defold.com/examples/");
     return 2;
   }
   const directory = resolve(out);
   if (existsSync(directory) && readdirSync(directory).length > 0) {
-    console.error(`${directory} is not empty; choose a new folder`);
+    logger.error(`${directory} is not empty; choose a new folder`);
     return 2;
   }
 
@@ -94,14 +92,7 @@ async function main() {
   const glue = await download(new URL(field(siteLoader, "wasmjs_file"), SITE).href);
   const wasm = await download(new URL(field(siteLoader, "wasm_file"), SITE).href, { binary: true });
 
-  let template = null;
-  for (const ref of [engineVersion, engineSha1]) {
-    for (const path of LOADER_PATHS) {
-      template = await download(`https://raw.githubusercontent.com/defold/defold/${ref}/${path}`, { optional: true });
-      if (template) break;
-    }
-    if (template) break;
-  }
+  const template = await client.fetchLoaderTemplate([engineVersion, engineSha1]);
   if (!template) throw new Error(`Defold's dmloader.js was not found at ${engineVersion} or ${engineSha1}`);
 
   const description = await download(`${base}/archive/archive_files.json`);
@@ -170,15 +161,15 @@ async function main() {
     `<!DOCTYPE html><html><body><canvas id="canvas"></canvas><script src="dmloader.js"></script>`
     + `<script>EngineLoader.load("canvas", "${exeName}");</script></body></html>\n`);
 
-  console.log(`Defold example ${example}: "${setting("project.title", exeName)}", main collection ${setting("bootstrap.main_collection", "?")}`);
-  console.log(`  engine   Defold ${engineVersion} (${engineSha1}), ${wasm.length} byte binary, ${glueBuffer.length} byte glue`);
-  console.log(`  archive  ${archive.total_size} bytes in ${archive.content.length} files`);
-  console.log(`  display  ${view["display.width"]}x${view["display.height"]}, high dpi ${view["display.high_dpi"] === 1 ? "on" : "off"}, heap ${view.DEFOLD_HEAP_SIZE / 1048576} MB`);
-  console.log(`  bundle   ${directory}`);
+  logger.log(`Defold example ${example}: "${setting("project.title", exeName)}", main collection ${setting("bootstrap.main_collection", "?")}`);
+  logger.log(`  engine   Defold ${engineVersion} (${engineSha1}), ${wasm.length} byte binary, ${glueBuffer.length} byte glue`);
+  logger.log(`  archive  ${archive.total_size} bytes in ${archive.content.length} files`);
+  logger.log(`  display  ${view["display.width"]}x${view["display.height"]}, high dpi ${view["display.high_dpi"] === 1 ? "on" : "off"}, heap ${view.DEFOLD_HEAP_SIZE / 1048576} MB`);
+  logger.log(`  bundle   ${directory}`);
   return 0;
 }
 
 main().then((code) => { process.exitCode = code; }, (error) => {
-  console.error(`error: ${error.message}`);
+  logger.error(`error: ${error.message}`);
   process.exitCode = 1;
 });

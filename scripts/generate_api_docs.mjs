@@ -10,7 +10,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { REPO_ROOT } from "../src/util.mjs";
+import { readText } from "../src/core/fs.mjs";
+import { logger } from "../src/core/logger.mjs";
+import { REPO_ROOT, isMainModule } from "../src/core/meta.mjs";
 import { readLuaApi } from "./lib/lua_api.mjs";
 
 const PAYMENT = "| WeChat | `wx.requestMidasPayment` |\n| Douyin | `tt.requestGamePayment` |\n| TikTok | `TTMinis.game.pay` |";
@@ -60,20 +62,20 @@ export function renderApi(language) {
 
 const targets = [["en", "API.md"], ["zh", "API_zh.md"]];
 
-if (process.argv[1] && process.argv[1].endsWith("generate_api_docs.mjs")) {
+if (isMainModule(import.meta.url)) {
   const check = process.argv.includes("--check");
   let stale = false;
   for (const [language, file] of targets) {
     const path = join(REPO_ROOT, "docs", file);
     const text = renderApi(language);
     if (check) {
-      if (!existsSync(path) || readFileSync(path, "utf8").replace(/\r\n/g, "\n") !== text) {
-        console.error(`docs/${file} is out of date; run node scripts/generate_api_docs.mjs`);
+      if (!existsSync(path) || readText(path) !== text) {
+        logger.error(`docs/${file} is out of date; run node scripts/generate_api_docs.mjs`);
         stale = true;
       }
     } else {
       writeFileSync(path, text);
-      console.log(`wrote docs/${file}`);
+      logger.log(`wrote docs/${file}`);
     }
   }
   if (stale) process.exitCode = 1;

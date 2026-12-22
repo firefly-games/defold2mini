@@ -15,10 +15,12 @@
  * if it had.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { loadSupportMatrix, REPO_ROOT } from "../src/util.mjs";
+import { readText } from "../src/core/fs.mjs";
+import { logger } from "../src/core/logger.mjs";
+import { REPO_ROOT, isMainModule, loadSupportMatrix } from "../src/core/meta.mjs";
 
 export const IMAGE_DIRECTORY = "docs/images";
 export const LANGUAGES = ["zh", "en"];
@@ -558,20 +560,20 @@ export function renderFigures(matrix = loadSupportMatrix()) {
   return figures;
 }
 
-if (process.argv[1] && process.argv[1].endsWith("generate_diagrams.mjs")) {
+if (isMainModule(import.meta.url)) {
   const check = process.argv.includes("--check");
   let stale = false;
   mkdirSync(join(REPO_ROOT, IMAGE_DIRECTORY), { recursive: true });
   for (const figure of renderFigures()) {
     const file = join(REPO_ROOT, figure.path);
     if (check) {
-      if (!existsSync(file) || readFileSync(file, "utf8").replace(/\r\n/g, "\n") !== figure.svg) {
-        console.error(`${figure.path} is out of date; run node scripts/generate_diagrams.mjs`);
+      if (!existsSync(file) || readText(file) !== figure.svg) {
+        logger.error(`${figure.path} is out of date; run node scripts/generate_diagrams.mjs`);
         stale = true;
       }
     } else {
       writeFileSync(file, figure.svg);
-      console.log(`wrote ${figure.path} (${figure.width}x${figure.height})`);
+      logger.log(`wrote ${figure.path} (${figure.width}x${figure.height})`);
     }
   }
   if (stale) process.exitCode = 1;

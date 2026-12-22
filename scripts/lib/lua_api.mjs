@@ -4,10 +4,10 @@
  * Lua source stays the single place where a function is described.
  */
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { REPO_ROOT } from "../../src/util.mjs";
+import { readText } from "../../src/core/fs.mjs";
+import { REPO_ROOT } from "../../src/core/meta.mjs";
 
 const SECTION_RULE = /^-- -{20,}$/;
 
@@ -15,7 +15,7 @@ const SECTION_RULE = /^-- -{20,}$/;
  * @returns {{ groups: { title: string, functions: object[] }[], methods: object[], count: number }}
  */
 export function readLuaApi(path = join(REPO_ROOT, "minigame", "minigame.lua")) {
-  const lines = readFileSync(path, "utf8").replace(/\r\n/g, "\n").split("\n");
+  const lines = readText(path).split("\n");
   const groups = [{ title: "Setup", functions: [] }];
   const methods = [];
   let comment = [];
