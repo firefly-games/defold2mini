@@ -25,6 +25,13 @@ export function slugify(text) {
     .replace(/\s/g, "-");
 }
 
+const UNSAFE_URL_SCHEME = /^(?:javascript|vbscript|data):/i;
+
+function sanitizeUrl(url) {
+  const cleaned = String(url).replace(/[\u0000-\u001f\u007f\s]+/g, "");
+  return UNSAFE_URL_SCHEME.test(cleaned) ? "" : String(url);
+}
+
 /**
  * @param {string} text inline Markdown
  * @param {(href: string) => string} resolveLink
@@ -38,11 +45,11 @@ export function renderInline(text, resolveLink = (href) => href) {
   });
   out = escapeHtml(out);
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => {
-    const target = resolveLink(src.replace(/&amp;/g, "&"));
+    const target = sanitizeUrl(resolveLink(src.replace(/&amp;/g, "&")));
     return `<img src="${escapeHtml(target)}" alt="${alt}" />`;
   });
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-    const target = resolveLink(href.replace(/&amp;/g, "&"));
+    const target = sanitizeUrl(resolveLink(href.replace(/&amp;/g, "&")));
     const external = /^https?:/.test(target);
     return `<a href="${escapeHtml(target)}"${external ? ' rel="noopener"' : ""}>${label}</a>`;
   });

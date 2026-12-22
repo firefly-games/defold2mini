@@ -82,3 +82,10 @@ test("HTML comments are dropped and multi-line paragraphs are joined", () => {
   const html = renderMarkdown("<!-- generated -->\n\nline one\nline two\n");
   assert.equal(html, "<p>line one line two</p>");
 });
+
+test("unsafe URL schemes in links and images are stripped", () => {
+  assert.equal(renderInline("[click](javascript:void)"), '<a href="">click</a>');
+  assert.equal(renderInline("[click](JavaScript:void)"), '<a href="">click</a>');
+  assert.equal(renderInline("![img](data:text/html,<script>)"), '<img src="" alt="img" />');
+  assert.equal(renderInline("[mail](mailto:hi@example.com)"), '<a href="mailto:hi@example.com">mail</a>');
+});
