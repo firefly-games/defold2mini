@@ -28,8 +28,33 @@ function send(response, status, text) {
   response.end(text);
 }
 
+function parseRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+  if (!match || (match[1] === "" && match[2] === "")) return null;
+  let start;
+  let end;
+  if (match[1] === "") {
+    const suffix = Number(match[2]);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return null;
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === "" ? size - 1 : Math.min(Number(match[2]), size - 1);
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= size || start > end) {
+    return null;
+  }
+  return { start, end };
+}
+
 function handler(root) {
   return (request, response) => {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" });
+      response.end("Method not allowed");
+      return;
+    }
     let pathname;
     try {
       pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -55,8 +80,36 @@ function handler(root) {
       send(response, 404, "Not found");
       return;
     }
-    response.writeHead(200, { "Content-Type": TYPES[extname(file)] || "application/octet-stream" });
-    createReadStream(file).pipe(response);
+    const { size } = statSync(file);
+    const contentType = TYPES[extname(file)] || "application/octet-stream";
+    let status = 200;
+    const headers = { "Content-Type": contentType, "Accept-Ranges": "bytes", "Content-Length": size };
+    let streamOptions;
+
+    if (request.headers.range) {
+      const range = parseRange(request.headers.range, size);
+      if (!range) {
+        response.writeHead(416, { "Content-Range": `bytes */${size}`, "Content-Type": "text/plain; charset=utf-8" });
+        response.end("Range not satisfiable");
+        return;
+      }
+      status = 206;
+      headers["Content-Range"] = `bytes ${range.start}-${range.end}/${size}`;
+      headers["Content-Length"] = range.end - range.start + 1;
+      streamOptions = { start: range.start, end: range.end };
+    }
+
+    response.writeHead(status, headers);
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
+    const stream = createReadStream(file, streamOptions);
+    stream.on("error", () => {
+      if (!response.headersSent) send(response, 500, "Internal server error");
+      else response.destroy();
+    });
+    stream.pipe(response);
   };
 }
 

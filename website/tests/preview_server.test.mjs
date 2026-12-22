@@ -26,21 +26,27 @@ after(() => {
 });
 
 /** A raw request: the path is sent as written, without client-side normalisation. */
-function get(port, path, host = "127.0.0.1") {
+function sendRequest(port, path, { host = "127.0.0.1", method = "GET", headers = {} } = {}) {
   return new Promise((done, fail) => {
-    const call = request({ host, port, path, method: "GET" }, (response) => {
+    const call = request({ host, port, path, method, headers }, (response) => {
       const chunks = [];
       response.on("data", (chunk) => chunks.push(chunk));
-      response.on("end", () => done({
-        status: response.statusCode,
-        headers: response.headers,
-        body: Buffer.concat(chunks).toString("utf8"),
-      }));
+      response.on("end", () => {
+        const buffer = Buffer.concat(chunks);
+        done({
+          status: response.statusCode,
+          headers: response.headers,
+          body: buffer.toString("utf8"),
+          buffer,
+        });
+      });
     });
     call.on("error", fail);
     call.end();
   });
 }
+
+const get = (port, path, host = "127.0.0.1") => sendRequest(port, path, { host });
 
 /** Another program's server: listens the way dev servers do, on every address. */
 function foreignServer() {
@@ -149,4 +155,23 @@ test("refuses to start without a built site, and rejects a bad port", async () =
 
 test("the default port is not one that common tools use", () => {
   for (const common of [3000, 4173, 5173, 8000, 8080]) assert.notEqual(DEFAULT_PORT, common);
+});
+
+test("supports HEAD requests and HTTP Range requests for video seeking", async (t) => {
+  const server = await startPreviewServer({ root, port: 47931 });
+  t.after(() => server.close());
+
+  const head = await sendRequest(server.port, "/videos/island.mp4", { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers["accept-ranges"], "bytes");
+  assert.ok(Number(head.headers["content-length"]) > 100);
+  assert.equal(head.buffer.length, 0);
+
+  const partial = await sendRequest(server.port, "/videos/island.mp4", { headers: { Range: "bytes=0-15" } });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.buffer.length, 16);
+  assert.match(partial.headers["content-range"], /^bytes 0-15\/\d+$/);
+
+  const invalid = await sendRequest(server.port, "/videos/island.mp4", { headers: { Range: "bytes=999999999-" } });
+  assert.equal(invalid.status, 416);
 });
