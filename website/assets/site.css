@@ -280,3 +280,8 @@ pre code { padding: 0; background: none; font-size: 0.86rem; overflow-wrap: norm
 }
 
 .table-wrap.wide td:first-child { white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .button:hover { transform: none; }
+}
