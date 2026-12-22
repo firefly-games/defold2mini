@@ -8,7 +8,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } from "node:zlib";
 
 import { readBundle } from "./bundle.mjs";
@@ -16,12 +16,13 @@ import { composeEngineModule } from "./engine_module.mjs";
 import { MANIFEST_NAME, publish } from "./output_guard.mjs";
 import { getPlatform } from "./platforms.mjs";
 import {
-  ExportError, REPO_ROOT, formatBytes, isDirectory, isInside, listFiles, loadSupportMatrix,
+  ExportError, REPO_ROOT, formatBytes, isDirectory, isFile, isInside, listFiles, loadSupportMatrix,
 } from "./util.mjs";
 import { evaluateWasmScan, scanWasm } from "./wasm_features.mjs";
 
 const RUNTIME_ROOT = join(REPO_ROOT, "runtime");
 const ENGINE_SUBPACKAGE = "engine";
+const MAIN_BOOT_DIRECTORY = "boot";
 const WASM_FILE = "dmengine.wasm";
 
 /** Runtime files copied verbatim into every export: [source under runtime/common, output path]. */
@@ -31,7 +32,7 @@ const COMMON_RUNTIME_FILES = [
   ["js/loader.js", "js/loader.js"],
   ["js/idb_store.js", "js/idb_store.js"],
   ["js/bridge.js", "js/bridge.js"],
-  ["engine_game.js", `${ENGINE_SUBPACKAGE}/game.js`],
+  ["js/packages.js", "js/packages.js"],
 ];
 
 /** Folder inside the package that receives the files passed with --assets. */
@@ -48,7 +49,7 @@ const SUBPACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 
 /** Top-level names the export writes itself (compared without case: macOS and Windows fold it). */
 const RESERVED_NAMES = new Set([
-  ENGINE_SUBPACKAGE, ASSETS_DIRECTORY, "js", "game.js", "game.json", "adapter.js",
+  ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, ASSETS_DIRECTORY, "js", "game.js", "game.json", "adapter.js",
   "project.config.json", "project.private.config.json", MANIFEST_NAME,
 ].map((name) => name.toLowerCase()));
 
@@ -210,13 +211,28 @@ function normaliseOptions(options) {
     }
   }
 
-  const subpackages = normaliseSubpackages(options.subpackages, outputDir);
+  const bootLayout = options.bootLayout ?? "engine-subpackage";
+  if (bootLayout !== "engine-subpackage" && (bootLayout !== "main" || platform.name !== "wechat")) {
+    throw new ExportError("boot layout must be engine-subpackage, or main on WeChat");
+  }
+  const packageConfig = readPackageConfig(options.packageConfig, outputDir);
+  if (options.subpackages != null && !Array.isArray(options.subpackages)) {
+    throw new ExportError("subpackages must be a list of { name, dir }");
+  }
+  const subpackages = normaliseSubpackages(
+    [...(options.subpackages || []), ...packageConfig.subpackages], outputDir,
+  );
+  if (platform.name !== "wechat" && subpackages.some((entry) => entry.archive || entry.prefetch)) {
+    throw new ExportError("content archives and prefetch policies are currently supported on WeChat only");
+  }
 
   return {
     platform,
     bundleDir,
     outputDir,
     assetsDir,
+    mainFiles: packageConfig.main,
+    bootLayout,
     subpackages,
     appId,
     orientation,
@@ -230,12 +246,56 @@ function normaliseOptions(options) {
     brotli: options.brotli !== false,
     brotliQuality,
     loadingText: options.loadingText === undefined ? platform.text.loadingText : String(options.loadingText),
-    startTimeoutMs: Number(options.startTimeoutMs) > 0 ? Number(options.startTimeoutMs) : 45000,
+    startTimeoutMs: Number.isFinite(Number(options.startTimeoutMs)) && Number(options.startTimeoutMs) > 0
+      ? Number(options.startTimeoutMs) : 45000,
     extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
     allowWasmFeatures: Array.isArray(options.allowWasmFeatures) ? options.allowWasmFeatures.map(String) : [],
     allowMissingBridge: options.allowMissingBridge === true,
     force: options.force === true,
   };
+}
+
+function readPackageConfig(file, outputDir) {
+  if (!file) return { main: [], subpackages: [] };
+  const path = resolve(file);
+  let config;
+  try {
+    config = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new ExportError(`cannot read package config ${path}: ${error.message}`);
+  }
+  if (!isPlainObject(config) || Object.keys(config).some((key) => key !== "main" && key !== "subpackages")
+    || (config.main !== undefined && !Array.isArray(config.main))
+    || (config.subpackages !== undefined && !isPlainObject(config.subpackages))) {
+    throw new ExportError("package config must contain a main array and/or a subpackages object");
+  }
+  const main = (config.main || []).map((entry) => {
+    if (!isPlainObject(entry) || typeof entry.from !== "string" || !entry.from
+      || typeof entry.to !== "string" || !entry.to.startsWith("assets/")
+      || !entry.to.split("/").every((part) => /^[\w.-]+$/.test(part) && !part.startsWith("."))) {
+      throw new ExportError("main entries require a from path and a destination under assets/");
+    }
+    const from = resolve(dirname(path), entry.from);
+    if (isInside(from, outputDir) || isInside(outputDir, from) || (!isFile(from) && !isDirectory(from))) {
+      throw new ExportError(`invalid main package source: ${from}`);
+    }
+    return { from, to: entry.to };
+  });
+  const subpackages = Object.entries(config.subpackages || {}).map(([name, entry]) => {
+    if (!isPlainObject(entry) || Object.keys(entry).some((key) => !["from", "archive", "prefetch"].includes(key))
+      || (entry.from !== undefined && (typeof entry.from !== "string" || !entry.from))
+      || (entry.archive !== undefined && (typeof entry.archive !== "string" || !entry.archive))
+      || (entry.prefetch !== undefined && !["manual", "after-first-playable"].includes(entry.prefetch))) {
+      throw new ExportError(`invalid package config for subpackage '${name}'`);
+    }
+    return {
+      name,
+      dir: entry.from && resolve(dirname(path), entry.from),
+      archive: entry.archive && resolve(dirname(path), entry.archive),
+      prefetch: entry.prefetch === "after-first-playable",
+    };
+  });
+  return { main, subpackages };
 }
 
 /** The game's own subpackages: [{ name, dir }] → the same list, checked and resolved. */
@@ -261,13 +321,17 @@ function normaliseSubpackages(requested, outputDir) {
     if (seen.has(name.toLowerCase())) throw new ExportError(`the subpackage '${name}' is declared twice`);
     seen.add(name.toLowerCase());
 
-    if (!entry.dir) throw new ExportError(`the subpackage '${name}' needs a folder (--subpackage ${name}=<dir>)`);
-    const dir = resolve(String(entry.dir));
-    if (!isDirectory(dir)) throw new ExportError(`the folder of subpackage '${name}' does not exist: ${dir}`);
-    if (isInside(dir, outputDir) || isInside(outputDir, dir)) {
+    if (!entry.dir && !entry.archive) throw new ExportError(`the subpackage '${name}' needs a folder or ZIP archive`);
+    const dir = entry.dir && resolve(String(entry.dir));
+    const archive = entry.archive && resolve(String(entry.archive));
+    if (dir && !isDirectory(dir)) throw new ExportError(`the folder of subpackage '${name}' does not exist: ${dir}`);
+    if (archive && (!isFile(archive) || !archive.toLowerCase().endsWith(".zip"))) {
+      throw new ExportError(`the subpackage '${name}' needs an existing .zip archive: ${archive}`);
+    }
+    if ([dir, archive].some((source) => source && (isInside(source, outputDir) || isInside(outputDir, source)))) {
       throw new ExportError(`the output directory and the folder of subpackage '${name}' must not contain one another`);
     }
-    subpackages.push({ name, dir });
+    subpackages.push({ name, dir, archive, prefetch: entry.prefetch === true });
   }
   return subpackages;
 }
@@ -277,14 +341,20 @@ function normaliseSubpackages(requested, outputDir) {
  * Hidden files stay out. Returns how many files went in, and adds the
  * extensions a developer tool would not upload to `notUploadable`.
  */
+function addLooseFile(files, path, source, notUploadable) {
+  if (files.has(path)) throw new ExportError(`multiple inputs target ${path}`);
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  const extension = dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
+  if (!UPLOADABLE_EXTENSIONS.has(extension)) notUploadable.add(extension === "" ? "(none)" : `.${extension}`);
+  files.set(path, readFileSync(source));
+}
+
 function addLooseFiles(files, directory, prefix, notUploadable) {
   let count = 0;
   for (const file of listFiles(directory)) {
     if (file.split("/").some((part) => part.startsWith("."))) continue;
-    const dot = file.lastIndexOf(".");
-    const extension = dot === -1 ? "" : file.slice(dot + 1).toLowerCase();
-    if (!UPLOADABLE_EXTENSIONS.has(extension)) notUploadable.add(extension === "" ? "(none)" : `.${extension}`);
-    files.set(`${prefix}/${file}`, readFileSync(join(directory, file)));
+    addLooseFile(files, `${prefix}/${file}`, join(directory, file), notUploadable);
     count += 1;
   }
   return count;
@@ -308,6 +378,7 @@ function bootConfigSource(config) {
 const config = ${JSON.stringify(config, null, 2)};
 const root = typeof GameGlobal !== "undefined" ? GameGlobal : globalThis;
 root.__defoldMiniGameConfig = config;
+root.__defoldMiniGameConfigAt = Date.now();
 export default config;
 `;
 }
@@ -389,6 +460,15 @@ export function exportMiniGame(rawOptions) {
   const templateValues = { ORIENTATION: orientation, NAME: projectName, APPID: options.appId };
   files.set("game.js", readFileSync(join(platformRoot, "game.js")));
   const gameJson = JSON.parse(renderTemplate(join(platformRoot, "game.json.template"), templateValues));
+  const engineSubpackage = options.bootLayout === "main" ? null : ENGINE_SUBPACKAGE;
+  const bootDirectory = engineSubpackage || MAIN_BOOT_DIRECTORY;
+  const subpackageEntry = readFileSync(join(RUNTIME_ROOT, "common", "engine_game.js"));
+  if (engineSubpackage) {
+    files.set(`${engineSubpackage}/game.js`, subpackageEntry);
+  } else {
+    gameJson[platform.subpackageField] = gameJson[platform.subpackageField]
+      .filter(({ name }) => name !== ENGINE_SUBPACKAGE);
+  }
   for (const subpackage of options.subpackages) {
     gameJson[platform.subpackageField].push({ root: `${subpackage.name}/`, name: subpackage.name });
   }
@@ -400,7 +480,7 @@ export function exportMiniGame(rawOptions) {
   }
   files.set("js/defold_engine.js", engineModule.text);
 
-  const wasmPath = options.brotli ? `${ENGINE_SUBPACKAGE}/${WASM_FILE}.br` : `${ENGINE_SUBPACKAGE}/${WASM_FILE}`;
+  const wasmPath = `${bootDirectory}/${WASM_FILE}${options.brotli ? ".br" : ""}`;
   const wasmData = options.brotli ? compressWasm(bundle.wasm, options.brotliQuality) : bundle.wasm;
   files.set(wasmPath, wasmData);
 
@@ -409,7 +489,7 @@ export function exportMiniGame(rawOptions) {
     const pieces = [];
     for (const piece of file.pieces) {
       // Hosts only upload whitelisted extensions; `.bin` is on every list.
-      const path = `${ENGINE_SUBPACKAGE}/archive/${piece.name}.bin`;
+      const path = `${bootDirectory}/archive/${piece.name}.bin`;
       files.set(path, piece.data);
       pieces.push({ path, offset: piece.offset, size: piece.size });
     }
@@ -417,9 +497,13 @@ export function exportMiniGame(rawOptions) {
   }
 
   // Loose files the game reaches by path: InnerAudio sources, share images.
-  if (options.assetsDir) {
+  if (options.assetsDir || options.mainFiles.length > 0) {
     const skipped = new Set();
-    addLooseFiles(files, options.assetsDir, ASSETS_DIRECTORY, skipped);
+    if (options.assetsDir) addLooseFiles(files, options.assetsDir, ASSETS_DIRECTORY, skipped);
+    for (const { from, to } of options.mainFiles) {
+      if (isDirectory(from)) addLooseFiles(files, from, to, skipped);
+      else addLooseFile(files, to, from, skipped);
+    }
     if (skipped.size > 0) {
       warnings.push(
         `assets with these extensions are not on the upload whitelist and may be left out by the developer tool: ${[...skipped].sort().join(", ")}`,
@@ -430,9 +514,16 @@ export function exportMiniGame(rawOptions) {
   // The game's own subpackages: files it downloads when it asks for them,
   // outside the main package and its limit.
   const subpackageReport = [];
+  const contentArchives = [];
   for (const subpackage of options.subpackages) {
     const skipped = new Set();
-    const count = addLooseFiles(files, subpackage.dir, subpackage.name, skipped);
+    let count = subpackage.dir ? addLooseFiles(files, subpackage.dir, subpackage.name, skipped) : 0;
+    if (subpackage.archive) {
+      const path = `${subpackage.name}/content.zip`;
+      addLooseFile(files, path, subpackage.archive, skipped);
+      contentArchives.push({ name: subpackage.name, path, size: files.get(path).length });
+      count++;
+    }
     if (count === 0) {
       throw new ExportError(`the folder of subpackage '${subpackage.name}' has no files: ${subpackage.dir}`);
     }
@@ -445,8 +536,9 @@ export function exportMiniGame(rawOptions) {
     // A host loads a subpackage by running its entry file; the folder may bring its own.
     const entry = `${subpackage.name}/${SUBPACKAGE_ENTRY}`;
     const generated = !files.has(entry);
-    if (generated) files.set(entry, readFileSync(join(RUNTIME_ROOT, "common", "engine_game.js")));
-    subpackageReport.push({ name: subpackage.name, files: count + (generated ? 1 : 0), bytes: 0 });
+    if (generated) files.set(entry, subpackageEntry);
+    subpackageReport.push({ name: subpackage.name, files: count + (generated ? 1 : 0), bytes: 0,
+      ...(subpackage.prefetch ? { prefetch: "after-first-playable" } : {}) });
   }
 
   const bootConfig = {
@@ -457,8 +549,11 @@ export function exportMiniGame(rawOptions) {
     exeName: bundle.exeName,
     engineVersion,
     engineSdkSha1: bundle.dmloader.engineSdkSha1,
-    engineSubpackage: ENGINE_SUBPACKAGE,
+    bootLayout: options.bootLayout,
+    engineSubpackage,
     subpackages: options.subpackages.map((subpackage) => subpackage.name),
+    contentArchives,
+    prefetchSubpackages: options.subpackages.filter((subpackage) => subpackage.prefetch).map((subpackage) => subpackage.name),
     wasm: { candidates: [wasmPath], size: bundle.wasm.length, packagedSize: wasmData.length },
     archive,
     heapSizeBytes: options.heapSizeBytes,
@@ -493,6 +588,7 @@ export function exportMiniGame(rawOptions) {
   for (const entry of subpackageReport) entry.bytes = subpackageBytes.get(entry.name);
   const sizes = {
     main: mainBytes,
+    startup: mainBytes + engineBytes,
     engineSubpackage: engineBytes,
     subpackages: Object.fromEntries(subpackageBytes),
     total: totalBytes,
@@ -502,18 +598,22 @@ export function exportMiniGame(rawOptions) {
     engineModule: engineModule.report.bytes,
     limits: { main: platform.limits.main, total: options.totalLimit },
   };
-  if (mainBytes > platform.limits.main) {
-    throw new ExportError(
-      `the main package is ${formatBytes(mainBytes)}, above the ${formatBytes(platform.limits.main)} limit of ${platform.displayName}`,
-      { hint: "The main package only holds the engine glue and the runtime; a custom engine with many extensions can exceed it." },
-    );
-  }
-  if (totalBytes > options.totalLimit) {
-    throw new ExportError(
-      `the package is ${formatBytes(totalBytes)}, above the ${formatBytes(options.totalLimit)} limit of ${platform.displayName}`,
-      { hint: "Reduce the game archive (texture compression) or the subpackages, or raise the limit with --total-limit-mb if your account allows it." },
-    );
-  }
+  const checkLimits = (sidecarBytes = 0) => {
+    const sidecarHint = sidecarBytes > 0 ? ` The estimate includes ${formatBytes(sidecarBytes)} of retained main-package files.` : "";
+    if (sizes.main + sidecarBytes > platform.limits.main) {
+      throw new ExportError(
+        `the main package is ${formatBytes(sizes.main + sidecarBytes)}, above the ${formatBytes(platform.limits.main)} limit of ${platform.displayName}`,
+        { hint: `Reduce the startup archive or main package assets, or use --boot-layout engine-subpackage.${sidecarHint}` },
+      );
+    }
+    if (sizes.total + sidecarBytes > options.totalLimit) {
+      throw new ExportError(
+        `the package is ${formatBytes(sizes.total + sidecarBytes)}, above the ${formatBytes(options.totalLimit)} limit of ${platform.displayName}`,
+        { hint: `Reduce the archive or subpackages, or set the appropriate --total-limit-mb.${sidecarHint}` },
+      );
+    }
+  };
+  checkLimits();
   if (!options.brotli) {
     warnings.push("the engine binary is not Brotli-compressed; the package is larger than it needs to be");
   }
@@ -528,12 +628,23 @@ export function exportMiniGame(rawOptions) {
     files,
     force: options.force,
     shared: PROJECT_FILES,
+    checkSidecars: platform.name === "wechat" ? (bytes) => {
+      checkLimits(bytes);
+      if (bytes > 0) {
+        sizes.sidecars = bytes;
+        sizes.main += bytes;
+        sizes.startup += bytes;
+        sizes.total += bytes;
+        warnings.push(`package size estimates include ${formatBytes(bytes)} of retained files outside declared subpackages`);
+      }
+    } : undefined,
     manifest: {
       toolVersion: matrix.toolVersion,
       bridgeAbi: matrix.bridgeAbi,
       platform: platform.name,
       appId: options.appId,
       orientation,
+      bootLayout: options.bootLayout,
       engine: {
         defoldVersion: engineVersion,
         loaderGeneration: engineModule.report.loaderGeneration,
@@ -554,6 +665,7 @@ export function exportMiniGame(rawOptions) {
     report: {
       exeName: bundle.exeName,
       engineVersion,
+      bootLayout: options.bootLayout,
       engineInSupportMatrix: engineRecord !== null,
       engineModule: engineModule.report,
       wasm: {

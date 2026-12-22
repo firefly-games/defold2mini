@@ -29,9 +29,67 @@ const EXPECTED_FILES = [
   "js/defold_engine.js",
   "js/idb_store.js",
   "js/loader.js",
+  "js/packages.js",
   "js/platform_runtime.js",
   "project.config.json",
 ];
+
+test("WeChat layouts use the same boot files and the same configured content packages", (t) => {
+  const workspace = makeWorkspace(t);
+  const files = join(workspace.root, "files");
+  mkdirSync(files);
+  writeFileSync(join(files, "boot.txt"), "starter");
+  writeFileSync(join(files, "level.zip"), "archive fixture");
+  const configFile = join(workspace.root, "packages.json");
+  writeFileSync(configFile, JSON.stringify({
+    main: [{ from: "files/boot.txt", to: "assets/boot/title.txt" }],
+    subpackages: { next: { archive: "files/level.zip", prefetch: "after-first-playable" } },
+  }));
+  const baseline = workspace.export("wechat", { packageConfig: configFile });
+  const output = workspace.outputDir("wechat");
+  const wasm = readFileSync(join(output, "engine/dmengine.wasm.br"));
+  const base = readFileSync(join(output, "engine/archive/game0.arcd.bin"));
+  assert.equal(baseline.sizes.startup, baseline.sizes.main + baseline.sizes.engineSubpackage);
+  const direct = workspace.export("wechat", { packageConfig: configFile, bootLayout: "main" });
+  assert.deepEqual(readFileSync(join(output, "boot/dmengine.wasm.br")), wasm);
+  assert.deepEqual(readFileSync(join(output, "boot/archive/game0.arcd.bin")), base);
+  assert.equal(existsSync(join(output, "engine")), false);
+  assert.equal(direct.sizes.main, direct.sizes.startup);
+  assert.equal(direct.sizes.engineSubpackage, 0);
+  assert.equal(readFileSync(join(output, "assets/boot/title.txt"), "utf8"), "starter");
+  assert.equal(readFileSync(join(output, "next/content.zip"), "utf8"), "archive fixture");
+  assert.deepEqual(bootConfig(output).prefetchSubpackages, ["next"]);
+  assert.deepEqual(JSON.parse(readFileSync(join(output, "game.json"), "utf8")).subpackages,
+    [{ name: "next", root: "next/" }]);
+});
+
+test("switching to main layout refuses to take ownership of an existing user's boot folder", (t) => {
+  const workspace = makeWorkspace(t);
+  workspace.export("wechat");
+  const output = workspace.outputDir("wechat");
+  mkdirSync(join(output, "boot"));
+  writeFileSync(join(output, "boot", "keep.txt"), "keep");
+  assert.throws(() => workspace.export("wechat", { bootLayout: "main", force: true }), /path it does not own/);
+  assert.equal(readFileSync(join(output, "boot", "keep.txt"), "utf8"), "keep");
+  assert.equal(bootConfig(output).engineSubpackage, "engine");
+});
+
+test("retained WeChat files count towards the main package limit without being modified", (t) => {
+  const workspace = makeWorkspace(t);
+  const original = workspace.export("wechat", { bootLayout: "main" });
+  const output = workspace.outputDir("wechat");
+  writeFileSync(join(output, "retained.bin"), Buffer.alloc(160));
+  const updated = workspace.export("wechat", { bootLayout: "main" });
+  assert.equal(updated.sizes.sidecars, 160);
+  assert.equal(updated.sizes.main, original.sizes.main + 160);
+  assert.equal(updated.sizes.startup, original.sizes.startup + 160);
+  const beforeFailure = readFileSync(join(output, MANIFEST_NAME));
+  writeFileSync(join(output, "retained.bin"), Buffer.alloc(4 * 1024 * 1024));
+  assert.throws(() => workspace.export("wechat", { bootLayout: "main" }),
+    (error) => /main package/.test(error.message) && /retained main-package files/.test(error.hint));
+  assert.deepEqual(readFileSync(join(output, MANIFEST_NAME)), beforeFailure);
+  assert.equal(readFileSync(join(output, "retained.bin")).length, 4 * 1024 * 1024);
+});
 
 function bootConfig(outputDir) {
   const source = readFileSync(join(outputDir, "js/boot_config.js"), "utf8");

@@ -770,22 +770,19 @@ end
 -- Subpackages
 -- ---------------------------------------------------------------------------
 
---- Loads a subpackage the export declared with --subpackage name=dir.
--- Once loaded, its files are in the package under name/, for example as the
--- source of minigame.inner_audio(). callback(loaded, err), progress(percent)
-function M.load_subpackage(name, callback, progress)
+local function request_subpackage(api, args, callback, progress)
     if not M.init() then
         safe_call(callback, false, NOT_AVAILABLE)
         return
     end
     local handle = new_handle()
     local id = new_id()
-    local _, err = request({ op = "call", api = "loadSubpackage", args = { name = name }, id = id, handle = handle })
+    local _, err = request({ op = "call", api = api, args = args, id = id, handle = handle })
     if err then
         safe_call(callback, false, err)
         return
     end
-    local task = setmetatable({ handle = handle, api = "loadSubpackage", subscriptions = {}, destroyed = false }, Object)
+    local task = setmetatable({ handle = handle, api = api, subscriptions = {}, destroyed = false }, Object)
     if progress then
         task:on("onProgressUpdate", function(event)
             safe_call(progress, tonumber(event.progress) or 0)
@@ -796,6 +793,142 @@ function M.load_subpackage(name, callback, progress)
         safe_call(callback, load_err == nil, load_err)
     end
     own(id)
+end
+
+--- Loads a declared subpackage; its files become available under name/. callback(loaded, err), progress(percent)
+function M.load_subpackage(name, callback, progress)
+    request_subpackage("loadSubpackage", { name = name }, callback, progress)
+end
+
+--- Downloads a WeChat subpackage ahead of time without executing its entry. callback(downloaded, err), progress(percent)
+function M.pre_download_subpackage(name, callback, progress)
+    if M.platform() ~= "wechat" or not M.has("preDownloadSubpackage") then
+        safe_call(callback, false, "subpackage pre-download is not supported by this host")
+        return
+    end
+    request_subpackage("preDownloadSubpackage", { name = name, packageType = "normal" }, callback, progress)
+end
+
+--- Marks the first screen as playable and starts configured background pre-downloads.
+-- Returns true when accepted by the mini-game runtime.
+function M.mark_first_playable()
+    if not M.init() then return false end
+    local _, err = request({ op = "first_playable" })
+    return err == nil
+end
+
+local mounting = {}
+
+local function find_content_mount(name)
+    local key = hash("defold_minigame_" .. name)
+    for _, mount in ipairs(liveupdate.get_mounts()) do
+        if mount.name == key then return mount end
+    end
+end
+
+local function release_archive(name, path)
+    local _, err = request({ op = "release_archive", name = name, path = path })
+    return err
+end
+
+--- Loads a WeChat subpackage and mounts its declared Defold ZIP. callback(mounted, err), progress(percent)
+function M.load_content(name, callback, progress)
+    if M.platform() ~= "wechat" or type(liveupdate) ~= "table" or type(liveupdate.add_mount) ~= "function"
+        or type(liveupdate.get_mounts) ~= "function" then
+        safe_call(callback, false, "Defold content mounts are not available")
+        return
+    end
+    if type(name) ~= "string" or name == "" then
+        safe_call(callback, false, "a content package name is required")
+        return
+    end
+    if mounting[name] then
+        safe_call(callback, false, "the content package is already loading")
+        return
+    end
+    local mount_name = "defold_minigame_" .. name
+    if find_content_mount(name) then
+        safe_call(callback, true, nil)
+        return
+    end
+    mounting[name] = true
+    local function finished(success, err)
+        mounting[name] = nil
+        safe_call(callback, success, err)
+    end
+    M.load_subpackage(name, function(loaded, load_err)
+        if not loaded then
+            finished(false, load_err)
+            return
+        end
+        local id = new_id()
+        local _, stage_err = request({ op = "stage_archive", name = name, id = id })
+        if stage_err then
+            finished(false, stage_err)
+            return
+        end
+        state.pending[id] = function(path, err)
+            if err then
+                finished(false, err)
+                return
+            end
+            local ok_code = liveupdate.LIVEUPDATE_OK or 0
+            local completed, notified = false, false
+            local watchdog
+            local function complete(result, failure)
+                if completed then return end
+                completed = true
+                if watchdog then timer.cancel(watchdog) end
+                local mounted = result == ok_code and find_content_mount(name)
+                if not mounted then
+                    local cleanup_err = release_archive(name, path)
+                    if cleanup_err then warn(cleanup_err) end
+                end
+                if notified then
+                    -- The native job may finish after a UI timeout. If it mounted
+                    -- the ZIP, a later request can use it or explicitly unload it.
+                    mounting[name] = nil
+                elseif mounted then
+                    finished(true, nil)
+                else
+                    finished(false, failure or "Defold archive mount failed: " .. tostring(result))
+                end
+            end
+            local ok, result = pcall(liveupdate.add_mount, mount_name, "zip:" .. path, 10,
+                function(_, _, _, code) complete(code) end)
+            if not ok or result ~= ok_code then
+                complete(nil, "Defold archive mount could not start: " .. tostring(result))
+            elseif not completed and type(timer) == "table" and type(timer.delay) == "function" then
+                local timeout = (tonumber(state.info.contentMountTimeoutMs) or 45000) / 1000
+                watchdog = timer.delay(timeout, false, function()
+                    watchdog = nil
+                    notified = true
+                    safe_call(callback, false, "Defold archive mount timed out; the native request is still pending")
+                end)
+            end
+        end
+        own(id)
+    end, progress)
+end
+
+--- Removes a Defold content mount and releases its staged ZIP after the scene is unloaded.
+-- Returns true, or false and an error string.
+function M.unload_content(name)
+    if M.platform() ~= "wechat" or type(liveupdate) ~= "table" or type(liveupdate.remove_mount) ~= "function"
+        or type(liveupdate.get_mounts) ~= "function" then
+        return false, "Defold content mounts are not available"
+    end
+    if type(name) ~= "string" or name == "" then
+        return false, "a content package name is required"
+    end
+    if mounting[name] then return false, "the content package is still loading" end
+    local mount = find_content_mount(name)
+    if not mount then return true, nil end
+    local ok, result = pcall(liveupdate.remove_mount, mount.name)
+    if not ok or result ~= (liveupdate.LIVEUPDATE_OK or 0) then return false, tostring(result) end
+    local path = type(mount.uri) == "string" and mount.uri:match("^zip:(.+)$")
+    local err = path and release_archive(name, path) or nil
+    return err == nil, err
 end
 
 return M

@@ -170,6 +170,14 @@ export function createHost(options) {
   // ── file system manager ─────────────────────────────────────────
   const writeGuard = (name) => { if (platform === "tiktok") crash(`FileSystemManager.${name}`); };
   const fileSystemManager = {
+    readFile({ filePath, success, fail }) {
+      defer(() => {
+        let data;
+        try { data = fileSystemManager.readFileSync(filePath); }
+        catch (error) { fail(error); return; }
+        success({ data });
+      });
+    },
     readFileSync(path, encoding) {
       record("fs.readFileSync", [path, encoding]);
       const target = resolvePath(path);
@@ -462,6 +470,24 @@ export function createHost(options) {
   if (options.webAudio !== false) {
     if (platform === "douyin") api.getAudioContext = () => { record("getAudioContext", []); return makeAudioContext(); };
     else api.createWebAudioContext = () => { record("createWebAudioContext", []); return makeAudioContext(); };
+  }
+  if (platform === "wechat") {
+    api.preDownloadSubpackage = (opts) => {
+      record("preDownloadSubpackage", [opts.name, opts.packageType]);
+      const progressHandlers = new Set();
+      defer(() => {
+        if (!declaredSubpackages().has(opts.name)) {
+          opts.fail({ errMsg: "preDownloadSubpackage:fail undeclared package" });
+          return;
+        }
+        for (const handler of progressHandlers) handler({ progress: 100, totalBytesWritten: 2 });
+        opts.success({ errMsg: "preDownloadSubpackage:ok" });
+      });
+      return {
+        onProgressUpdate(handler) { progressHandlers.add(handler); },
+        offProgressUpdate(handler) { progressHandlers.delete(handler); },
+      };
+    };
   }
   // TikTok opens its share sheet with shareAppMessage and has no hook for the
   // share menu. Seen on an iPhone and an Android phone, 2026-11-11.

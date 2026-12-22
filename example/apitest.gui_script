@@ -335,6 +335,7 @@ function init(self)
 
     minigame.init()
     build(self)
+    self.ready_frames = 0
 
     if minigame.storage_get("apitest.autorun", "") == "1" then
         timer.delay(0.5, false, function()
@@ -347,6 +348,10 @@ function update(self, dt)
     -- A GUI script has a Lua state of its own, so it polls for its own
     -- results; /minigame/minigame.go does the same for game object scripts.
     minigame.update()
+    if self.ready_frames < 2 then
+        self.ready_frames = self.ready_frames + 1
+        if self.ready_frames == 2 then minigame.mark_first_playable() end
+    end
 end
 
 function on_message(self, message_id, message)

@@ -4,6 +4,27 @@
 return function(minigame)
     local apitest = require "example.apitest"
 
+    if os.getenv("APITEST_CONTENT") == "1" then
+        local mounts = {}
+        hash = function(value) return value end
+        liveupdate = {
+            LIVEUPDATE_OK = 0,
+            get_mounts = function() return mounts end,
+            add_mount = function(name, uri, _, callback)
+                mounts[1] = { name = name, uri = uri }
+                callback(nil, name, uri, 0)
+                return 0
+            end,
+            remove_mount = function()
+                mounts = {}
+                return 0
+            end,
+        }
+        sys = { load_resource = function(path)
+            if path == apitest.CONTENT_MARKER and mounts[1] then return "example content is mounted\n" end
+        end }
+    end
+
     local delayed = {}
     local env = {
         delay = function(_, fn) delayed[#delayed + 1] = fn end,

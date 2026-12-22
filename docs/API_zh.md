@@ -2,7 +2,7 @@
 
 <!-- 本文件由 scripts/generate_api_docs.mjs 根据 minigame/minigame.lua 的注释生成，不要手工修改。 -->
 
-`minigame` 模块共有 45 个函数。回调约定：第一个参数是结果（失败时为 nil），最后一个参数是错误信息（成功时为 nil）。不在小游戏里时，取值函数返回默认值，回调立即收到 `"not running in a mini game"`。
+`minigame` 模块共有 49 个函数。回调约定：第一个参数是结果（失败时为 nil），最后一个参数是错误信息（成功时为 nil）。不在小游戏里时，取值函数返回默认值，回调立即收到 `"not running in a mini game"`。
 
 ```lua
 local minigame = require "minigame.minigame"
@@ -216,7 +216,23 @@ Banner 广告。style：left、top、width（逻辑像素）。banner:show()、b
 
 ### `minigame.load_subpackage(name, callback, progress)`
 
-加载导出时用 --subpackage 名字=目录 声明的分包。加载完成后，分包里的文件就在包内的 名字/ 目录下，比如可以作为 minigame.inner_audio() 的音源。callback(loaded, err)，progress(percent)。
+加载导出时声明的分包。加载后文件可通过包内 名字/ 路径访问。callback(loaded, err)，progress(percent)。
+
+### `minigame.pre_download_subpackage(name, callback, progress)`
+
+提前下载微信分包，分包入口留到实际加载时执行。callback(downloaded, err)，progress(percent)。
+
+### `minigame.mark_first_playable()`
+
+标记首屏已经可交互，触发构建清单配置的后台预下载，返回宿主是否接受标记。
+
+### `minigame.load_content(name, callback, progress)`
+
+加载微信分包并挂载其中声明的 Defold ZIP。callback(mounted, err)，progress(percent)。
+
+### `minigame.unload_content(name)`
+
+在场景卸载后移除 Defold 内容挂载并释放暂存 ZIP。返回 true，失败时返回 false 和错误信息。
 
 ## 宿主对象
 

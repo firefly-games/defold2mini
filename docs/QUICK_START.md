@@ -133,5 +133,5 @@ A report is easiest to act on when it includes the console log and the lines the
 ## Next
 
 - [Usage guide](USAGE.md): every option, the platform differences, saves, audio, keyboard, package size.
-- [Lua SDK reference](API.md): the 45 functions.
+- [Lua SDK reference](API.md): the 49 functions.
 - [Architecture](ARCHITECTURE.md): how the exporter and the runtime work.

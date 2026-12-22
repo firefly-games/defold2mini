@@ -4,7 +4,7 @@
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { buildBundle } from "./bob.mjs";
 import { exportMiniGame, inspectBundle } from "./exporter.mjs";
@@ -46,6 +46,10 @@ Options:
   --engine-audio <mode>      auto | on | off; auto keeps the engine mixer off on TikTok (default: auto)
   --persistence <mode>       auto | fs | storage | off; where sys.save() data is kept (default: auto)
   --assets <dir>             Copy a folder of loose files into the package as assets/
+  --package-config <file>    Assign loose files and content archives to packages
+  --boot-layout <layout>     WeChat: main or engine-subpackage (default)
+  --all-packages             Build Defold 1.14.2 Base and named content archives
+  --settings <file>          Apply a Bob game.project settings overlay for build
   --subpackage <name>=<dir>  Ship a folder as a subpackage the game loads with
                              minigame.load_subpackage("<name>"); repeatable
   --loading-text <text>      Text of the host loading indicator; "" disables it
@@ -58,12 +62,13 @@ Options:
   --json                     Print the result as JSON
 `;
 
-const FLAGS = new Set(["--no-brotli", "--allow-missing-bridge", "--force", "--json", "--help", "-h", "--version", "-v"]);
+const FLAGS = new Set(["--no-brotli", "--allow-missing-bridge", "--force", "--all-packages", "--json", "--help", "-h", "--version", "-v"]);
 const REPEATABLE = new Set(["--engine-arg", "--allow-wasm-feature", "--subpackage"]);
 const VALUE_OPTIONS = new Set([
   "--bundle", "--project", "--bob", "--java", "--variant", "--platform", "--appid", "--output", "--name",
   "--orientation", "--heap-size", "--pixel-ratio", "--max-pixel-ratio", "--engine-audio", "--persistence",
   "--loading-text", "--total-limit-mb", "--brotli-quality", "--start-timeout-ms", "--assets",
+  "--package-config", "--boot-layout", "--settings",
 ]);
 
 class UsageError extends Error {}
@@ -121,6 +126,8 @@ function exportOptions(options, bundleDir) {
     persistence: options["--persistence"],
     loadingText: options["--loading-text"],
     assetsDir: options["--assets"],
+    packageConfig: options["--package-config"],
+    bootLayout: options["--boot-layout"],
     subpackages: subpackageOptions(options["--subpackage"]),
     engineArguments: options["--engine-arg"],
     totalLimitMb: options["--total-limit-mb"],
@@ -140,7 +147,8 @@ function printExportResult(result, out) {
   out(`  output          ${result.outputDir}`);
   out(`  orientation     ${result.orientation}`);
   out(`  main package    ${formatBytes(sizes.main)} of ${formatBytes(sizes.limits.main)}`);
-  out(`  engine package  ${formatBytes(sizes.engineSubpackage)}`
+  out(`  startup layout  ${report.bootLayout}; ${formatBytes(sizes.startup)} required`);
+  out(`  engine files    ${formatBytes(sizes.engineSubpackage || sizes.wasmPackaged + sizes.archive)}`
     + ` (engine ${formatBytes(sizes.wasmPackaged)} from ${formatBytes(sizes.wasm)}, archive ${formatBytes(sizes.archive)})`);
   for (const subpackage of report.subpackages) {
     out(`  subpackage      ${subpackage.name}  ${formatBytes(subpackage.bytes)} in ${subpackage.files} files`);
@@ -239,6 +247,10 @@ export function main(argv, io = {}) {
           bobJar: options["--bob"],
           java: options["--java"],
           variant: options["--variant"],
+          extraArguments: [
+            ...(options["--settings"] ? ["--settings", resolve(options["--settings"])] : []),
+            ...(options["--all-packages"] ? ["--all-packages"] : []),
+          ],
           bundleOutput: temporary,
           spawn: io.spawn,
           log: (line) => err(line),

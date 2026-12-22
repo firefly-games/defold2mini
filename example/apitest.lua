@@ -26,6 +26,7 @@ M.EXTRAS = "extras"
 M.EXTRAS_NOTE = "extras/note.txt"
 M.EXTRAS_NOTE_TEXT = "loaded from the extras subpackage"
 M.EXTRAS_CHIME = "extras/chime.wav"
+M.CONTENT_MARKER = "/example/content/marker.txt"
 
 local function brief(value)
     if type(value) == "table" then
@@ -57,15 +58,18 @@ local function accepted(done, ok, what)
     end
 end
 
+local function declares_package(requested)
+    for _, name in ipairs((minigame.info() or {}).subpackages or {}) do
+        if name == requested then return true end
+    end
+    return false
+end
+
 --- Loads the extras subpackage and then calls fn(progress). Skips when the
 -- export was made without it: the host would refuse a name game.json lacks.
 local function with_extras(done, fn)
     if not requires("loadSubpackage", done) then return end
-    local declared = false
-    for _, name in ipairs((minigame.info() or {}).subpackages or {}) do
-        declared = declared or name == M.EXTRAS
-    end
-    if not declared then
+    if not declares_package(M.EXTRAS) then
         done("skip", "exported without --subpackage " .. M.EXTRAS .. "=example/extras")
         return
     end
@@ -477,10 +481,15 @@ M.sections = {
     {
         title = "Subpackages",
         tests = {
-            { id = "load_subpackage", label = "load engine", auto = true, timeout = 10, run = function(done)
+            { id = "load_subpackage", label = "load package", auto = true, timeout = 10, run = function(done)
                 if not requires("loadSubpackage", done) then return end
+                local info = minigame.info() or {}
+                local engine = info.engineSubpackage
+                if engine == nil then engine = "engine" end
+                local name = engine or (info.subpackages or {})[1]
+                if not name then done("skip", "this layout has no subpackages"); return end
                 local progress = nil
-                minigame.load_subpackage("engine", function(loaded, err)
+                minigame.load_subpackage(name, function(loaded, err)
                     if loaded then
                         done("pass", "loaded" .. (progress and (", progress reached " .. tostring(progress) .. "%") or ""))
                     else
@@ -493,6 +502,37 @@ M.sections = {
             { id = "subpackage_load", label = "load extras", auto = true, timeout = 15, run = function(done)
                 with_extras(done, function(progress)
                     done("pass", "loaded '" .. M.EXTRAS .. "'" .. (progress and (", progress reached " .. tostring(progress) .. "%") or ""))
+                end)
+            end },
+            { id = "mark_first_playable", label = "first playable", auto = true, run = function(done)
+                accepted(done, minigame.mark_first_playable(), "marked the screen playable")
+            end },
+            { id = "pre_download_subpackage", label = "pre-download extras", auto = true, timeout = 15, run = function(done)
+                if minigame.platform() ~= "wechat" then done("skip", "WeChat only"); return end
+                if not requires("preDownloadSubpackage", done) then return end
+                if not declares_package(M.EXTRAS) then done("skip", "extras was not exported"); return end
+                minigame.pre_download_subpackage(M.EXTRAS, function(downloaded, err)
+                    done(downloaded and "pass" or "fail", err or "downloaded extras")
+                end)
+            end },
+            { id = "load_content", label = "mount next", auto = true, timeout = 15, run = function(done)
+                if not declares_package("next") then done("skip", "export with example/packages.json"); return end
+                minigame.load_content("next", function(mounted, err)
+                    if not mounted then done("fail", err); return end
+                    local ok, text = pcall(sys.load_resource, M.CONTENT_MARKER)
+                    if ok and type(text) == "string" and text:gsub("%s+$", "") == "example content is mounted" then
+                        done("pass", "read the resource from the mounted archive")
+                    else
+                        done("fail", "mount callback succeeded but the archive resource could not be read")
+                    end
+                end)
+            end },
+            { id = "unload_content", label = "unmount next", auto = true, timeout = 15, run = function(done)
+                if not declares_package("next") then done("skip", "export with example/packages.json"); return end
+                minigame.load_content("next", function(mounted, err)
+                    if not mounted then done("fail", err); return end
+                    local released, release_err = minigame.unload_content("next")
+                    done(released and "pass" or "fail", release_err or "unmounted next and released its staged ZIP")
                 end)
             end },
             { id = "subpackage_read", label = "read from extras", auto = true, timeout = 15, run = function(done)

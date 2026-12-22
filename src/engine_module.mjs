@@ -451,7 +451,7 @@ ${patchedLoader}
 /* ---------------------------------------------------------------- engine glue */
 ${patchedGlue}
 
-;${HOST}.onGlueLoaded({ Module: Module });
+;${HOST}.onGlueLoaded({ Module: Module, FS: typeof FS === "undefined" ? null : FS });
 }
 root.${BOOT_FUNCTION_KEY} = bootDefoldEngine;
 })(typeof GameGlobal !== "undefined" ? GameGlobal : globalThis);

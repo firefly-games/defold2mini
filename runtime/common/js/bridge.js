@@ -185,6 +185,8 @@ function createBridge(runtime, details = {}) {
       pixelRatio: details.pixelRatio || 1,
       // The game's own subpackages, by the name minigame.load_subpackage() takes.
       subpackages: Array.isArray(details.subpackages) ? details.subpackages.map(String) : [],
+      engineSubpackage: details.engineSubpackage || false,
+      contentMountTimeoutMs: details.contentMountTimeoutMs,
       system: toWire({
         platform: system.platform, system: system.system, model: system.model, brand: system.brand,
         language: system.language, version: system.version, SDKVersion: system.SDKVersion,
@@ -230,11 +232,36 @@ function createBridge(runtime, details = {}) {
       options.fail = (error) => push({ id, ok: false, error: formatError(error), data: toWire(error) });
       let task;
       try {
-        task = resolved.fn.call(api, options);
+        if (details.packages && details.packages.knows(options.name) && command.api === "loadSubpackage") {
+          task = details.packages.load(options);
+        } else if (details.packages && command.api === "preDownloadSubpackage" && options.packageType === "normal") {
+          task = details.packages.prefetch(options);
+        } else {
+          task = resolved.fn.call(api, options);
+        }
       } catch (error) {
         return fail(formatError(error));
       }
       if (command.handle != null && task && typeof task === "object") handles.set(command.handle, task);
+      return ok();
+    },
+
+    first_playable() {
+      if (typeof details.markFirstPlayable === "function") details.markFirstPlayable();
+      return ok();
+    },
+
+    stage_archive(command) {
+      if (typeof details.stageArchive !== "function" || command.id == null) {
+        return fail("content archive staging is not available");
+      }
+      settle(command.id, details.stageArchive(command.name));
+      return ok();
+    },
+
+    release_archive(command) {
+      if (typeof details.releaseArchive !== "function") return fail("content archive release is not available");
+      details.releaseArchive(command.name, command.path);
       return ok();
     },
 

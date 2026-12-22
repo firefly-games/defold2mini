@@ -49,7 +49,7 @@ node bin/defold-minigame.mjs build --project demo/island --bob path/to/bob.jar \
   <tr>
     <td align="center" width="25%"><h3>不用自编引擎</h3><sub>直接用 Defold 官方 HTML5 引擎，不需要 Emscripten，也不需要定制引擎模板</sub></td>
     <td align="center" width="25%"><h3>3 个平台</h3><sub>微信、抖音、TikTok Native，同一个 HTML5 包导出</sub></td>
-    <td align="center" width="25%"><h3>45 个 SDK 函数</h3><sub>Lua 模块 <code>minigame</code>，另可透传宿主的任意接口</sub></td>
+    <td align="center" width="25%"><h3>49 个 SDK 函数</h3><sub>Lua 模块 <code>minigame</code>，另可透传宿主的任意接口</sub></td>
     <td align="center" width="25%"><h3>0 个依赖</h3><sub>导出工具只需要 Node.js 20+，没有 npm 依赖</sub></td>
   </tr>
 </table>

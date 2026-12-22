@@ -14,10 +14,11 @@ import "./defold_engine";
 import { adapter } from "../adapter";
 import { createBridge } from "./bridge";
 import { createIndexedDB, selectBackend } from "./idb_store";
+import { createPackageLoader } from "./packages";
 import { PlatformRuntime } from "./platform_runtime";
 
 const _api = PlatformRuntime.requireCapabilities(
-  ["canvas", "fileSystem", "lifecycle", "subpackage", "windowInfo"],
+  ["canvas", "fileSystem", "lifecycle", "windowInfo"],
   "engine loader",
 );
 const _global = PlatformRuntime.global;
@@ -25,6 +26,7 @@ const _config = _global.__defoldMiniGameConfig;
 
 const BOOT_FUNCTION_KEY = "__defoldMiniGameBootEngine";
 const DEFAULT_START_TIMEOUT_MS = 45000;
+let startupSequence = 0;
 
 /**
  * Members of dmloader.js the loader relies on, checked before anything runs.
@@ -98,6 +100,19 @@ class Loader {
       throw new Error("[DefoldMiniGame] js/boot_config.js did not run before the loader");
     }
     this.config = config;
+    if (config.engineSubpackage) PlatformRuntime.requireCapabilities(["subpackage"], "engine loader");
+    this.timeout = Number.isFinite(config.startTimeoutMs) && config.startTimeoutMs > 0
+      ? config.startTimeoutMs : DEFAULT_START_TIMEOUT_MS;
+    this.startedAt = adapter.performance.now();
+    this.configEvaluatedAt = _global.__defoldMiniGameConfigAt;
+    this.startupId = `${Date.now()}-${++startupSequence}`;
+    this.trace = this._trace.bind(this);
+    this.trace.now = () => adapter.performance.now();
+    this.packages = createPackageLoader(PlatformRuntime, config, this.timeout, this.trace);
+    this.contentArchives = new Map((config.contentArchives || []).map((entry) => [entry.name, entry]));
+    this.stagedArchives = new Map();
+    this.engineFS = null;
+    this.firstPlayable = false;
     this.state = "idle";
     this.bridge = null;
     this.indexedDB = null;
@@ -120,13 +135,24 @@ class Loader {
 
   async _loadOnce() {
     try {
+      this.trace("loader_start");
       this._showLoading(0);
 
-      _log(`1/5 loading subpackage '${this.config.engineSubpackage}'`);
-      await this._loadEngineSubpackage();
+      if (this.config.engineSubpackage) {
+        _log(`1/5 loading subpackage '${this.config.engineSubpackage}'`);
+        await this._loadEngineSubpackage();
+      } else {
+        this.trace("engine_subpackage_skipped");
+      }
 
       _log("2/5 reading the game archive");
+      const started = this.trace("archive_read_start");
       const files = this._readArchive();
+      this.trace("archive_read_ready", {
+        durationMs: this.trace.now() - started,
+        files: files.length,
+        bytes: files.reduce((total, file) => total + file.data.length, 0),
+      });
 
       _log("3/5 opening the persistence store");
       const backend = selectBackend(PlatformRuntime, this.config);
@@ -142,6 +168,12 @@ class Loader {
         persistence: backend.kind,
         pixelRatio: adapter.pixelRatio,
         subpackages: this.config.subpackages,
+        engineSubpackage: this.config.engineSubpackage,
+        packages: this.packages,
+        stageArchive: (name) => this._stageArchive(name),
+        releaseArchive: (name, path) => this._releaseArchive(name, path),
+        contentMountTimeoutMs: this.timeout,
+        markFirstPlayable: () => this._firstPlayable(),
       });
       this._publish("DefoldMiniGameBridge", this.bridge);
 
@@ -151,15 +183,90 @@ class Loader {
       this.state = "running";
       this._hideLoading();
       _log("5/5 the engine is running");
+      this.trace("engine_running");
+      if (this.firstPlayable) this.packages.startAutomatic();
       return this;
     } catch (error) {
       this.state = "failed";
       this._hideLoading();
+      this.trace("startup_failed", { error: String(error && error.message || error) });
       console.error("[DefoldMiniGame][loader] startup failed:", error);
       if (error && error.stack) console.error(error.stack);
       this._reportFailure(error);
       throw error;
     }
+  }
+
+  _trace(stage, details = {}) {
+    const now = adapter.performance.now();
+    console.log("[DefoldMiniGame][startup]", JSON.stringify({
+      id: this.startupId, stage, elapsedMs: now - this.startedAt,
+      ...(Number.isFinite(this.configEvaluatedAt) ? { sinceConfigMs: Date.now() - this.configEvaluatedAt } : {}),
+      layout: this.config.bootLayout || "engine-subpackage", ...details,
+    }));
+    return now;
+  }
+
+  _firstPlayable() {
+    if (this.firstPlayable || this.state === "failed") return;
+    this.firstPlayable = true;
+    this.trace("first_playable");
+    if (this.state === "running") this.packages.startAutomatic();
+  }
+
+  _stageArchive(name) {
+    const archive = this.contentArchives.get(name);
+    if (!archive || !this.packages.isLoaded(name) || this.state !== "running" || !this.engineFS) {
+      return Promise.reject(new Error(`content archive '${name}' is not available`));
+    }
+    if (this.stagedArchives.has(name)) {
+      return Promise.reject(new Error(`content archive '${name}' is already staged`));
+    }
+    const fs = _api.getFileSystemManager();
+    const path = `/tmp/defold-minigame-content/${name}.zip`;
+    const record = { path, ready: false };
+    this.stagedArchives.set(name, record);
+    const staged = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => finish(new Error(`reading content archive '${name}' timed out`)), this.timeout);
+      let finished = false;
+      const finish = (error, data) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (error) { reject(error); return; }
+        try {
+          const bytes = _toBytes(data);
+          if (bytes.length !== archive.size) throw new Error(`content archive '${name}' has an unexpected size`);
+          this.engineFS.mkdirTree("/tmp/defold-minigame-content");
+          this.engineFS.writeFile(path, bytes, { canOwn: true });
+          record.ready = true;
+          this.trace("content_archive_staged", { name, bytes: bytes.length });
+          resolve(path);
+        } catch (writeError) {
+          try { this.engineFS.unlink(path); } catch (_) { /* no partial file was left */ }
+          reject(writeError);
+        }
+      };
+      try {
+        fs.readFile({
+          filePath: archive.path,
+          success: (event) => finish(null, event.data),
+          fail: (error) => finish(error || new Error(`cannot read '${archive.path}'`)),
+        });
+      } catch (error) { finish(error); }
+    }).catch((error) => {
+      this.stagedArchives.delete(name);
+      throw error;
+    });
+    return staged;
+  }
+
+  _releaseArchive(name, path) {
+    const record = this.stagedArchives.get(name);
+    if (!record || !record.ready || path !== record.path) throw new Error(`content archive '${name}' is not staged at that path`);
+    this.engineFS.unlink(record.path);
+    this.stagedArchives.delete(name);
+    this.trace("content_archive_released", { name });
   }
 
   _publish(key, value) {
@@ -206,24 +313,41 @@ class Loader {
   // ── Subpackage ──────────────────────────────────────────────────
   _loadEngineSubpackage() {
     return new Promise((resolve, reject) => {
+      const name = this.config.engineSubpackage;
+      const started = this.trace("engine_subpackage_start", { name });
       let task;
+      let lastProgress = 0;
+      let finished = false;
+      const onProgress = (progress) => {
+        if (finished) return;
+        const value = Number(progress && progress.progress);
+        if (!Number.isFinite(value)) return;
+        lastProgress = value;
+        this._showLoading(value / 100);
+      };
+      const finish = (ok, error) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (task && typeof task.offProgressUpdate === "function") {
+          try { task.offProgressUpdate(onProgress); } catch (_) { /* older host */ }
+        }
+        this.trace(ok ? "engine_subpackage_ready" : "engine_subpackage_failed", {
+          name, lastProgress, durationMs: this.trace.now() - started,
+        });
+        if (ok) resolve();
+        else reject(new Error(`loadSubpackage('${name}') failed: ${error && (error.errMsg || error.message) || error}`));
+      };
+      const timer = setTimeout(() => finish(false, new Error(`timed out after ${this.timeout} ms`)), this.timeout);
       try {
         task = _api.loadSubpackage({
-          name: this.config.engineSubpackage,
-          success: () => resolve(),
-          fail: (error) => reject(new Error(
-            `loadSubpackage('${this.config.engineSubpackage}') failed: ${(error && error.errMsg) || error}`,
-          )),
+          name,
+          success: () => finish(true),
+          fail: (error) => finish(false, error),
         });
+        if (!finished && task && typeof task.onProgressUpdate === "function") task.onProgressUpdate(onProgress);
       } catch (error) {
-        reject(error);
-        return;
-      }
-      if (task && typeof task.onProgressUpdate === "function") {
-        task.onProgressUpdate((progress) => {
-          const value = Number(progress && progress.progress);
-          if (Number.isFinite(value)) this._showLoading(value / 100);
-        });
+        finish(false, error);
       }
     });
   }
@@ -232,19 +356,30 @@ class Loader {
   _readArchive() {
     const fs = _api.getFileSystemManager();
     const files = [];
+    let slowest = null;
+    const readPiece = (piece) => {
+      const started = this.trace.now();
+      const bytes = _toBytes(fs.readFileSync(piece.path));
+      const durationMs = this.trace.now() - started;
+      if (!slowest || durationMs > slowest.durationMs) slowest = { path: piece.path, bytes: bytes.length, durationMs };
+      return bytes;
+    };
     for (const entry of this.config.archive) {
       let data;
       if (entry.pieces.length === 1) {
-        data = _toBytes(fs.readFileSync(entry.pieces[0].path));
+        data = readPiece(entry.pieces[0]);
       } else {
         data = new Uint8Array(entry.size);
+        let offset = 0;
         for (const piece of entry.pieces) {
-          const bytes = _toBytes(fs.readFileSync(piece.path));
-          if (piece.offset + bytes.length > data.length) {
-            throw new Error(`archive piece ${piece.path} does not fit ${entry.name}`);
+          const bytes = readPiece(piece);
+          if (bytes.length !== piece.size || piece.offset !== offset || offset + bytes.length > data.length) {
+            throw new Error(`archive piece ${piece.path}: got ${bytes.length} bytes at ${piece.offset}, expected ${piece.size} bytes at ${offset}`);
           }
-          data.set(bytes, piece.offset);
+          data.set(bytes, offset);
+          offset += bytes.length;
         }
+        if (offset !== entry.size) throw new Error(`archive pieces do not fill ${entry.name}`);
       }
       if (data.length !== entry.size) {
         throw new Error(
@@ -253,11 +388,12 @@ class Loader {
       }
       files.push({ name: entry.name, data });
     }
+    if (slowest) this.trace("archive_slowest_piece", slowest);
     return files;
   }
 
   // ── Engine boot ─────────────────────────────────────────────────
-  _instantiateWasm(module, imports, successCallback, fail) {
+  _instantiateWasm(module, imports, successCallback, fail, active) {
     const native = PlatformRuntime.getNativeWebAssembly();
     const standard = PlatformRuntime.getStandardWebAssembly();
     const candidates = this.config.wasm.candidates.slice();
@@ -272,6 +408,7 @@ class Loader {
     };
 
     const attempt = (index, lastError) => {
+      if (!active()) return;
       if (index >= candidates.length) {
         fail(new Error(
           `the engine WebAssembly could not be instantiated (${candidates.join(", ")}): `
@@ -281,6 +418,7 @@ class Loader {
       }
       const path = candidates[index];
       _log("instantiating", path);
+      const started = this.trace("wasm_start", { path });
       let pending;
       try {
         pending = (native && typeof native.instantiate === "function")
@@ -291,9 +429,11 @@ class Loader {
         return;
       }
       Promise.resolve(pending).then((output) => {
+        if (!active()) return;
+        this.trace("wasm_ready", { path, durationMs: this.trace.now() - started });
         module.instance = output.instance;
         successCallback(output.instance, output.module);
-      }, (error) => attempt(index + 1, error));
+      }, (error) => attempt(index + 1, error)).catch(fail);
     };
     attempt(0, null);
   }
@@ -307,7 +447,10 @@ class Loader {
 
     return new Promise((resolve, reject) => {
       let settled = false;
-      const timeout = Number(config.startTimeoutMs) > 0 ? Number(config.startTimeoutMs) : DEFAULT_START_TIMEOUT_MS;
+      const timeout = this.timeout;
+      let bootFailed = false;
+      let mainStarted = false;
+      let firstFrame = false;
       const watchdog = setTimeout(() => {
         finish(new Error(
           `the engine did not start within ${Math.round(timeout / 1000)} s; check the console for the last log line`,
@@ -317,6 +460,7 @@ class Loader {
       function finish(error) {
         if (settled) return;
         settled = true;
+        bootFailed = Boolean(error);
         clearTimeout(watchdog);
         if (error) reject(error instanceof Error ? error : new Error(String(error)));
         else resolve();
@@ -339,7 +483,14 @@ class Loader {
         Blob: adapter.Blob,
         URL: adapter.URL,
         Image: adapter.Image,
-        requestAnimationFrame: adapter.requestAnimationFrame,
+        requestAnimationFrame: (callback) => adapter.requestAnimationFrame((time) => {
+          if (bootFailed) return;
+          callback(time);
+          if (mainStarted && !firstFrame && !bootFailed) {
+            firstFrame = true;
+            this.trace("first_frame_callback");
+          }
+        }),
         cancelAnimationFrame: adapter.cancelAnimationFrame,
         runScript: this.bridge.run,
 
@@ -389,7 +540,7 @@ class Loader {
           }
           module.instantiateWasm = (imports, successCallback) => {
             if (typeof parameters.update_imports === "function") parameters.update_imports(imports);
-            this._instantiateWasm(module, imports, successCallback, finish);
+            this._instantiateWasm(module, imports, successCallback, finish, () => !settled);
             return {}; // compiled asynchronously
           };
 
@@ -398,9 +549,12 @@ class Loader {
           // error must not be reported as running.
           const callMain = module._callMain;
           let mainError = null;
-          module._callMain = function () {
+          module._callMain = (...args) => {
+            if (settled || mainStarted) return;
+            mainStarted = true;
+            const started = this.trace("main_start");
             try {
-              callMain.apply(module, arguments);
+              callMain.apply(module, args);
             } catch (error) {
               // Reported through the loader; rethrowing would only surface it
               // again in whichever host callback happened to reach main().
@@ -408,6 +562,7 @@ class Loader {
               finish(error);
               return;
             }
+            this.trace("main_return", { durationMs: this.trace.now() - started });
             finish(null);
           };
 
@@ -418,12 +573,17 @@ class Loader {
             const session = dm.GameStartup.begin();
             session.engine = dm.EngineLoader.selectEngine(config.exeName);
             for (const file of files) module.onArchiveFileLoaded({ name: file.name, data: file.data });
-            Promise.all([session.runtime.promise, session.storage.promise]).then(() => {
+            const runtimeReady = session.runtime.promise.then(() => { if (!settled) this.trace("runtime_ready"); });
+            const storageReady = session.storage.promise.then(() => { if (!settled) this.trace("storage_ready"); });
+            Promise.all([runtimeReady, storageReady]).then(() => {
+              if (settled) return;
               session.scope.check();
               module.preloadAll();
+              this.trace("archive_preloaded");
               dm.ProgressUpdater.complete();
               module._callMain();
               if (mainError) throw mainError;
+              if (bootFailed) return;
               session.state = "started";
             }).catch((error) => {
               try { dm.GameStartup.fail(session, error); } catch (_) { /* reported below */ }
@@ -442,7 +602,8 @@ class Loader {
           }
         },
 
-        onGlueLoaded: () => {
+        onGlueLoaded: ({ FS }) => {
+          this.engineFS = FS;
           _log("the engine glue is loaded; waiting for the runtime");
         },
       };

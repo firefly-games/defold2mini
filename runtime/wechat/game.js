@@ -4,6 +4,8 @@ import Loader from "./js/loader";
 import { PlatformRuntime } from "./js/platform_runtime";
 
 const _api = PlatformRuntime.requirePlatform("wechat", "WeChat entrypoint");
+const loader = new Loader();
+loader.trace("wechat_entry");
 
 function checkUpdate() {
   try {
@@ -26,5 +28,4 @@ function checkUpdate() {
 }
 
 checkUpdate();
-const loader = new Loader();
 loader.load().catch((error) => console.error("[DefoldMiniGame] WeChat startup failed:", error));

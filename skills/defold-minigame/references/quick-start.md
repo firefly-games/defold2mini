@@ -135,5 +135,5 @@ A report is easiest to act on when it includes the console log and the lines the
 ## Next
 
 - [Usage guide](usage.md): every option, the platform differences, saves, audio, keyboard, package size.
-- [Lua SDK reference](api.md): the 45 functions.
+- [Lua SDK reference](api.md): the 49 functions.
 - [Architecture](https://github.com/AnranS/defold_for_minigame/blob/main/docs/ARCHITECTURE.md): how the exporter and the runtime work.

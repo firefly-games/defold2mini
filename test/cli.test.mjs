@@ -194,6 +194,8 @@ test("the build command goes from a project folder to an exported package", (t) 
   const jar = join(workspace.root, "bob.jar");
   writeFileSync(jar, "");
   // A stand-in for `java`: copies a prepared bundle to where bob would write it.
+  const settings = join(project, "wechat.settings");
+  writeFileSync(settings, "[liveupdate]\nenabled = 1\n");
   const prepared = makeBundle({ directory: join(workspace.root, "prepared", "Hello") });
   const fakeJava = join(workspace.root, process.platform === "win32" ? "fake-java.exe" : "fake-java.sh");
   let io = {};
@@ -222,9 +224,11 @@ test("the build command goes from a project folder to an exported package", (t) 
   }
 
   const result = run(["build", "--project", project, "--bob", jar, "--java", fakeJava, "--platform", "wechat",
-    "--appid", APP_ID, "--output", workspace.outputDir("wechat"), "--brotli-quality", "4"], io);
+    "--appid", APP_ID, "--output", workspace.outputDir("wechat"), "--brotli-quality", "4",
+    "--settings", settings, "--all-packages"], io);
   assert.equal(result.code, 0, result.err);
   assert.match(result.err, /running: .*fake-java\.(?:sh|exe) -jar/);
+  assert.ok(result.err.includes(`--settings ${settings} --all-packages`));
   assert.match(result.out, /Exported HelloMiniGame/);
   assert.equal(JSON.parse(readFileSync(join(workspace.outputDir("wechat"), "project.config.json"), "utf8")).appid, APP_ID);
   assert.ok(prepared.directory);

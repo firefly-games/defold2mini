@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
@@ -59,6 +60,53 @@ function assertAllPassed(results, minimum) {
   assert.deepEqual(failed, []);
   assert.ok(results.length >= minimum, `expected at least ${minimum} checks, ran ${results.length}`);
 }
+
+test("the Lua SDK reports content ready only after the Defold mount succeeds", { skip }, async (t) => {
+  const workspace = makeWorkspace(t);
+  writeFileSync(join(workspace.root, "next.zip"), "mount fixture");
+  const packageConfig = join(workspace.root, "packages.json");
+  writeFileSync(packageConfig, JSON.stringify({ subpackages: { next: { archive: "next.zip" } } }));
+  const host = await workspace.run("wechat", { exportOptions: { bootLayout: "main", packageConfig } });
+  const { results } = await runLua({
+    mode: "bridge",
+    scenario: "scenario_content.lua",
+    answer: (code) => host.bridge.run(code),
+  });
+  assertAllPassed(results, 9);
+  assert.equal(host.count("loadSubpackage"), 1);
+  assert.equal(host.count("preDownloadSubpackage"), 1);
+  assert.equal(host.loader.stagedArchives.size, 0);
+  assert.throws(() => host.loader.engineFS.readFile("/tmp/defold-minigame-content/next.zip"),
+    (error) => /ENOENT/.test(error.message));
+});
+
+test("the example's API tests load and release content in both WeChat layouts", { skip }, async (t) => {
+  const workspace = makeWorkspace(t);
+  writeFileSync(join(workspace.root, "next.zip"), "example content fixture");
+  const packageConfig = join(workspace.root, "packages.json");
+  writeFileSync(packageConfig, JSON.stringify({
+    subpackages: {
+      extras: { from: join(REPO_ROOT, "example", "extras") },
+      next: { archive: "next.zip" },
+    },
+  }));
+  for (const bootLayout of ["engine-subpackage", "main"]) {
+    const host = await workspace.run("wechat", {
+      exportOptions: { bootLayout, packageConfig, assetsDir: join(REPO_ROOT, "example", "assets") },
+    });
+    const { results, logs } = await runLua({
+      mode: "bridge",
+      scenario: "scenario_apitest.lua",
+      env: { APITEST_CONTENT: "1" },
+      answer: (code) => host.bridge.run(code),
+    });
+    assertAllPassed(results, 100);
+    for (const name of ["load_subpackage", "load_content", "unload_content"]) {
+      assert.ok(logs.some((line) => line.startsWith(`pass ${name} `)), `${bootLayout}: ${logs.join("\n")}`);
+    }
+    assert.equal(host.loader.stagedArchives.size, 0);
+  }
+});
 
 for (const platform of ["wechat", "douyin", "tiktok"]) {
   test(`minigame.lua drives the real bridge in a simulated ${platform} host`, { skip }, async (t) => {

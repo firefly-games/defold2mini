@@ -14,7 +14,7 @@
  */
 
 import {
-  closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync,
+  closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -103,9 +103,9 @@ export function checkDestination(outputDir, { force = false, shared = [] } = {})
 
 /**
  * Publishes `files` into `outputDir`.
- * @param {{ outputDir: string, files: Map<string, Buffer|string>, manifest: object, force?: boolean, shared?: string[] }} input
+ * @param {{ outputDir: string, files: Map<string, Buffer|string>, manifest: object, force?: boolean, shared?: string[], checkSidecars?: (bytes: number) => void }} input
  */
-export function publish({ outputDir, files, manifest, force = false, shared = [] }) {
+export function publish({ outputDir, files, manifest, force = false, shared = [], checkSidecars }) {
   const leftovers = leftoverSiblings(outputDir);
   if (leftovers.length > 0) {
     throw new ExportError(
@@ -170,6 +170,28 @@ export function publish({ outputDir, files, manifest, force = false, shared = []
       // The destination may have changed while the staging tree was built.
       const current = checkDestination(outputDir, { force, shared });
       ensureDirectory(outputDir);
+      const existingNames = new Map(readdirSync(outputDir).map((name) => [name.toLowerCase(), name]));
+      const priorNames = new Set(current.manifest ? current.manifest.managed : []);
+      for (const name of topLevel) {
+        const existing = existingNames.get(name.toLowerCase());
+        if (existing && !priorNames.has(existing)) {
+          throw new ExportError(`the export would replace a path it does not own: ${join(outputDir, existing)}`);
+        }
+      }
+      if (checkSidecars) {
+        let bytes = 0;
+        for (const name of existingNames.values()) {
+          if (priorNames.has(name) || name.startsWith(".") || isOsMetadata(name)) continue;
+          const full = join(outputDir, name);
+          const paths = isDirectory(full) ? listFiles(full).map((file) => `${name}/${file}`) : [name];
+          for (const path of paths) {
+            if (!isOsMetadata(path) && !path.split("/").some((segment) => segment.startsWith("."))) {
+              bytes += statSync(join(outputDir, path)).size;
+            }
+          }
+        }
+        checkSidecars(bytes);
+      }
       mkdirSync(backup);
       const owned = new Set([...(current.manifest ? current.manifest.managed : []), ...topLevel]);
       for (const name of owned) {
