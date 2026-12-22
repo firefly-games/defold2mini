@@ -240,6 +240,7 @@ export function main(argv, io = {}) {
           java: options["--java"],
           variant: options["--variant"],
           bundleOutput: temporary,
+          spawn: io.spawn,
           log: (line) => err(line),
         });
       } else if (!bundleDir) {

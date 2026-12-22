@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -10,10 +10,10 @@ import { REPO_ROOT, loadSupportMatrix } from "../src/util.mjs";
 import { DEFOLD_VERSION, makeBundle } from "./helpers/bundle_fixture.mjs";
 import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
 
-function run(argv) {
+function run(argv, io = {}) {
   const out = [];
   const err = [];
-  const code = main(argv, { out: (line) => out.push(line), err: (line) => err.push(line) });
+  const code = main(argv, { out: (line) => out.push(line), err: (line) => err.push(line), ...io });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -195,23 +195,36 @@ test("the build command goes from a project folder to an exported package", (t) 
   writeFileSync(jar, "");
   // A stand-in for `java`: copies a prepared bundle to where bob would write it.
   const prepared = makeBundle({ directory: join(workspace.root, "prepared", "Hello") });
-  const fakeJava = join(workspace.root, "fake-java.sh");
-  writeFileSync(fakeJava, [
-    "#!/bin/sh",
-    "out=\"\"",
-    "while [ $# -gt 0 ]; do",
-    "  if [ \"$1\" = \"--bundle-output\" ]; then out=\"$2\"; fi",
-    "  shift",
-    "done",
-    `mkdir -p "$out" && cp -R "${join(workspace.root, "prepared", "Hello")}" "$out/Hello"`,
-    "",
-  ].join("\n"));
-  chmodSync(fakeJava, 0o755);
+  const fakeJava = join(workspace.root, process.platform === "win32" ? "fake-java.exe" : "fake-java.sh");
+  let io = {};
+  if (process.platform === "win32") {
+    io = {
+      spawn(command, args) {
+        assert.equal(command, fakeJava);
+        const out = args[args.indexOf("--bundle-output") + 1];
+        mkdirSync(out, { recursive: true });
+        cpSync(prepared.directory, join(out, "Hello"), { recursive: true });
+        return { status: 0 };
+      },
+    };
+  } else {
+    writeFileSync(fakeJava, [
+      "#!/bin/sh",
+      "out=\"\"",
+      "while [ $# -gt 0 ]; do",
+      "  if [ \"$1\" = \"--bundle-output\" ]; then out=\"$2\"; fi",
+      "  shift",
+      "done",
+      `mkdir -p "$out" && cp -R "${prepared.directory}" "$out/Hello"`,
+      "",
+    ].join("\n"));
+    chmodSync(fakeJava, 0o755);
+  }
 
   const result = run(["build", "--project", project, "--bob", jar, "--java", fakeJava, "--platform", "wechat",
-    "--appid", APP_ID, "--output", workspace.outputDir("wechat"), "--brotli-quality", "4"]);
+    "--appid", APP_ID, "--output", workspace.outputDir("wechat"), "--brotli-quality", "4"], io);
   assert.equal(result.code, 0, result.err);
-  assert.match(result.err, /running: .*fake-java\.sh -jar/);
+  assert.match(result.err, /running: .*fake-java\.(?:sh|exe) -jar/);
   assert.match(result.out, /Exported HelloMiniGame/);
   assert.equal(JSON.parse(readFileSync(join(workspace.outputDir("wechat"), "project.config.json"), "utf8")).appid, APP_ID);
   assert.ok(prepared.directory);
