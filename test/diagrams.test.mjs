@@ -12,11 +12,12 @@ import test from "node:test";
 import {
   IMAGE_DIRECTORY, LANGUAGES, REFERENCE_SIZES, renderFigures, textWidth, wrap,
 } from "../scripts/generate_diagrams.mjs";
-import { loadSupportMatrix, REPO_ROOT } from "../src/util.mjs";
+import { readRepoText } from "../src/core/fs.mjs";
+import { REPO_ROOT, loadSupportMatrix } from "../src/core/meta.mjs";
 
 const matrix = loadSupportMatrix();
 const figures = renderFigures(matrix);
-const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8").replace(/\r\n/g, "\n");
+const read = readRepoText;
 
 const DOCUMENTS = [
   "README.md", "README_zh.md",
@@ -112,10 +113,10 @@ test("the bridge figure shows the protocol the bridge and the Lua module speak",
   const lua = read("minigame/minigame.lua");
   // The operations and the event fields drawn in the figure exist in the code.
   assert.ok(/\bcall\(command\)/.test(bridge) && /\bpoll\(command\)/.test(bridge), "the bridge has the call and poll operations");
-  assert.ok(bridge.includes("push({ id, ok: true, data: toWire(res) })"));
+  assert.ok(/\b(?:push|emit)\(\{ id, ok: true, data: toWire\(res\) \}\)/.test(bridge));
   assert.ok(lua.includes('request({ op = "call", api = api, args = args or {}, id = id })'));
   assert.ok(lua.includes('send({ op = "poll", client = state.client })'));
-  assert.ok(bridge.includes("reply.client = `c${nextClient}`"), "the bridge names its clients c1, c2, ...");
+  assert.ok(/reply\.client = `c\$\{(?:this\._)?nextClient\}`/.test(bridge), "the bridge names its clients c1, c2, ...");
   for (const lang of LANGUAGES) {
     const figure = figures.find((entry) => entry.name === "bridge" && entry.lang === lang).svg;
     for (const label of ["&quot;op&quot;:&quot;call&quot;", "&quot;id&quot;:&quot;c1:1&quot;", "&quot;op&quot;:&quot;poll&quot;,&quot;client&quot;:&quot;c1&quot;", "&quot;ok&quot;:true", "wx.login({ success, fail })", "callback(code, nil)"]) {

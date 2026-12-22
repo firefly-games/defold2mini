@@ -4,9 +4,13 @@ import { join } from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 
-import { BOOT_FUNCTION_KEY, composeEngineModule, detectLoaderGeneration } from "../src/engine_module.mjs";
-import { ExportError } from "../src/util.mjs";
+import { ExportError } from "../src/core/errors.mjs";
+import { BOOT_FUNCTION_KEY, EngineModuleComposer } from "../src/engine/module_composer.mjs";
 import { DEFOLD_RELEASES, DEFOLD_VERSIONS, makeBundle, readFakeGlue } from "./helpers/bundle_fixture.mjs";
+
+const composer = new EngineModuleComposer();
+const composeEngineModule = (input) => composer.compose(input);
+const detectLoaderGeneration = (text) => composer.detectLoaderGeneration(text);
 
 function sources(t, options) {
   const made = makeBundle(options);

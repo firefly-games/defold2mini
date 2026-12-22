@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
 
-import { listFiles } from "../src/util.mjs";
+import { listFiles } from "../src/core/fs.mjs";
 import { DEFOLD_VERSIONS, makeWorkspace } from "./helpers/workspace.mjs";
 
 /** Boots a second host over the same user data, as a relaunch of the game would. */

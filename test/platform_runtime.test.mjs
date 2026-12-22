@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { REPO_ROOT, loadSupportMatrix } from "../src/util.mjs";
+import { REPO_ROOT, loadSupportMatrix } from "../src/core/meta.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { transformModule } from "./sim/host.mjs";
 

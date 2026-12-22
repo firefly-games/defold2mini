@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadSupportMatrix } from "../src/util.mjs";
+import { loadSupportMatrix } from "../src/core/meta.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 
 function setup(t, platform = "wechat", options = {}) {

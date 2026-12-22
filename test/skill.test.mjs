@@ -12,12 +12,13 @@ import test from "node:test";
 
 import { REFERENCES, renderReference, SKILL_DIR } from "../scripts/generate_skill_references.mjs";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
-import { loadSupportMatrix, REPO_ROOT } from "../src/util.mjs";
+import { readRepoText } from "../src/core/fs.mjs";
+import { REPO_ROOT, getRepositoryUrl, loadPackageJson, loadSupportMatrix } from "../src/core/meta.mjs";
 
 const matrix = loadSupportMatrix();
-const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8").replace(/\r\n/g, "\n");
-const pkg = JSON.parse(read("package.json"));
-const repository = pkg.repository.url.replace(/\.git$/, "");
+const read = readRepoText;
+const pkg = loadPackageJson();
+const repository = getRepositoryUrl();
 const skill = read(`${SKILL_DIR}/SKILL.md`);
 
 /** The front matter as the simplest reader sees it: one `key: value` per line, and one nested map. */

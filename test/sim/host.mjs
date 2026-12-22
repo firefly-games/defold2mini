@@ -22,47 +22,113 @@ import { dirname, join, posix } from "node:path";
 import vm from "node:vm";
 import { brotliDecompressSync } from "node:zlib";
 
+import * as acorn from "acorn";
+import MagicString from "magic-string";
+
 const USER_DATA_PREFIX = { wechat: "wxfile://usr", douyin: "ttfile://user", tiktok: "ttfile://user" };
 /** The game.json field each host reads its subpackages from; the other spelling is ignored. */
 const SUBPACKAGE_FIELD = { wechat: "subpackages", douyin: "subPackages", tiktok: "subpackages" };
 
-function mapNames(names) {
-  return names.split(",").map((part) => part.trim()).filter(Boolean)
-    .map((part) => {
-      const [imported, local] = part.split(/\s+as\s+/);
-      return local ? `${imported.trim()}: ${local.trim()}` : imported.trim();
-    })
-    .join(", ");
+function collectBindingNames(pattern, out = []) {
+  if (!pattern) return out;
+  if (pattern.type === "Identifier") out.push(pattern.name);
+  else if (pattern.type === "ObjectPattern") {
+    for (const prop of pattern.properties) collectBindingNames(prop.type === "RestElement" ? prop.argument : prop.value, out);
+  } else if (pattern.type === "ArrayPattern") {
+    for (const element of pattern.elements) collectBindingNames(element, out);
+  } else if (pattern.type === "AssignmentPattern") {
+    collectBindingNames(pattern.left, out);
+  } else if (pattern.type === "RestElement") {
+    collectBindingNames(pattern.argument, out);
+  }
+  return out;
 }
 
 /**
- * Rewrites the ES module forms the runtime uses into CommonJS, the way a
- * developer tool does before it loads a package.
+ * Rewrites ES modules into CommonJS using `acorn` + `magic-string`, matching
+ * how mini-game developer tools compile runtime ES6 modules.
  */
 export function transformModule(source) {
-  let out = source;
-  out = out.replace(
-    /^import\s+([A-Za-z_$][\w$]*)\s*,\s*\{([^}]*)\}\s*from\s*(["'][^"']+["']);?/gm,
-    (_, name, names, from) => `const __m_${name} = require(${from}); const ${name} = __m_${name}.default; const { ${mapNames(names)} } = __m_${name};`,
-  );
-  out = out.replace(
-    /^import\s*\{([^}]*)\}\s*from\s*(["'][^"']+["']);?/gm,
-    (_, names, from) => `const { ${mapNames(names)} } = require(${from});`,
-  );
-  out = out.replace(
-    /^import\s+([A-Za-z_$][\w$]*)\s+from\s*(["'][^"']+["']);?/gm,
-    (_, name, from) => `const ${name} = require(${from}).default;`,
-  );
-  out = out.replace(/^import\s*(["'][^"']+["']);?/gm, (_, from) => `require(${from});`);
-  out = out.replace(/^export\s+default\s+([^;\n]+);?/gm, (_, expression) => `module.exports.default = ${expression};`);
-  out = out.replace(/^export\s*\{([^}]*)\};?/gm, (_, names) => names.split(",")
-    .map((part) => part.trim()).filter(Boolean)
-    .map((part) => {
-      const [local, exported] = part.split(/\s+as\s+/);
-      return `module.exports.${(exported || local).trim()} = ${local.trim()};`;
-    })
-    .join(" "));
-  return out;
+  const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
+  const magic = new MagicString(source);
+  let moduleCounter = 0;
+
+  for (const node of ast.body) {
+    if (node.type === "ImportDeclaration") {
+      const from = JSON.stringify(node.source.value);
+      if (node.specifiers.length === 0) {
+        magic.overwrite(node.start, node.end, `require(${from});`);
+        continue;
+      }
+      const temp = `__esm_${++moduleCounter}`;
+      const statements = [`const ${temp} = require(${from});`];
+      const named = [];
+      for (const spec of node.specifiers) {
+        if (spec.type === "ImportDefaultSpecifier") {
+          statements.push(`const ${spec.local.name} = ${temp}.default;`);
+        } else if (spec.type === "ImportNamespaceSpecifier") {
+          statements.push(`const ${spec.local.name} = ${temp};`);
+        } else if (spec.type === "ImportSpecifier") {
+          const imported = spec.imported.name ?? spec.imported.value;
+          named.push(imported === spec.local.name ? imported : `${imported}: ${spec.local.name}`);
+        }
+      }
+      if (named.length > 0) statements.push(`const { ${named.join(", ")} } = ${temp};`);
+      magic.overwrite(node.start, node.end, statements.join(" "));
+      continue;
+    }
+
+    if (node.type === "ExportDefaultDeclaration") {
+      const decl = node.declaration;
+      if ((decl.type === "FunctionDeclaration" || decl.type === "ClassDeclaration") && decl.id) {
+        magic.remove(node.start, decl.start);
+        magic.appendRight(node.end, `\nmodule.exports.default = ${decl.id.name};`);
+      } else {
+        magic.overwrite(node.start, decl.start, "module.exports.default = ");
+      }
+      continue;
+    }
+
+    if (node.type === "ExportNamedDeclaration") {
+      if (node.declaration) {
+        const decl = node.declaration;
+        magic.remove(node.start, decl.start);
+        let names = [];
+        if (decl.type === "FunctionDeclaration" || decl.type === "ClassDeclaration") {
+          if (decl.id) names = [decl.id.name];
+        } else if (decl.type === "VariableDeclaration") {
+          for (const item of decl.declarations) collectBindingNames(item.id, names);
+        }
+        if (names.length > 0) {
+          magic.appendRight(node.end, `\n${names.map((name) => `module.exports.${name} = ${name};`).join(" ")}`);
+        }
+      } else if (node.source) {
+        const temp = `__esm_${++moduleCounter}`;
+        const from = JSON.stringify(node.source.value);
+        const assignments = node.specifiers.map((spec) => {
+          const local = spec.local.name ?? spec.local.value;
+          const exported = spec.exported.name ?? spec.exported.value;
+          return `module.exports.${exported} = ${temp}.${local};`;
+        });
+        magic.overwrite(node.start, node.end, `const ${temp} = require(${from}); ${assignments.join(" ")}`);
+      } else {
+        const assignments = node.specifiers.map((spec) => {
+          const local = spec.local.name ?? spec.local.value;
+          const exported = spec.exported.name ?? spec.exported.value;
+          return `module.exports.${exported} = ${local};`;
+        });
+        magic.overwrite(node.start, node.end, assignments.join(" "));
+      }
+      continue;
+    }
+
+    if (node.type === "ExportAllDeclaration") {
+      const from = JSON.stringify(node.source.value);
+      magic.overwrite(node.start, node.end, `Object.assign(module.exports, require(${from}));`);
+    }
+  }
+
+  return magic.toString();
 }
 
 /**

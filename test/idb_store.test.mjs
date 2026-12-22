@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { listFiles } from "../src/util.mjs";
+import { listFiles } from "../src/core/fs.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 
 const STORE = "FILE_DATA";
@@ -71,12 +71,13 @@ function setup(t, platform, options = {}) {
 }
 
 test("base64 round-trips every tail length", (t) => {
-  const { module } = setup(t, "wechat");
+  const { host } = setup(t, "wechat");
+  const { BinaryCodec } = host.require("js/primitives.js");
   for (let length = 0; length < 70; length += 1) {
     const bytes = Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 255);
-    const text = module.encodeBase64(bytes);
+    const text = BinaryCodec.encodeBase64(bytes);
     assert.equal(text, Buffer.from(bytes).toString("base64"), `length ${length}`);
-    assert.deepEqual([...module.decodeBase64(text)], [...bytes]);
+    assert.deepEqual([...BinaryCodec.decodeBase64(text)], [...bytes]);
   }
 });
 

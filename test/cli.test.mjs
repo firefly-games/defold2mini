@@ -4,16 +4,29 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync }
 import { join } from "node:path";
 import test from "node:test";
 
-import { bobArguments, buildBundle, locateBundle } from "../src/bob.mjs";
-import { main, parseArguments } from "../src/cli.mjs";
-import { REPO_ROOT, loadSupportMatrix } from "../src/util.mjs";
+import { CliRunner, main } from "../src/cli.mjs";
+import { createLogger } from "../src/core/logger.mjs";
+import { REPO_ROOT, loadSupportMatrix } from "../src/core/meta.mjs";
+import { BobBuilder } from "../src/engine/bob_builder.mjs";
 import { DEFOLD_VERSION, makeBundle } from "./helpers/bundle_fixture.mjs";
 import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
 
-function run(argv, io = {}) {
+const bob = new BobBuilder();
+const cli = new CliRunner();
+
+function run(argv, options = {}) {
   const out = [];
   const err = [];
-  const code = main(argv, { out: (line) => out.push(line), err: (line) => err.push(line), ...io });
+  const logger = createLogger({
+    reporters: [{
+      log(logObj) {
+        const line = logObj.args.map(String).join(" ");
+        if (logObj.type === "error" || logObj.type === "fatal" || logObj.type === "warn") err.push(line);
+        else out.push(line);
+      },
+    }],
+  });
+  const code = main(argv, { logger, ...options });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -26,20 +39,20 @@ function validationNote(platform) {
 }
 
 test("parses flags, values, inline values, and repeatable options", () => {
-  const { positional, options } = parseArguments([
+  const { positional, options } = cli.parse([
     "export", "--bundle", "b", "--platform=wechat", "--engine-arg", "--a", "--engine-arg=--b", "--no-brotli",
   ]);
   assert.deepEqual(positional, ["export"]);
-  assert.equal(options["--bundle"], "b");
-  assert.equal(options["--platform"], "wechat");
-  assert.deepEqual(options["--engine-arg"], ["--a", "--b"]);
+  assert.equal(options.bundle, "b");
+  assert.equal(options.platform, "wechat");
+  assert.deepEqual(options.engineArg, ["--a", "--b"]);
   assert.deepEqual(
-    parseArguments(["export", "--subpackage", "levels=res/levels", "--subpackage=voices=/abs/a=b"]).options["--subpackage"],
+    cli.parse(["export", "--subpackage", "levels=res/levels", "--subpackage=voices=/abs/a=b"]).options.subpackage,
     ["levels=res/levels", "voices=/abs/a=b"],
   );
-  assert.equal(options["--no-brotli"], true);
-  assert.throws(() => parseArguments(["--nope"]), /unknown option --nope/);
-  assert.throws(() => parseArguments(["--bundle"]), /--bundle needs a value/);
+  assert.equal(options.brotli, false);
+  assert.throws(() => cli.parse(["--nope"]), /unknown option --nope/);
+  assert.throws(() => cli.parse(["--bundle"]), /--bundle needs a value/);
 });
 
 test("prints the version from the support matrix and the help text", () => {
@@ -138,7 +151,7 @@ test("the executable entry point works as a process", () => {
 });
 
 test("bob arguments request a single-threaded release HTML5 bundle", () => {
-  const args = bobArguments({ bobJar: "/x/bob.jar", projectDir: "/p", bundleOutput: "/o", extraArguments: ["--verbose"] });
+  const args = bob.buildArguments({ bobJar: "/x/bob.jar", projectDir: "/p", bundleOutput: "/o", extraArguments: ["--verbose"] });
   assert.deepEqual(args, ["-jar", "/x/bob.jar", "--root", "/p", "--archive", "--platform", "wasm-web",
     "--architectures", "wasm-web", "--variant", "release", "--bundle-output", "/o", "--verbose", "resolve", "build", "bundle"]);
 });
@@ -152,7 +165,7 @@ test("build runs bob.jar, finds the bundle it wrote, and exports it", (t) => {
   writeFileSync(jar, "not a real jar");
 
   const seen = [];
-  const bundleDir = buildBundle({
+  const bundleDir = bob.build({
     projectDir: project, bobJar: jar, bundleOutput: join(workspace.root, "bob-out"), java: "/opt/java",
     spawn(command, args, options) {
       seen.push({ command, args, cwd: options.cwd });
@@ -165,7 +178,7 @@ test("build runs bob.jar, finds the bundle it wrote, and exports it", (t) => {
   assert.equal(seen[0].command, "/opt/java");
   assert.equal(seen[0].cwd, project);
   assert.equal(bundleDir, join(workspace.root, "bob-out", "Hello"));
-  assert.equal(locateBundle(bundleDir), bundleDir);
+  assert.equal(bob.locateBundle(bundleDir), bundleDir);
 });
 
 test("build reports a missing project, a missing jar, and a failing bob", (t) => {
@@ -174,15 +187,15 @@ test("build reports a missing project, a missing jar, and a failing bob", (t) =>
   mkdirSync(project);
   const jar = join(workspace.root, "bob.jar");
   const output = join(workspace.root, "bob-out");
-  assert.throws(() => buildBundle({ projectDir: project, bobJar: jar, bundleOutput: output }), /no game\.project/);
+  assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output }), /no game\.project/);
   writeFileSync(join(project, "game.project"), "[project]\n");
-  assert.throws(() => buildBundle({ projectDir: project, bobJar: jar, bundleOutput: output }), /bob\.jar was not found/);
+  assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output }), /bob\.jar was not found/);
   writeFileSync(jar, "");
-  assert.throws(() => buildBundle({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ status: 3 }) }),
+  assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ status: 3 }) }),
     /bob\.jar exited with status 3/);
-  assert.throws(() => buildBundle({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ error: new Error("ENOENT") }) }),
+  assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ error: new Error("ENOENT") }) }),
     /could not start java/);
-  assert.throws(() => buildBundle({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ status: 0 }) }),
+  assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ status: 0 }) }),
     /no HTML5 bundle was found/);
 });
 

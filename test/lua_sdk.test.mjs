@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 
-import { REPO_ROOT } from "../src/util.mjs";
+import { REPO_ROOT } from "../src/core/meta.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 

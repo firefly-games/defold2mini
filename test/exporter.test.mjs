@@ -4,12 +4,18 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { brotliDecompressSync } from "node:zlib";
 
-import { exportMiniGame, inspectBundle } from "../src/exporter.mjs";
-import { MANIFEST_NAME } from "../src/output_guard.mjs";
-import { ExportError, isInside, listFiles, loadSupportMatrix, sha256 } from "../src/util.mjs";
+import { ExportError } from "../src/core/errors.mjs";
+import { isInside, listFiles } from "../src/core/fs.mjs";
+import { loadSupportMatrix, sha256 } from "../src/core/meta.mjs";
+import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { MANIFEST_NAME } from "../src/exporter/publisher.mjs";
 import { DEFOLD_RELEASES, DEFOLD_VERSION, DEFOLD_VERSIONS } from "./helpers/bundle_fixture.mjs";
 import { engineStandInWasm, moduleWithCode } from "./helpers/wasm_builder.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
+
+const exporter = new MiniGameExporter();
+const exportMiniGame = (options) => exporter.export(options);
+const inspectBundle = (dir) => exporter.inspect(dir);
 
 const EXPECTED_FILES = [
   ".defold-mini-game-export.json",
@@ -25,12 +31,19 @@ const EXPECTED_FILES = [
   "game.js",
   "game.json",
   "js/boot_config.js",
+  "js/bootstrap.js",
   "js/bridge.js",
   "js/defold_engine.js",
+  "js/env/audio.js",
+  "js/env/canvas.js",
+  "js/env/dom.js",
+  "js/env/input.js",
+  "js/env/network.js",
   "js/idb_store.js",
   "js/loader.js",
   "js/packages.js",
   "js/platform_runtime.js",
+  "js/primitives.js",
   "project.config.json",
 ];
 
@@ -121,7 +134,8 @@ for (const platform of PLATFORMS) {
     assert.equal(project.compileType, "game");
 
     const entry = readFileSync(join(output, "game.js"), "utf8");
-    assert.match(entry, new RegExp(`requirePlatform\\("${platform}"`));
+    assert.match(entry, new RegExp(`platform:\\s*"${platform}"`));
+    assert.ok(readFileSync(join(output, "js/bootstrap.js"), "utf8").includes("requirePlatform("));
     assert.ok(entry.indexOf('import "./js/boot_config"') < entry.indexOf('import "./adapter"'));
 
     const config = bootConfig(output);

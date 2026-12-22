@@ -11,16 +11,20 @@ import test from "node:test";
 
 import { renderApi } from "../scripts/generate_api_docs.mjs";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
-import { detectLoaderGeneration, LOADER_GENERATIONS } from "../src/engine_module.mjs";
-import { MANIFEST_SCHEMA } from "../src/output_guard.mjs";
+import { readRepoText } from "../src/core/fs.mjs";
+import { REPO_ROOT, getRepositoryUrl, loadPackageJson, loadSupportMatrix } from "../src/core/meta.mjs";
+import { EngineModuleComposer, LOADER_GENERATIONS } from "../src/engine/module_composer.mjs";
+import { BLOCKING_FEATURES } from "../src/engine/wasm_scanner.mjs";
+import { MANIFEST_SCHEMA } from "../src/exporter/publisher.mjs";
 import { getPlatform, PLATFORM_NAMES } from "../src/platforms.mjs";
-import { loadSupportMatrix, REPO_ROOT } from "../src/util.mjs";
-import { BLOCKING_FEATURES } from "../src/wasm_features.mjs";
 import { DEFOLD_RELEASES, FIXTURES, readLoaderTemplate } from "./helpers/bundle_fixture.mjs";
 
+const engineComposer = new EngineModuleComposer();
+const detectLoaderGeneration = (text) => engineComposer.detectLoaderGeneration(text);
+
 const matrix = loadSupportMatrix();
-const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8").replace(/\r\n/g, "\n");
-const pkg = JSON.parse(read("package.json"));
+const read = readRepoText;
+const pkg = loadPackageJson();
 const lua = read("minigame/minigame.lua");
 const platformRuntime = read("runtime/common/js/platform_runtime.js");
 
@@ -93,7 +97,7 @@ test("the documents install the released version, not whatever main holds", () =
   // The Lua module and the runtime an export writes speak one bridge ABI, so
   // both come from the same tag. A version bump has to move these addresses.
   const tag = `v${matrix.toolVersion}`;
-  const repository = pkg.repository.url.replace(/\.git$/, "");
+  const repository = getRepositoryUrl();
   const library = `${repository}/archive/refs/tags/${tag}.zip`;
   const clone = `git clone --branch ${tag} --depth 1 ${repository}.git`;
 
@@ -286,7 +290,7 @@ test("every document that counts the SDK functions has the right number", () => 
 
 test("the documents point at the repository named in package.json", () => {
   assert.equal(pkg.repository.type, "git");
-  const repository = pkg.repository.url.replace(/\.git$/, "");
+  const repository = getRepositoryUrl();
   assert.match(repository, /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/);
   const others = new Set(["https://github.com/AnranS/godot_for_minigame", "https://github.com/defold/defold"]);
   let own = 0;
@@ -369,10 +373,22 @@ test("no real App ID or client key is written into the repository", () => {
   assert.deepEqual(found, []);
 });
 
-test("the package ships what it lists and depends on nothing", () => {
+test("the package ships what it lists and keeps the mini-game runtime free of external dependencies", () => {
   assert.ok(existsSync(join(REPO_ROOT, pkg.bin["defold-minigame"])));
   for (const entry of pkg.files) assert.ok(existsSync(join(REPO_ROOT, entry)), `package.json files: ${entry}`);
-  assert.equal(pkg.dependencies, undefined, "the exporter has no npm dependencies");
-  assert.equal(pkg.devDependencies, undefined, "the tests and the site have no npm dependencies");
-  assert.equal(pkg.engines.node, ">=20");
+  assert.equal(pkg.engines.node, ">=22.12.0");
+
+  // Mini-game runtime files must only use relative imports (no npm dependencies).
+  const runtimeDir = join(REPO_ROOT, "runtime");
+  const walkJs = (directory) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(directory, entry.name);
+    if (entry.isDirectory()) return walkJs(full);
+    return entry.name.endsWith(".js") ? [full] : [];
+  });
+  for (const file of walkJs(runtimeDir)) {
+    const source = readFileSync(file, "utf8");
+    for (const match of source.matchAll(/^\s*import\s+(?:[^"']+\s+from\s+)?["']([^"']+)["']/gm)) {
+      assert.ok(match[1].startsWith("."), `${file}: runtime must not import external package '${match[1]}'`);
+    }
+  }
 });

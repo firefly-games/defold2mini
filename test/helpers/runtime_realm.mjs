@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { REPO_ROOT } from "../../src/util.mjs";
+import { REPO_ROOT } from "../../src/core/meta.mjs";
 import { createHost } from "../sim/host.mjs";
 
 /**

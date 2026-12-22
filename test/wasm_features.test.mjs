@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BLOCKING_FEATURES, evaluateWasmScan, scanWasm } from "../src/wasm_features.mjs";
+import { BLOCKING_FEATURES, WasmFeatureScanner, WasmPolicyEvaluator } from "../src/engine/wasm_scanner.mjs";
 import {
   F32, I32, I64, V128, engineStandInWasm, funcType, moduleBytes, moduleWithCode, name, section, uleb, vec,
 } from "./helpers/wasm_builder.mjs";
+
+const scanner = new WasmFeatureScanner();
+const policyEvaluator = new WasmPolicyEvaluator();
+const scanWasm = (bytes) => scanner.scan(bytes);
+const evaluateWasmScan = (scan, options) => policyEvaluator.evaluate(scan, options);
 
 test("the engine stand-in is a loadable module with an imported memory", async () => {
   const bytes = engineStandInWasm();
