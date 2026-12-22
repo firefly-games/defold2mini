@@ -142,6 +142,203 @@ const IMPLICIT_GLOBALS = ["i", "total", "downloaded"];
 const EVAL_CALL = /(?<![\w$.])eval\(/g;
 const DUPLICATE_UNDERSCORE_PARAMETERS = /function\s*\(\s*_\s*,\s*_\s*\)/g;
 
+const REGEX_PREFIX_KEYWORDS = new Set([
+  "return", "case", "throw", "typeof", "void", "delete",
+  "in", "instanceof", "new", "else", "do", "of", "await", "yield",
+]);
+
+/**
+ * Splits JS source into code spans and non-code spans (comments, strings,
+ * regex literals, template literal text) so mechanical rewrites never touch
+ * literals or comments.
+ */
+function scanCodeSpans(source) {
+  const spans = [];
+  const length = source.length;
+  let i = 0;
+  let codeStart = 0;
+  let regexAllowed = true;
+  const templateDepth = [];
+
+  const flushCode = (end) => {
+    if (end > codeStart) spans.push({ code: true, start: codeStart, end });
+  };
+  const pushLiteral = (start, end) => {
+    if (end > start) spans.push({ code: false, start, end });
+    codeStart = end;
+  };
+  const isIdentStart = (ch) => (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_" || ch === "$";
+  const isIdentPart = (ch) => isIdentStart(ch) || (ch >= "0" && ch <= "9");
+
+  while (i < length) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    // Line comment
+    if (ch === "/" && next === "/") {
+      flushCode(i);
+      const start = i;
+      i += 2;
+      while (i < length && source[i] !== "\n" && source[i] !== "\r") i += 1;
+      pushLiteral(start, i);
+      continue;
+    }
+
+    // Block comment
+    if (ch === "/" && next === "*") {
+      flushCode(i);
+      const start = i;
+      i += 2;
+      while (i < length && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
+      if (i < length) i += 2;
+      pushLiteral(start, i);
+      continue;
+    }
+
+    // Single or double quoted string
+    if (ch === "'" || ch === '"') {
+      flushCode(i);
+      const start = i;
+      const quote = ch;
+      i += 1;
+      while (i < length && source[i] !== quote) {
+        if (source[i] === "\\") i += 2;
+        else i += 1;
+      }
+      if (i < length) i += 1;
+      pushLiteral(start, i);
+      regexAllowed = false;
+      continue;
+    }
+
+    // Template literal start or continuation after `${...}`
+    if (ch === "`") {
+      flushCode(i);
+      const start = i;
+      i += 1;
+      while (i < length) {
+        if (source[i] === "\\") { i += 2; continue; }
+        if (source[i] === "`") { i += 1; break; }
+        if (source[i] === "$" && source[i + 1] === "{") {
+          i += 2;
+          templateDepth.push(0);
+          break;
+        }
+        i += 1;
+      }
+      pushLiteral(start, i);
+      regexAllowed = templateDepth.length > 0;
+      continue;
+    }
+
+    // Closing `}` of a `${...}` template expression resumes template text.
+    if (ch === "}" && templateDepth.length > 0) {
+      if (templateDepth[templateDepth.length - 1] === 0) {
+        templateDepth.pop();
+        flushCode(i);
+        const start = i;
+        i += 1;
+        while (i < length) {
+          if (source[i] === "\\") { i += 2; continue; }
+          if (source[i] === "`") { i += 1; break; }
+          if (source[i] === "$" && source[i + 1] === "{") {
+            i += 2;
+            templateDepth.push(0);
+            break;
+          }
+          i += 1;
+        }
+        pushLiteral(start, i);
+        regexAllowed = templateDepth.length > 0;
+        continue;
+      }
+      templateDepth[templateDepth.length - 1] -= 1;
+      regexAllowed = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "{" && templateDepth.length > 0) {
+      templateDepth[templateDepth.length - 1] += 1;
+      regexAllowed = true;
+      i += 1;
+      continue;
+    }
+
+    // Regex literal vs division operator
+    if (ch === "/" && regexAllowed) {
+      flushCode(i);
+      const start = i;
+      i += 1;
+      let inClass = false;
+      while (i < length) {
+        const c = source[i];
+        if (c === "\\") { i += 2; continue; }
+        if (c === "[") { inClass = true; i += 1; continue; }
+        if (c === "]") { inClass = false; i += 1; continue; }
+        if (c === "/" && !inClass) { i += 1; break; }
+        if (c === "\n" || c === "\r") break;
+        i += 1;
+      }
+      while (i < length && isIdentStart(source[i])) i += 1;
+      pushLiteral(start, i);
+      regexAllowed = false;
+      continue;
+    }
+
+    // Track tokens for regex-vs-division disambiguation
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+      i += 1;
+      continue;
+    }
+    if (isIdentStart(ch)) {
+      const start = i;
+      i += 1;
+      while (i < length && isIdentPart(source[i])) i += 1;
+      regexAllowed = REGEX_PREFIX_KEYWORDS.has(source.slice(start, i));
+      continue;
+    }
+    if (ch >= "0" && ch <= "9") {
+      i += 1;
+      while (i < length && (isIdentPart(source[i]) || source[i] === ".")) i += 1;
+      regexAllowed = false;
+      continue;
+    }
+    if ((ch === "+" && next === "+") || (ch === "-" && next === "-")) {
+      regexAllowed = false;
+      i += 2;
+      continue;
+    }
+    regexAllowed = !(ch === ")" || ch === "]" || ch === "}");
+    i += 1;
+  }
+
+  flushCode(length);
+  return spans;
+}
+
+/** Applies `pattern` only to JavaScript code spans, leaving literals and comments untouched. */
+function replaceInCode(source, pattern, replacement, { guardPropertyAccess = false } = {}) {
+  const spans = scanCodeSpans(source);
+  let out = "";
+  let count = 0;
+  let lastCodeChar = "";
+  for (const span of spans) {
+    const chunk = source.slice(span.start, span.end);
+    if (!span.code) {
+      out += chunk;
+      continue;
+    }
+    out += chunk.replace(pattern, (match, offset) => {
+      if (guardPropertyAccess && offset === 0 && lastCodeChar === ".") return match;
+      count += 1;
+      return replacement;
+    });
+    const trimmed = chunk.trimEnd();
+    if (trimmed.length > 0) lastCodeChar = trimmed[trimmed.length - 1];
+  }
+  return { text: out, count };
+}
+
 function assertContract(label, text, contract) {
   const missing = contract.filter(([, pattern]) => !pattern.test(text)).map(([name]) => name);
   if (missing.length > 0) {
@@ -193,20 +390,27 @@ export function composeEngineModule(input) {
   assertContract("dmloader.js", dmloaderText, LOADER_GENERATIONS[generation].contract);
   assertContract("The engine glue", glueText, GLUE_CONTRACT);
 
-  const evalSites = (glueText.match(EVAL_CALL) || []).length;
+  const { text: patchedGlue, count: evalSites } = replaceInCode(
+    glueText,
+    EVAL_CALL,
+    `${EVAL_BRIDGE}(`,
+    { guardPropertyAccess: true },
+  );
   if (evalSites === 0 && !input.allowMissingBridge) {
     throw new ExportError(
       "the engine glue contains no eval() call to route html5.run() through",
       { hint: "The minigame Lua module needs html5.run(). Pass --allow-missing-bridge to export without it." },
     );
   }
-  const patchedGlue = glueText.replace(EVAL_CALL, `${EVAL_BRIDGE}(`);
-  if ((patchedGlue.match(EVAL_CALL) || []).length !== 0) {
+  if (replaceInCode(patchedGlue, EVAL_CALL, "", { guardPropertyAccess: true }).count !== 0) {
     throw new ExportError("an eval() call survived the bridge rewrite");
   }
 
-  const duplicateParameters = (dmloaderText.match(DUPLICATE_UNDERSCORE_PARAMETERS) || []).length;
-  const patchedLoader = dmloaderText.replace(DUPLICATE_UNDERSCORE_PARAMETERS, "function(_, _unused)");
+  const { text: patchedLoader, count: duplicateParameters } = replaceInCode(
+    dmloaderText,
+    DUPLICATE_UNDERSCORE_PARAMETERS,
+    "function(_, _unused)",
+  );
 
   // The host object keeps its long name: the glue declares its own short
   // top-level variables, and any of them could shadow a one-letter alias.

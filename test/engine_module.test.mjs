@@ -102,10 +102,37 @@ test("requires an eval site for html5.run unless the bridge is waived", (t) => {
 
 test("a property named eval is not mistaken for a call to eval", (t) => {
   const input = sources(t);
-  const glueText = `${input.glueText}\nvar helper = { eval: function (x) { return x; } }; helper.eval(1);\n`;
+  const glueText = `${input.glueText}\nvar helper = { eval: function (x) { return x; } }; helper.eval(1); helper./*c*/eval(2);\n`;
   const { text, report } = composeEngineModule({ ...input, glueText });
   assert.equal(report.evalSites, 1);
   assert.ok(text.includes("helper.eval(1)"));
+  assert.ok(text.includes("helper./*c*/eval(2)"));
+});
+
+test("eval() inside strings, comments, regex literals, or template text is left verbatim", (t) => {
+  const input = sources(t);
+  const glueText = [
+    input.glueText,
+    'var msg1 = "do not rewrite eval(x)";',
+    "var msg2 = 'nor eval(y)';",
+    "var msg3 = `template eval(z)`;",
+    "var re = /'eval\\('/; var ratio = 10 / 2 / 5;",
+    "// eval(commented)",
+    "/* block eval(commented) */",
+  ].join("\n");
+  const { text, report } = composeEngineModule({ ...input, glueText });
+  assert.equal(report.evalSites, 1, "only the real eval() call is rewritten");
+  assert.ok(text.includes('"do not rewrite eval(x)"'));
+  assert.ok(text.includes("'nor eval(y)'"));
+  assert.ok(text.includes("`template eval(z)`"));
+  assert.ok(text.includes("var re = /'eval\\('/;"));
+  assert.ok(text.includes("// eval(commented)"));
+  assert.ok(text.includes("/* block eval(commented) */"));
+
+  const withTemplateExpr = `${input.glueText}\nvar msg4 = \`outer eval(a) \${eval(b)} tail eval(c)\`;\n`;
+  const second = composeEngineModule({ ...input, glueText: withTemplateExpr });
+  assert.equal(second.report.evalSites, 2, "eval() inside a template expression is rewritten");
+  assert.ok(second.text.includes("`outer eval(a) ${__defoldMiniGameEval(b)} tail eval(c)`"));
 });
 
 test("refuses sources that collide with the exporter's identifiers or are ES modules", (t) => {
