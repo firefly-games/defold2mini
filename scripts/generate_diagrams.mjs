@@ -565,7 +565,7 @@ if (process.argv[1] && process.argv[1].endsWith("generate_diagrams.mjs")) {
   for (const figure of renderFigures()) {
     const file = join(REPO_ROOT, figure.path);
     if (check) {
-      if (!existsSync(file) || readFileSync(file, "utf8") !== figure.svg) {
+      if (!existsSync(file) || readFileSync(file, "utf8").replace(/\r\n/g, "\n") !== figure.svg) {
         console.error(`${figure.path} is out of date; run node scripts/generate_diagrams.mjs`);
         stale = true;
       }

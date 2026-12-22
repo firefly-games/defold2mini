@@ -39,7 +39,7 @@ function pngSize(path) {
 // ── site data ────────────────────────────────────────────────────────────────
 
 function readRepoFile(path) {
-  return readFileSync(join(REPO_ROOT, path), "utf8");
+  return readFileSync(join(REPO_ROOT, path), "utf8").replace(/\r\n/g, "\n");
 }
 
 /** package.json's repository field as a browsable https address. */

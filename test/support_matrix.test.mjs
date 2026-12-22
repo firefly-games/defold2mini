@@ -19,7 +19,7 @@ import { BLOCKING_FEATURES } from "../src/wasm_features.mjs";
 import { DEFOLD_RELEASES, FIXTURES, readLoaderTemplate } from "./helpers/bundle_fixture.mjs";
 
 const matrix = loadSupportMatrix();
-const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8");
+const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8").replace(/\r\n/g, "\n");
 const pkg = JSON.parse(read("package.json"));
 const lua = read("minigame/minigame.lua");
 const platformRuntime = read("runtime/common/js/platform_runtime.js");
@@ -319,6 +319,7 @@ test("the API test app has a test for every function of the SDK", () => {
   const api = readLuaApi();
   const source = read("example/apitest.lua");
   const names = api.groups.flatMap((group) => group.functions.map((record) => record.name));
+  assert.ok(names.length > 0, "minigame/minigame.lua exports SDK functions");
   const untested = names.filter((name) => !new RegExp(`minigame\\.${name}\\(`).test(source));
   assert.deepEqual(untested, [], "add a test to example/apitest.lua for each new SDK function");
 });

@@ -15,7 +15,7 @@ const SECTION_RULE = /^-- -{20,}$/;
  * @returns {{ groups: { title: string, functions: object[] }[], methods: object[], count: number }}
  */
 export function readLuaApi(path = join(REPO_ROOT, "minigame", "minigame.lua")) {
-  const lines = readFileSync(path, "utf8").split("\n");
+  const lines = readFileSync(path, "utf8").replace(/\r\n/g, "\n").split("\n");
   const groups = [{ title: "Setup", functions: [] }];
   const methods = [];
   let comment = [];

@@ -213,7 +213,7 @@ test("an ABI mismatch disables the SDK and explains why", { skip }, async (t) =>
 
 test("the Lua module and the runtime agree on the handshake and the ABI", async (t) => {
   const { readFileSync } = await import("node:fs");
-  const lua = readFileSync(join(REPO_ROOT, "minigame", "minigame.lua"), "utf8");
+  const lua = readFileSync(join(REPO_ROOT, "minigame", "minigame.lua"), "utf8").replace(/\r\n/g, "\n");
   const host = runtimeRealm(t, "wechat");
   const { HANDSHAKE_EXPRESSION, BRIDGE_BRAND } = host.require("js/bridge.js");
   const { BRIDGE_ABI_VERSION } = host.require("js/platform_runtime.js");

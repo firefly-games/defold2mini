@@ -67,7 +67,7 @@ if (process.argv[1] && process.argv[1].endsWith("generate_api_docs.mjs")) {
     const path = join(REPO_ROOT, "docs", file);
     const text = renderApi(language);
     if (check) {
-      if (!existsSync(path) || readFileSync(path, "utf8") !== text) {
+      if (!existsSync(path) || readFileSync(path, "utf8").replace(/\r\n/g, "\n") !== text) {
         console.error(`docs/${file} is out of date; run node scripts/generate_api_docs.mjs`);
         stale = true;
       }

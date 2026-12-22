@@ -1,3 +1,13 @@
+# Normalize text files to LF across operating systems so generators and tests
+# see the same line endings on Windows, macOS, and Linux.
+* text=auto eol=lf
+*.png binary
+*.wav binary
+*.ttf binary
+*.mp4 binary
+*.wasm binary
+*.br binary
+
 # The demo game and its video are not something a Defold project or the
 # exporter needs. They are left out of the source archives GitHub builds for a
 # tag, which is what a library dependency downloads.

@@ -16,7 +16,7 @@ import { loadSupportMatrix, REPO_ROOT } from "../src/util.mjs";
 
 const matrix = loadSupportMatrix();
 const figures = renderFigures(matrix);
-const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8");
+const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8").replace(/\r\n/g, "\n");
 
 const DOCUMENTS = [
   "README.md", "README_zh.md",

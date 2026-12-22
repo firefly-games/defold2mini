@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 import test from "node:test";
 
 import { REFERENCES, renderReference, SKILL_DIR } from "../scripts/generate_skill_references.mjs";
@@ -15,7 +15,7 @@ import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 import { loadSupportMatrix, REPO_ROOT } from "../src/util.mjs";
 
 const matrix = loadSupportMatrix();
-const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8");
+const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8").replace(/\r\n/g, "\n");
 const pkg = JSON.parse(read("package.json"));
 const repository = pkg.repository.url.replace(/\.git$/, "");
 const skill = read(`${SKILL_DIR}/SKILL.md`);
@@ -85,7 +85,7 @@ test("every file the skill links to is in the skill", () => {
   for (const file of files) {
     for (const [, target] of read(`${SKILL_DIR}/${file}`).matchAll(/\]\(([^)\s]+)\)/g)) {
       if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
-      const path = join(dirname(`${SKILL_DIR}/${file}`), target.split("#")[0]);
+      const path = posix.join(posix.dirname(`${SKILL_DIR}/${file}`), target.split("#")[0]);
       assert.ok(existsSync(join(REPO_ROOT, path)), `${file} links to ${target}`);
       assert.ok(path.startsWith(`${SKILL_DIR}/`), `${file} links out of the skill: ${target}`);
       links += 1;
