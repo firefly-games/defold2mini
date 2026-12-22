@@ -12,8 +12,13 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { readLuaApi } from "../../scripts/lib/lua_api.mjs";
-import { buildSite, loadSite, relativeHref, renderSite, repositoryUrl, resolveDocumentLink } from "../build.mjs";
+import { SiteBuilder, relativeHref, repositoryUrl, resolveDocumentLink } from "../build.mjs";
 import { home } from "../content/home.mjs";
+
+const siteBuilder = new SiteBuilder();
+const buildSite = (options) => siteBuilder.build(options);
+const loadSite = () => siteBuilder.load();
+const renderSite = (site) => siteBuilder.render(site);
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const matrix = JSON.parse(readFileSync(join(REPO_ROOT, "support-matrix.json"), "utf8"));
@@ -44,7 +49,7 @@ function page(route) {
 }
 
 function unescape(text) {
-  return text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return text.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
 function attributeValues(html, name) {
@@ -226,7 +231,7 @@ test("the home pages list the recorded host runs and show the real screenshots",
       assert.ok(validation.includes(run.date), `${route}: run of ${run.date}`);
       assert.ok(validation.includes(`<code>${run.defoldVersion}</code>`), `${route}: Defold ${run.defoldVersion}`);
       const words = lang === "zh" ? run.zh : run;
-      assert.ok(validation.includes(words.result.replace(/&/g, "&amp;")), `${route}: the run's result in ${lang}`);
+      assert.ok(unescape(validation).includes(words.result), `${route}: the run's result in ${lang}`);
       if (run.channel !== "stable") assert.ok(validation.includes(`<small>${run.channel}</small>`), `${route}: a pre-release is marked`);
     }
     // Every screenshot the copy lists is shown, with its caption, and is a file in the site.
@@ -235,7 +240,7 @@ test("the home pages list the recorded host runs and show the real screenshots",
     for (const shot of home[lang].shots) {
       const figure = new RegExp(`<figure><img src="[./]*screenshots/${shot.file.replace(".", "\\.")}" alt="[^"]+" width="260" height="\\d+" loading="lazy" /><figcaption>([^<]+)</figcaption></figure>`).exec(shots);
       assert.ok(figure, `${route}: ${shot.file}`);
-      assert.equal(figure[1], shot.caption.replace(/&/g, "&amp;"), `${route}: caption of ${shot.file}`);
+      assert.equal(unescape(figure[1]), shot.caption, `${route}: caption of ${shot.file}`);
       assert.ok(existsSync(join(outDir, "screenshots", shot.file)), `${shot.file} is in the built site`);
     }
     assert.deepEqual(home.zh.shots.map((shot) => shot.file), home.en.shots.map((shot) => shot.file), "both languages show the same pictures");

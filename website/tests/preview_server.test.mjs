@@ -11,14 +11,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { buildSite } from "../build.mjs";
+import { SiteBuilder } from "../build.mjs";
 import { DEFAULT_PORT, startPreviewServer } from "../lib/preview_server.mjs";
 
 let root;
 
 before(() => {
   root = mkdtempSync(join(tmpdir(), "defold-minigame-preview-"));
-  buildSite({ outDir: root });
+  new SiteBuilder().build({ outDir: root });
 });
 
 after(() => {

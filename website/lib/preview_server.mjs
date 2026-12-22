@@ -1,54 +1,34 @@
 /**
- * A static file server for looking at the built site on this machine.
+ * Local static preview server powered by `sirv` and `get-port`.
  *
- * It listens on the loopback addresses only, and it never settles on a port
- * that another program answers on: a preview address that shows somebody
- * else's project is worse than no address.
+ * Listens on loopback addresses only (`127.0.0.1` + `::1`) and skips ports
+ * already claimed by another server on the machine.
  */
 
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { connect } from "node:net";
-import { extname, join, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 
-const TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".mp4": "video/mp4",
-};
+import getPort, { portNumbers } from "get-port";
+import sirv from "sirv";
 
 /** Away from the defaults of common tools (Vite 5173 and 4173, 3000, 8000, 8080). */
 export const DEFAULT_PORT = 4780;
 const ATTEMPTS = 20;
 
-function send(response, status, text, method = "GET") {
+const NORMALIZED_TYPES = {
+  "text/html;charset=utf-8": "text/html; charset=utf-8",
+  "text/css": "text/css; charset=utf-8",
+};
+
+function sendText(response, status, text, method = "GET") {
   response.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
   response.end(method === "HEAD" ? undefined : text);
 }
 
-function parseRange(header, size) {
-  const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header).trim());
-  if (!match || (match[1] === "" && match[2] === "")) return null;
-  let start;
-  let end;
-  if (match[1] === "") {
-    const suffix = Number(match[2]);
-    if (!Number.isSafeInteger(suffix) || suffix <= 0) return null;
-    start = Math.max(0, size - suffix);
-    end = size - 1;
-  } else {
-    start = Number(match[1]);
-    end = match[2] === "" ? size - 1 : Math.min(Number(match[2]), size - 1);
-  }
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= size || start > end) {
-    return null;
-  }
-  return { start, end };
-}
+function createHandler(root) {
+  const serve = sirv(root, { dev: true, etag: false });
 
-function handler(root) {
   return (request, response) => {
     const method = request.method;
     if (method !== "GET" && method !== "HEAD") {
@@ -60,72 +40,38 @@ function handler(root) {
     try {
       pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     } catch {
-      send(response, 400, "Bad request", method);
+      sendText(response, 400, "Bad request", method);
       return;
     }
-    let file = resolve(root, `.${pathname}`);
-    if (file !== root && !file.startsWith(root + sep)) {
-      send(response, 403, "Forbidden", method);
+    const target = resolve(root, `.${pathname}`);
+    if (target !== root && !target.startsWith(root + sep)) {
+      sendText(response, 403, "Forbidden", method);
       return;
     }
-    if (existsSync(file) && statSync(file).isDirectory()) {
-      // The pages link to each other relatively, so a folder needs its slash.
-      if (!pathname.endsWith("/")) {
-        response.writeHead(301, { Location: `${pathname}/` });
-        response.end();
-        return;
-      }
-      file = join(file, "index.html");
-    }
-    if (!existsSync(file)) {
-      send(response, 404, "Not found", method);
-      return;
-    }
-    const { size } = statSync(file);
-    const contentType = TYPES[extname(file)] || "application/octet-stream";
-    let status = 200;
-    const headers = { "Content-Type": contentType, "Accept-Ranges": "bytes", "Content-Length": size };
-    let streamOptions;
-
-    if (request.headers.range && /^bytes=/i.test(String(request.headers.range).trim())) {
-      const range = parseRange(request.headers.range, size);
-      if (!range) {
-        response.writeHead(416, { "Content-Range": `bytes */${size}`, "Content-Type": "text/plain; charset=utf-8" });
-        response.end(method === "HEAD" ? undefined : "Range not satisfiable");
-        return;
-      }
-      status = 206;
-      headers["Content-Range"] = `bytes ${range.start}-${range.end}/${size}`;
-      headers["Content-Length"] = range.end - range.start + 1;
-      streamOptions = { start: range.start, end: range.end };
-    }
-
-    if (method === "HEAD") {
-      response.writeHead(status, headers);
+    if (existsSync(target) && statSync(target).isDirectory() && !pathname.endsWith("/")) {
+      response.writeHead(301, { Location: `${pathname}/` });
       response.end();
       return;
     }
-    const stream = createReadStream(file, streamOptions);
-    stream.once("open", () => {
-      response.writeHead(status, headers);
-      stream.pipe(response);
-    });
-    stream.on("error", () => {
-      if (!response.headersSent) send(response, 500, "Internal server error", method);
-      else response.destroy();
-    });
-  };
-}
+    // RFC 9110: ignore unrecognized range units instead of returning 206.
+    if (request.headers.range && !/^bytes=/i.test(String(request.headers.range).trim())) {
+      delete request.headers.range;
+    }
 
-/** Whether some program accepts connections on this loopback address and port. */
-function answers(port, host) {
-  return new Promise((done) => {
-    const socket = connect({ port, host });
-    const finish = (result) => { socket.destroy(); done(result); };
-    socket.setTimeout(400, () => finish(false));
-    socket.once("connect", () => finish(true));
-    socket.once("error", () => finish(false));
-  });
+    const originalWriteHead = response.writeHead.bind(response);
+    response.writeHead = (status, headers) => {
+      if (headers && typeof headers === "object") {
+        const normalized = { "Accept-Ranges": "bytes", ...headers };
+        if (NORMALIZED_TYPES[normalized["Content-Type"]]) {
+          normalized["Content-Type"] = NORMALIZED_TYPES[normalized["Content-Type"]];
+        }
+        return originalWriteHead(status, normalized);
+      }
+      return originalWriteHead(status, headers);
+    };
+
+    serve(request, response, () => sendText(response, 404, "Not found", method));
+  };
 }
 
 function listen(server, port, host) {
@@ -139,20 +85,16 @@ function close(server) {
   return new Promise((done) => server.close(() => done()));
 }
 
-/**
- * Listens on both loopback addresses, so that 127.0.0.1 and localhost reach
- * the same pages whichever way the browser resolves the name.
- */
 async function listenOnLoopback(root, port) {
-  const servers = [createServer(handler(root))];
+  const handler = createHandler(root);
+  const servers = [createServer(handler)];
   try {
     await listen(servers[0], port, "127.0.0.1");
-    const second = createServer(handler(root));
+    const second = createServer(handler);
     try {
       await listen(second, port, "::1");
       servers.push(second);
     } catch (error) {
-      // A machine without an IPv6 loopback is fine; a taken port is not.
       if (error.code === "EADDRINUSE") throw error;
     }
     return servers;
@@ -181,25 +123,25 @@ export async function startPreviewServer(options) {
   const last = options.strict ? first : Math.min(first + ATTEMPTS - 1, 65535);
   const skipped = [];
 
-  for (let port = first; port <= last; port += 1) {
-    // Ask before binding: a program that listens on every address would not
-    // stop a loopback-only bind on some systems, and would still be the one
-    // a browser reaches through "localhost".
-    const taken = (await answers(port, "127.0.0.1")) || (await answers(port, "::1"));
-    if (!taken) {
-      try {
-        const servers = await listenOnLoopback(root, port);
-        return {
-          port,
-          url: `http://127.0.0.1:${port}/`,
-          skipped,
-          close: () => Promise.all(servers.map(close)).then(() => undefined),
-        };
-      } catch (error) {
-        if (error.code !== "EADDRINUSE") throw error;
-      }
+  for (let candidate = first; candidate <= last; candidate += 1) {
+    const chosen = await getPort({ port: portNumbers(candidate, last) });
+    if (chosen < candidate || chosen > last) break;
+    while (candidate < chosen) {
+      skipped.push(candidate);
+      candidate += 1;
     }
-    skipped.push(port);
+    try {
+      const servers = await listenOnLoopback(root, chosen);
+      return {
+        port: chosen,
+        url: `http://127.0.0.1:${chosen}/`,
+        skipped,
+        close: () => Promise.all(servers.map(close)).then(() => undefined),
+      };
+    } catch (error) {
+      if (error.code !== "EADDRINUSE") throw error;
+      skipped.push(chosen);
+    }
   }
 
   if (options.strict) {

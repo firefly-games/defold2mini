@@ -7,7 +7,7 @@ test("slugs match the anchors GitHub generates, including CJK headings", () => {
   assert.equal(slugify("8. 音频"), "8-音频");
   assert.equal(slugify("15. 支持的 Defold 版本"), "15-支持的-defold-版本");
   assert.equal(slugify("2. Building the HTML5 bundle"), "2-building-the-html5-bundle");
-  assert.equal(slugify("minigame.call_sync(api, ...)"), "minigamecall_syncapi");
+  assert.equal(slugify("minigame.call_sync(api, ...)"), "minigamecall_syncapi-");
 });
 
 test("inline code is literal; bold and links are rendered and escaped", () => {
