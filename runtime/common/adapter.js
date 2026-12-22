@@ -432,9 +432,14 @@ class _XMLHttpRequest {
     this._listeners = {};
     this._task = null;
     this._done = false;
+    this._seq = 0;
   }
 
   open(method, url) {
+    if (this._task && !this._done) {
+      try { if (typeof this._task.abort === "function") this._task.abort(); } catch (_) { /* ignore */ }
+    }
+    this._seq += 1;
     this._method = String(method || "GET").toUpperCase();
     this._url = String(url);
     this.responseURL = this._url;
@@ -480,6 +485,7 @@ class _XMLHttpRequest {
       this._finish(0, "request is not supported by this host", null, "error");
       return;
     }
+    const seq = this._seq;
     const binary = this.responseType === "arraybuffer";
     const options = {
       url: this._url,
@@ -487,6 +493,7 @@ class _XMLHttpRequest {
       header: this._headers,
       responseType: binary ? "arraybuffer" : "text",
       success: (res) => {
+        if (seq !== this._seq) return;
         this._responseHeaders = {};
         const headers = res.header || res.headers || {};
         for (const key of Object.keys(headers)) this._responseHeaders[key.toLowerCase()] = headers[key];
@@ -497,6 +504,7 @@ class _XMLHttpRequest {
         this._finish(Number(res.statusCode) || 0, res.errMsg || "OK", data, "load");
       },
       fail: (error) => {
+        if (seq !== this._seq) return;
         const message = (error && error.errMsg) || "request failed";
         this._finish(0, message, null, /time\s?out/i.test(message) ? "timeout" : "error");
       },
@@ -742,11 +750,17 @@ const _hostCrypto = (_global.crypto && typeof _global.crypto.getRandomValues ===
       && typeof globalThis.crypto.getRandomValues === "function")
     ? globalThis.crypto
     : null;
+const _INTEGER_TYPED_ARRAYS = new Set([
+  "Int8Array", "Uint8Array", "Uint8ClampedArray",
+  "Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
+  "BigInt64Array", "BigUint64Array",
+]);
 const _fallbackCrypto = {
   // Compatibility fallback only; it never replaces a host implementation and
   // must not be used for anything security sensitive.
   getRandomValues(view) {
-    if (!ArrayBuffer.isView(view)) throw new TypeError("getRandomValues expects a TypedArray");
+    const tag = ArrayBuffer.isView(view) ? Object.prototype.toString.call(view).slice(8, -1) : "";
+    if (!_INTEGER_TYPED_ARRAYS.has(tag)) throw new TypeError("getRandomValues expects an integer TypedArray");
     const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
     for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
     return view;

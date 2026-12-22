@@ -192,7 +192,9 @@ test("adapter fallback crypto fills every byte of multi-byte TypedArrays", (t) =
   adapter.crypto.getRandomValues(slice);
   assert.deepEqual([...buffer.subarray(0, 4)], [0, 0, 0, 0]);
   assert.deepEqual([...buffer.subarray(12, 16)], [0, 0, 0, 0]);
-  assert.throws(() => adapter.crypto.getRandomValues({}), { name: "TypeError", message: /TypedArray/ });
+  assert.throws(() => adapter.crypto.getRandomValues({}), { name: "TypeError", message: /integer TypedArray/ });
+  assert.throws(() => adapter.crypto.getRandomValues(host.evaluate("new Float32Array(4)")), { name: "TypeError", message: /integer TypedArray/ });
+  assert.throws(() => adapter.crypto.getRandomValues(host.evaluate("new DataView(new ArrayBuffer(8))")), { name: "TypeError", message: /integer TypedArray/ });
 });
 
 test("adapter XMLHttpRequest resets state on reuse and deduplicates header casing", async (t) => {
@@ -216,6 +218,32 @@ test("adapter XMLHttpRequest resets state on reuse and deduplicates header casin
   assert.equal(await send("https://example.test/2", [["X-Trace", "2"]]), "ok:2");
   assert.deepEqual(seen[0].header, { "Content-Type": "application/json" });
   assert.deepEqual(seen[1].header, { "X-Trace": "2" }, "headers from the previous request are cleared on open()");
+});
+
+test("reopening an in-flight XMLHttpRequest aborts the previous task and ignores stale callbacks", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  const pending = [];
+  let aborted = 0;
+  host.api.request = (options) => {
+    pending.push(options);
+    return { abort() { aborted += 1; } };
+  };
+  const { adapter } = host.require("adapter.js");
+  const xhr = new adapter.XMLHttpRequest();
+  const responses = [];
+  xhr.onload = () => responses.push(xhr.responseText);
+
+  xhr.open("GET", "https://example.test/first");
+  xhr.send();
+  xhr.open("GET", "https://example.test/second");
+  xhr.send();
+  assert.equal(aborted, 1, "reopening aborts the in-flight request");
+
+  // Even if the host still invokes the old callback, it must not touch the new request.
+  pending[0].success({ statusCode: 200, data: "stale" });
+  assert.deepEqual(responses, []);
+  pending[1].success({ statusCode: 200, data: "fresh" });
+  assert.deepEqual(responses, ["fresh"]);
 });
 
 test("adapter WebSocket validates connectSocket task and isolates listener errors", (t) => {
