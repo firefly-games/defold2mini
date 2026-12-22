@@ -215,3 +215,25 @@ test("log forwards to the console with a prefix", (t) => {
   send({ op: "log", level: "warn", message: "careful" });
   assert.ok(host.warnings().some((line) => line.includes("[DefoldMiniGame][lua] careful")));
 });
+
+test("releasing a handle unsubscribes its host event listeners", (t) => {
+  const { send, poll, bridge, host } = setup(t);
+  const listeners = new Set();
+  let offCalls = 0;
+  host.api.createEmitter = () => ({
+    onPing(fn) { listeners.add(fn); },
+    offPing(fn) { offCalls += 1; listeners.delete(fn); },
+  });
+
+  assert.equal(send({ op: "new", api: "createEmitter", handle: "h1" }).ok, true);
+  assert.equal(send({ op: "listen", handle: "h1", event: "onPing", id: "e1" }).ok, true);
+  for (const fn of listeners) fn({ n: 1 });
+  assert.equal(poll().length, 1);
+
+  assert.equal(send({ op: "release", handle: "h1", destroy: false }).ok, true);
+  assert.equal(offCalls, 1);
+  assert.equal(listeners.size, 0);
+  assert.equal(bridge.subscriptionCount, 0);
+  for (const fn of listeners) fn({ n: 2 });
+  assert.deepEqual(poll(), []);
+});

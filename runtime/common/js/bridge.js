@@ -146,6 +146,14 @@ function createBridge(runtime, details = {}) {
     return { fn: api[name] };
   }
 
+  function unsubscribe(subscription) {
+    const offName = subscription.event.replace(/^on/, "off");
+    const off = subscription.target[offName];
+    if (typeof off === "function") {
+      try { off.call(subscription.target, subscription.handler); } catch (_) { /* best effort */ }
+    }
+  }
+
   function resolveHandle(handle) {
     const target = handles.get(handle);
     return target ? { target } : { error: `unknown object handle ${handle}` };
@@ -259,11 +267,7 @@ function createBridge(runtime, details = {}) {
       const subscription = subscriptions.get(command.id);
       if (!subscription) return ok();
       subscriptions.delete(command.id);
-      const offName = subscription.event.replace(/^on/, "off");
-      const off = subscription.target[offName];
-      if (typeof off === "function") {
-        try { off.call(subscription.target, subscription.handler); } catch (_) { /* best effort */ }
-      }
+      unsubscribe(subscription);
       return ok();
     },
 
@@ -348,7 +352,10 @@ function createBridge(runtime, details = {}) {
       const target = handles.get(command.handle);
       handles.delete(command.handle);
       for (const [id, subscription] of [...subscriptions]) {
-        if (subscription.target === target) subscriptions.delete(id);
+        if (subscription.target === target) {
+          subscriptions.delete(id);
+          unsubscribe(subscription);
+        }
       }
       if (target && command.destroy !== false && typeof target.destroy === "function") {
         try { target.destroy(); } catch (_) { /* best effort */ }
