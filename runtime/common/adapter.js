@@ -438,11 +438,29 @@ class _XMLHttpRequest {
     this._method = String(method || "GET").toUpperCase();
     this._url = String(url);
     this.responseURL = this._url;
+    this.status = 0;
+    this.statusText = "";
+    this.response = null;
+    this.responseText = "";
+    this._headers = {};
+    this._responseHeaders = {};
+    this._task = null;
+    this._done = false;
     this.readyState = 1;
     this._fire("readystatechange");
   }
 
-  setRequestHeader(key, value) { this._headers[String(key).trim()] = String(value).trim(); }
+  setRequestHeader(key, value) {
+    const name = String(key).trim();
+    const lower = name.toLowerCase();
+    for (const existing of Object.keys(this._headers)) {
+      if (existing.toLowerCase() === lower) {
+        delete this._headers[existing];
+        break;
+      }
+    }
+    this._headers[name] = String(value).trim();
+  }
 
   getResponseHeader(key) {
     const value = this._responseHeaders[String(key).toLowerCase()];
@@ -566,6 +584,9 @@ class _WebSocket {
     }
     const list = protocols ? (Array.isArray(protocols) ? protocols : [protocols]) : [];
     this._task = _api.connectSocket({ url: this.url, protocols: list });
+    if (!this._task) {
+      throw new Error("connectSocket did not return a socket task");
+    }
     this._task.onOpen(() => { this.readyState = 1; this._fire("open"); });
     this._task.onMessage((res) => { this._fire("message", { data: res.data }); });
     this._task.onError((error) => { this._fire("error", { message: (error && error.errMsg) || "socket error" }); });
@@ -601,9 +622,15 @@ class _WebSocket {
   _fire(type, detail) {
     const event = Object.assign({ type, target: this }, detail || {});
     const handler = this[`on${type}`];
-    if (typeof handler === "function") handler.call(this, event);
+    if (typeof handler === "function") {
+      try { handler.call(this, event); } catch (error) { console.error("[DefoldMiniGame][ws]", error); }
+    }
     const list = this._listeners[type];
-    if (list) for (const listener of list.slice()) listener.call(this, event);
+    if (list) {
+      for (const listener of list.slice()) {
+        try { listener.call(this, event); } catch (error) { console.error("[DefoldMiniGame][ws]", error); }
+      }
+    }
   }
 }
 _WebSocket.CONNECTING = 0;
@@ -719,7 +746,9 @@ const _fallbackCrypto = {
   // Compatibility fallback only; it never replaces a host implementation and
   // must not be used for anything security sensitive.
   getRandomValues(view) {
-    for (let i = 0; i < view.length; i += 1) view[i] = Math.floor(Math.random() * 256);
+    if (!ArrayBuffer.isView(view)) throw new TypeError("getRandomValues expects a TypedArray");
+    const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
     return view;
   },
 };
@@ -750,7 +779,8 @@ function _requestAnimationFrame(callback) {
       return callback(time);
     } finally {
       // A timer runs after every callback of this frame, whichever of them is the engine's.
-      if (!_frameEndScheduled) {
+      // Only schedule it when touch state needs advancing at end of frame.
+      if (!_frameEndScheduled && (_touchChanged.size > 0 || _heldTouches.length > 0)) {
         _frameEndScheduled = true;
         setTimeout(_endOfFrame, 0);
       }
@@ -906,6 +936,7 @@ function _mouseEvent(type, touch) {
 // follows it waits behind it, in order.
 const _touchChanged = new Map(); // touch identifier → the frame its press or release was delivered in
 const _heldTouches = [];
+const MAX_HELD_TOUCHES = 256;
 
 function _touchMustWait(touchType, raw) {
   if (touchType === "touchmove") return false;
@@ -915,6 +946,7 @@ function _touchMustWait(touchType, raw) {
 
 function _forwardTouch(touchType, mouseType, raw) {
   if (_heldTouches.length > 0 || _touchMustWait(touchType, raw)) {
+    if (_heldTouches.length >= MAX_HELD_TOUCHES) _heldTouches.shift();
     _heldTouches.push([touchType, mouseType, raw]);
     return;
   }
@@ -1084,6 +1116,15 @@ function _isWebGL2(context) {
   return typeof context.createVertexArray === "function" && typeof context.texStorage2D === "function";
 }
 
+function _isWebGL(context) {
+  if (!context || typeof context !== "object") return false;
+  const HostWebGL = _global.WebGLRenderingContext || globalThis.WebGLRenderingContext;
+  if (typeof HostWebGL === "function") {
+    try { if (context instanceof HostWebGL) return true; } catch (_) { /* fall through */ }
+  }
+  return typeof context.getParameter === "function";
+}
+
 function _contextType(name, predicate) {
   const type = function () { throw new TypeError(`${name} is not constructible`); };
   Object.defineProperty(type, Symbol.hasInstance, { value: predicate });
@@ -1091,7 +1132,7 @@ function _contextType(name, predicate) {
   return type;
 }
 
-const _WebGLRenderingContext = _contextType("WebGLRenderingContext", (value) => !!value && !_isWebGL2(value));
+const _WebGLRenderingContext = _contextType("WebGLRenderingContext", (value) => _isWebGL(value) && !_isWebGL2(value));
 const _WebGL2RenderingContext = _contextType("WebGL2RenderingContext", (value) => _isWebGL2(value));
 
 class _Blob {

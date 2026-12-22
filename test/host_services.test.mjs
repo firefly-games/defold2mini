@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -177,3 +178,81 @@ for (const platform of PLATFORMS) {
     assert.equal(host.crashed, null);
   });
 }
+
+test("adapter fallback crypto fills every byte of multi-byte TypedArrays", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  const { adapter } = host.require("adapter.js");
+  const words = host.evaluate("new Uint32Array(32)");
+  adapter.crypto.getRandomValues(words);
+  // With 32 random 32-bit words, at least one must have non-zero upper bytes (> 0xff).
+  assert.ok([...words].some((word) => word > 0xff), "upper bytes of Uint32Array are filled");
+  // A sub-view only mutates its own slice and respects byteOffset.
+  const buffer = host.evaluate("new Uint8Array(16)");
+  const slice = host.evaluate("((b) => new Uint16Array(b.buffer, 4, 4))")(buffer);
+  adapter.crypto.getRandomValues(slice);
+  assert.deepEqual([...buffer.subarray(0, 4)], [0, 0, 0, 0]);
+  assert.deepEqual([...buffer.subarray(12, 16)], [0, 0, 0, 0]);
+  assert.throws(() => adapter.crypto.getRandomValues({}), { name: "TypeError", message: /TypedArray/ });
+});
+
+test("adapter XMLHttpRequest resets state on reuse and deduplicates header casing", async (t) => {
+  const host = runtimeRealm(t, "wechat");
+  const { adapter } = host.require("adapter.js");
+  const seen = [];
+  host.onRequest((options) => {
+    seen.push({ url: options.url, header: { ...options.header } });
+    return { statusCode: 200, data: `ok:${seen.length}` };
+  });
+
+  const xhr = new adapter.XMLHttpRequest();
+  const send = (url, headers) => new Promise((resolve) => {
+    xhr.onload = () => resolve(xhr.responseText);
+    xhr.open("POST", url);
+    for (const [k, v] of headers) xhr.setRequestHeader(k, v);
+    xhr.send("body");
+  });
+
+  assert.equal(await send("https://example.test/1", [["content-type", "text/plain"], ["Content-Type", "application/json"]]), "ok:1");
+  assert.equal(await send("https://example.test/2", [["X-Trace", "2"]]), "ok:2");
+  assert.deepEqual(seen[0].header, { "Content-Type": "application/json" });
+  assert.deepEqual(seen[1].header, { "X-Trace": "2" }, "headers from the previous request are cleared on open()");
+});
+
+test("adapter WebSocket validates connectSocket task and isolates listener errors", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let handlers = {};
+  host.api.connectSocket = () => null;
+  const { adapter } = host.require("adapter.js");
+  assert.throws(() => new adapter.WebSocket("wss://example.test"), /did not return a socket task/);
+
+  host.api.connectSocket = () => ({
+    onOpen(fn) { handlers.open = fn; },
+    onMessage(fn) { handlers.message = fn; },
+    onError(fn) { handlers.error = fn; },
+    onClose(fn) { handlers.close = fn; },
+    send() {},
+    close() {},
+  });
+  const ws = new adapter.WebSocket("wss://example.test");
+  const received = [];
+  ws.addEventListener("message", () => { throw new Error("boom"); });
+  ws.addEventListener("message", (event) => received.push(event.data));
+  handlers.open();
+  handlers.message({ data: "hello" });
+  assert.deepEqual(received, ["hello"]);
+});
+
+test("adapter WebGLRenderingContext only matches WebGL 1 contexts", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  const { adapter } = host.require("adapter.js");
+  const gl1 = { getParameter() { return null; } };
+  const gl2 = { getParameter() { return null; }, createVertexArray() {}, texStorage2D() {} };
+  const ctx2d = { fillRect() {}, drawImage() {} };
+
+  assert.equal(gl1 instanceof adapter.WebGLRenderingContext, true);
+  assert.equal(gl1 instanceof adapter.WebGL2RenderingContext, false);
+  assert.equal(gl2 instanceof adapter.WebGLRenderingContext, false);
+  assert.equal(gl2 instanceof adapter.WebGL2RenderingContext, true);
+  assert.equal(ctx2d instanceof adapter.WebGLRenderingContext, false);
+  assert.equal(({}) instanceof adapter.WebGLRenderingContext, false);
+});
