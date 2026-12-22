@@ -1,106 +1,119 @@
 /**
- * Command-line interface. No dependencies beyond Node.js.
+ * Command-line interface powered by `commander` and `consola`.
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { buildBundle } from "./bob.mjs";
-import { exportMiniGame, inspectBundle } from "./exporter.mjs";
+import { Command, CommanderError } from "commander";
+
+import { ExportError, UsageError } from "./core/errors.mjs";
+import { logger as defaultLogger } from "./core/logger.mjs";
+import { formatBytes, loadSupportMatrix } from "./core/meta.mjs";
+import { BobBuilder } from "./engine/bob_builder.mjs";
+import { FEATURE_LABELS } from "./engine/wasm_scanner.mjs";
+import { MiniGameExporter } from "./exporter/exporter.mjs";
 import { PLATFORM_NAMES, getPlatform } from "./platforms.mjs";
-import { ExportError, formatBytes, loadSupportMatrix } from "./util.mjs";
-import { FEATURE_LABELS } from "./wasm_features.mjs";
 
-const HELP = `defold-minigame — export a Defold HTML5 bundle as a WeChat, Douyin, or TikTok mini game
+const DASH_VALUE_FLAGS = new Set(["--engine-arg"]);
 
-Usage:
-  defold-minigame export  --bundle <dir> --platform <name> --appid <id> --output <dir> [options]
-  defold-minigame build   --project <dir> --bob <bob.jar> --platform <name> --appid <id> --output <dir> [options]
-  defold-minigame inspect --bundle <dir>
-  defold-minigame --version | --help
+function collectOption(value, previous) {
+  return [...previous, value];
+}
 
-Commands:
-  export     Convert an HTML5 bundle written by Defold (Project > Bundle > HTML5 Application).
-  build      Run bob.jar on a Defold project first, then export the bundle it produced.
-  inspect    Report what a bundle contains and whether it can be exported. Writes nothing.
-
-Required for export and build:
-  --platform <name>          ${PLATFORM_NAMES.join(" | ")}
-  --appid <id>               App ID from the platform console (TikTok: the Client Key)
-  --output <dir>             Destination folder: empty, or one this tool exported before
-
-Input:
-  --bundle <dir>             (export, inspect) folder that contains dmloader.js
-  --project <dir>            (build) folder that contains game.project
-  --bob <path>               (build) bob.jar matching your Defold version
-  --java <path>              (build) java executable to run bob.jar with (default: java)
-  --variant <name>           (build) release | debug (default: release)
-
-Options:
-  --name <text>              Project name shown in the developer tool (default: the bundle's name)
-  --orientation <mode>       portrait | landscape | auto (default: auto, from display.width/height)
-  --heap-size <MB>           Initial WebAssembly heap; default is the project's html5.heap_size
-  --pixel-ratio <auto|n>     Canvas backing scale; auto follows display.high_dpi (default: auto)
-  --max-pixel-ratio <n>      Upper bound for the automatic pixel ratio (default: 2)
-  --engine-audio <mode>      auto | on | off; auto keeps the engine mixer off on TikTok (default: auto)
-  --persistence <mode>       auto | fs | storage | off; where sys.save() data is kept (default: auto)
-  --assets <dir>             Copy a folder of loose files into the package as assets/
-  --package-config <file>    Assign loose files and content archives to packages
-  --boot-layout <layout>     WeChat: main or engine-subpackage (default)
-  --all-packages             Build Defold 1.14.2 Base and named content archives
-  --settings <file>          Apply a Bob game.project settings overlay for build
-  --subpackage <name>=<dir>  Ship a folder as a subpackage the game loads with
-                             minigame.load_subpackage("<name>"); repeatable
-  --loading-text <text>      Text of the host loading indicator; "" disables it
-  --engine-arg <arg>         Extra engine argument; repeatable
-  --total-limit-mb <MB>      Override the platform's total package limit
-  --no-brotli                Ship the engine binary uncompressed
-  --allow-wasm-feature <f>   Export although the engine uses a blocked WebAssembly feature; repeatable
-  --allow-missing-bridge     Export although html5.run() cannot be bridged
-  --force                    Replace exporter-owned files that were edited by hand
-  --json                     Print the result as JSON
-`;
-
-const FLAGS = new Set(["--no-brotli", "--allow-missing-bridge", "--force", "--all-packages", "--json", "--help", "-h", "--version", "-v"]);
-const REPEATABLE = new Set(["--engine-arg", "--allow-wasm-feature", "--subpackage"]);
-const VALUE_OPTIONS = new Set([
-  "--bundle", "--project", "--bob", "--java", "--variant", "--platform", "--appid", "--output", "--name",
-  "--orientation", "--heap-size", "--pixel-ratio", "--max-pixel-ratio", "--engine-audio", "--persistence",
-  "--loading-text", "--total-limit-mb", "--brotli-quality", "--start-timeout-ms", "--assets",
-  "--package-config", "--boot-layout", "--settings",
-]);
-
-class UsageError extends Error {}
-
-export function parseArguments(argv) {
-  const positional = [];
-  const options = {};
+/**
+ * Joins `--engine-arg <value>` into `--engine-arg=<value>` so forwarded engine
+ * flags beginning with `-` are not interpreted as CLI options by Commander.
+ */
+function packDashValues(argv, flags) {
+  const packed = [];
   for (let index = 0; index < argv.length; index += 1) {
-    let token = argv[index];
-    let inlineValue;
-    if (token.startsWith("--") && token.includes("=")) {
-      const split = token.indexOf("=");
-      inlineValue = token.slice(split + 1);
-      token = token.slice(0, split);
-    }
-    if (!token.startsWith("-")) { positional.push(token); continue; }
-    if (FLAGS.has(token)) { options[token] = true; continue; }
-    if (!VALUE_OPTIONS.has(token) && !REPEATABLE.has(token)) throw new UsageError(`unknown option ${token}`);
-    let value = inlineValue;
-    if (value === undefined) {
+    const token = argv[index];
+    if (flags.has(token) && index + 1 < argv.length) {
+      packed.push(`${token}=${argv[index + 1]}`);
       index += 1;
-      if (index >= argv.length) throw new UsageError(`${token} needs a value`);
-      value = argv[index];
+      continue;
     }
-    if (REPEATABLE.has(token)) (options[token] ||= []).push(value);
-    else options[token] = value;
+    packed.push(token);
   }
-  return { positional, options };
+  return packed;
+}
+
+function createProgram() {
+  const program = new Command();
+  program
+    .name("defold-minigame")
+    .description("Export a Defold HTML5 bundle as a WeChat, Douyin, or TikTok mini game")
+    .usage("<command> [options]")
+    .argument("[command]", "export | build | inspect")
+    .helpOption(false)
+    .option("-h, --help", "Show help")
+    .option("-v, --version", "Print the tool version")
+    .option("--bundle <dir>", "(export, inspect) Folder that contains dmloader.js")
+    .option("--project <dir>", "(build) Folder that contains game.project")
+    .option("--bob <path>", "(build) bob.jar matching your Defold version")
+    .option("--java <path>", "(build) java executable to run bob.jar with (default: java)")
+    .option("--variant <name>", "(build) release | debug (default: release)")
+    .option("--platform <name>", `Target platform: ${PLATFORM_NAMES.join(" | ")}`)
+    .option("--appid <id>", "App ID from the platform console (TikTok: the Client Key)")
+    .option("--output <dir>", "Destination folder: empty, or one this tool exported before")
+    .option("--name <text>", "Project name shown in the developer tool")
+    .option("--orientation <mode>", "portrait | landscape | auto (default: auto)")
+    .option("--heap-size <MB>", "Initial WebAssembly heap in MB")
+    .option("--pixel-ratio <auto|n>", "Canvas backing scale; auto follows display.high_dpi")
+    .option("--max-pixel-ratio <n>", "Upper bound for the automatic pixel ratio (default: 2)")
+    .option("--engine-audio <mode>", "auto | on | off; auto keeps the engine mixer off on TikTok")
+    .option("--persistence <mode>", "auto | fs | storage | off; where sys.save() data is kept")
+    .option("--assets <dir>", "Copy a folder of loose files into the package as assets/")
+    .option("--package-config <file>", "Assign loose files and content archives to packages")
+    .option("--boot-layout <layout>", "WeChat: main or engine-subpackage (default)")
+    .option("--all-packages", "Build Defold 1.14.2 Base and named content archives")
+    .option("--settings <file>", "Apply a Bob game.project settings overlay for build")
+    .option("--subpackage <name>=<dir>", "Ship a folder as a subpackage; repeatable", collectOption, [])
+    .option("--loading-text <text>", 'Text of the host loading indicator; "" disables it')
+    .option("--engine-arg <arg>", "Extra engine argument; repeatable", collectOption, [])
+    .option("--total-limit-mb <MB>", "Override the platform's total package limit")
+    .option("--brotli-quality <n>", "Brotli compression quality (0–11, default: 11)")
+    .option("--start-timeout-ms <ms>", "Startup timeout in milliseconds")
+    .option("--no-brotli", "Ship the engine binary uncompressed")
+    .option("--allow-wasm-feature <feature>", "Allow a blocked WebAssembly feature; repeatable", collectOption, [])
+    .option("--allow-missing-bridge", "Export although html5.run() cannot be bridged")
+    .option("--force", "Replace exporter-owned files that were edited by hand")
+    .option("--json", "Print the result as JSON")
+    .addHelpText("after", [
+      "",
+      "Commands:",
+      "  export     Convert an HTML5 bundle written by Defold (Project > Bundle > HTML5 Application).",
+      "  build      Run bob.jar on a Defold project first, then export the bundle it produced.",
+      "  inspect    Report what a bundle contains and whether it can be exported. Writes nothing.",
+      "",
+      "Examples:",
+      "  defold-minigame export  --bundle <dir> --platform <name> --appid <id> --output <dir>",
+      "  defold-minigame build   --project <dir> --bob <bob.jar> --platform <name> --appid <id> --output <dir>",
+      "  defold-minigame inspect --bundle <dir>",
+    ].join("\n"))
+    .exitOverride()
+    .configureOutput({ writeOut: () => {}, writeErr: () => {} });
+
+  return program;
+}
+
+function mapCommanderError(error) {
+  if (!(error instanceof CommanderError)) return error;
+  if (error.code === "commander.unknownOption") {
+    const match = /unknown option '([^']+)'/i.exec(error.message);
+    return new UsageError(`unknown option ${match ? match[1] : error.message}`);
+  }
+  if (error.code === "commander.optionMissingArgument") {
+    const match = /option '([^'\s]+)/i.exec(error.message);
+    return new UsageError(`${match ? match[1] : "option"} needs a value`);
+  }
+  return new UsageError(error.message.replace(/^error:\s*/i, ""));
 }
 
 /** "levels=res/levels" → { name: "levels", dir: "res/levels" }; the name ends at the first "=". */
-function subpackageOptions(values) {
+function parseSubpackageSpecs(values) {
   return (values || []).map((value) => {
     const split = value.indexOf("=");
     if (split <= 0 || split === value.length - 1) {
@@ -110,180 +123,228 @@ function subpackageOptions(values) {
   });
 }
 
-function exportOptions(options, bundleDir) {
-  const pixelRatio = options["--pixel-ratio"];
+function toExportOptions(parsed, bundleDir) {
+  const pixelRatio = parsed.pixelRatio;
   return {
     bundleDir,
-    platform: options["--platform"],
-    appId: options["--appid"],
-    outputDir: options["--output"],
-    name: options["--name"],
-    orientation: options["--orientation"],
-    heapSizeMb: options["--heap-size"],
+    platform: parsed.platform,
+    appId: parsed.appid,
+    outputDir: parsed.output,
+    name: parsed.name,
+    orientation: parsed.orientation,
+    heapSizeMb: parsed.heapSize,
     pixelRatio: pixelRatio === undefined || pixelRatio === "auto" ? pixelRatio : Number(pixelRatio),
-    maxPixelRatio: options["--max-pixel-ratio"],
-    engineAudio: options["--engine-audio"],
-    persistence: options["--persistence"],
-    loadingText: options["--loading-text"],
-    assetsDir: options["--assets"],
-    packageConfig: options["--package-config"],
-    bootLayout: options["--boot-layout"],
-    subpackages: subpackageOptions(options["--subpackage"]),
-    engineArguments: options["--engine-arg"],
-    totalLimitMb: options["--total-limit-mb"],
-    brotli: !options["--no-brotli"],
-    brotliQuality: options["--brotli-quality"] === undefined ? undefined : Number(options["--brotli-quality"]),
-    startTimeoutMs: options["--start-timeout-ms"],
-    allowWasmFeatures: options["--allow-wasm-feature"],
-    allowMissingBridge: options["--allow-missing-bridge"] === true,
-    force: options["--force"] === true,
+    maxPixelRatio: parsed.maxPixelRatio,
+    engineAudio: parsed.engineAudio,
+    persistence: parsed.persistence,
+    loadingText: parsed.loadingText,
+    assetsDir: parsed.assets,
+    packageConfig: parsed.packageConfig,
+    bootLayout: parsed.bootLayout,
+    subpackages: parseSubpackageSpecs(parsed.subpackage),
+    engineArguments: parsed.engineArg,
+    totalLimitMb: parsed.totalLimitMb,
+    brotli: parsed.brotli !== false,
+    brotliQuality: parsed.brotliQuality === undefined ? undefined : Number(parsed.brotliQuality),
+    startTimeoutMs: parsed.startTimeoutMs,
+    allowWasmFeatures: parsed.allowWasmFeature,
+    allowMissingBridge: parsed.allowMissingBridge === true,
+    force: parsed.force === true,
   };
 }
 
-function printExportResult(result, out) {
-  const platform = getPlatform(result.platform);
-  const { sizes, report } = result;
-  out(`Exported ${report.exeName} (Defold ${report.engineVersion || "unknown"}) for ${platform.displayName}`);
-  out(`  output          ${result.outputDir}`);
-  out(`  orientation     ${result.orientation}`);
-  out(`  main package    ${formatBytes(sizes.main)} of ${formatBytes(sizes.limits.main)}`);
-  out(`  startup layout  ${report.bootLayout}; ${formatBytes(sizes.startup)} required`);
-  out(`  engine files    ${formatBytes(sizes.engineSubpackage || sizes.wasmPackaged + sizes.archive)}`
-    + ` (engine ${formatBytes(sizes.wasmPackaged)} from ${formatBytes(sizes.wasm)}, archive ${formatBytes(sizes.archive)})`);
-  for (const subpackage of report.subpackages) {
-    out(`  subpackage      ${subpackage.name}  ${formatBytes(subpackage.bytes)} in ${subpackage.files} files`);
-  }
-  out(`  total           ${formatBytes(sizes.total)} of ${formatBytes(sizes.limits.total)}`);
-  out(`  html5.run       ${report.engineModule.evalSites > 0 ? "bridged to the minigame Lua module" : "not bridged"}`);
-  for (const warning of result.warnings) out(`  warning         ${warning}`);
-  out("");
-  out("Next steps:");
-  if (platform.name === "tiktok") {
-    out(`  1. cd ${result.outputDir}`);
-    out("  2. ttmg init with the same Client Key, then ttmg dev");
-  } else {
-    out(`  1. Open ${result.outputDir} in ${platform.devtool}`);
-    out("  2. Preview on a phone before you submit");
-  }
-  const { devtoolCompile, realDevice } = platform.validation;
-  if (devtoolCompile === "verified" && realDevice === "verified") {
-    out(`  Exports of this tool have run with ${platform.devtool} and on phones, iOS and Android.`);
-    out("  That was a test app: try your own game on a device before you submit.");
-  } else if (devtoolCompile === "verified") {
-    out(`  Exports of this tool have run in the simulator of ${platform.devtool}, and on no phone yet;`);
-    out("  a real device is the acceptance gate.");
-  } else {
-    out("  The export is checked by automated tests against a simulated host only;");
-    out("  the developer tool and a real device are the acceptance gates.");
-  }
-}
+export class CliRunner {
+  #exporter;
+  #bobBuilder;
+  #logger;
 
-function printInspection(inspection, out) {
-  const { bundle, scan, policy, engineRecord } = inspection;
-  const used = Object.keys(scan.features).filter((name) => scan.features[name]);
-  out(`Bundle          ${bundle.directory}`);
-  out(`Executable      ${bundle.exeName}`);
-  out(`Defold          ${bundle.dmloader.engineVersion || "unknown"} (${bundle.dmloader.engineSdkSha1 || "unknown sdk"})`);
-  out(`Support matrix  ${engineRecord ? "listed" : "not listed"}`);
-  out(`Engine binary   ${formatBytes(bundle.wasm.length)}, ${scan.functions.defined} functions`);
-  out(`Engine glue     ${formatBytes(Buffer.byteLength(bundle.glueText, "utf8"))}`);
-  out(`Game archive    ${formatBytes(bundle.archive.totalSize)} in ${bundle.archive.files.length} files`);
-  out(`Heap            ${bundle.dmloader.heapSizeBytes ? formatBytes(bundle.dmloader.heapSizeBytes) : "unknown"}`);
-  out(`High DPI        ${bundle.dmloader.highDpi ? "on" : "off"}`);
-  out(`Wasm features   ${used.length ? used.map((name) => FEATURE_LABELS[name] || name).join("; ") : "none beyond the MVP"}`);
-  out(`Threaded build  ${bundle.hasThreadedVariant ? "present (ignored)" : "absent"}`);
-  if (policy.ok) out("Result          exportable");
-  else for (const error of policy.errors) out(`Blocked         ${error}`);
-  for (const warning of policy.warnings) out(`Warning         ${warning}`);
-}
-
-/**
- * @param {string[]} argv arguments after the executable name
- * @param {{ out?: Function, err?: Function }} io
- * @returns {number} process exit code
- */
-export function main(argv, io = {}) {
-  const out = io.out || ((line) => console.log(line));
-  const err = io.err || ((line) => console.error(line));
-  let parsed;
-  try {
-    parsed = parseArguments(argv);
-  } catch (error) {
-    err(`error: ${error.message}`);
-    err("Run defold-minigame --help for usage.");
-    return 2;
+  constructor({
+    exporter = new MiniGameExporter(),
+    bobBuilder = new BobBuilder(),
+    logger = defaultLogger,
+  } = {}) {
+    this.#exporter = exporter;
+    this.#bobBuilder = bobBuilder;
+    this.#logger = logger;
   }
-  const { positional, options } = parsed;
-  if (options["--version"] || options["-v"]) { out(loadSupportMatrix().toolVersion); return 0; }
-  if (options["--help"] || options["-h"] || positional.length === 0) { out(HELP); return positional.length === 0 && !options["--help"] && !options["-h"] ? 2 : 0; }
 
-  const command = positional[0];
-  let temporary = null;
-  try {
-    if (command === "inspect") {
-      if (!options["--bundle"]) throw new UsageError("inspect needs --bundle <dir>");
-      const inspection = inspectBundle(options["--bundle"]);
-      if (options["--json"]) {
-        const { bundle, scan, policy, engineRecord } = inspection;
-        out(JSON.stringify({
-          exeName: bundle.exeName, dmloader: bundle.dmloader, archive: bundle.archive.files.map(({ name, size }) => ({ name, size })),
-          wasm: { size: bundle.wasm.length, features: scan.features, blocking: scan.blocking, memory: scan.memory, functions: scan.functions },
-          policy, inSupportMatrix: engineRecord !== null,
-        }, null, 2));
-      } else {
-        printInspection(inspection, out);
-      }
-      return inspection.policy.ok ? 0 : 1;
+  parse(argv) {
+    const program = createProgram();
+    try {
+      program.parse(packDashValues(argv, DASH_VALUE_FLAGS), { from: "user" });
+    } catch (error) {
+      throw mapCommanderError(error);
     }
+    return {
+      command: program.args[0] || null,
+      positional: program.args,
+      options: program.opts(),
+      helpText: program.helpInformation(),
+    };
+  }
 
-    if (command === "export" || command === "build") {
-      let bundleDir = options["--bundle"];
-      if (command === "build") {
-        if (!options["--project"]) throw new UsageError("build needs --project <dir>");
-        if (!options["--bob"]) throw new UsageError("build needs --bob <path to bob.jar>");
-        temporary = mkdtempSync(join(tmpdir(), "defold-minigame-bundle-"));
-        bundleDir = buildBundle({
-          projectDir: options["--project"],
-          bobJar: options["--bob"],
-          java: options["--java"],
-          variant: options["--variant"],
-          extraArguments: [
-            ...(options["--settings"] ? ["--settings", resolve(options["--settings"])] : []),
-            ...(options["--all-packages"] ? ["--all-packages"] : []),
-          ],
-          bundleOutput: temporary,
-          spawn: io.spawn,
-          log: (line) => err(line),
-        });
-      } else if (!bundleDir) {
-        throw new UsageError("export needs --bundle <dir>");
-      }
-      const result = exportMiniGame(exportOptions(options, bundleDir));
-      if (options["--json"]) {
-        out(JSON.stringify({
-          outputDir: result.outputDir, platform: result.platform, orientation: result.orientation,
-          sizes: result.sizes, warnings: result.warnings, report: result.report,
-        }, null, 2));
-      } else {
-        printExportResult(result, out);
-      }
-      return 0;
-    }
-
-    throw new UsageError(`unknown command '${command}'`);
-  } catch (error) {
-    if (error instanceof UsageError) {
-      err(`error: ${error.message}`);
-      err("Run defold-minigame --help for usage.");
+  run(argv, { spawn } = {}) {
+    let parsed;
+    try {
+      parsed = this.parse(argv);
+    } catch (error) {
+      this.#logger.error(`error: ${error.message}`);
+      this.#logger.error("Run defold-minigame --help for usage.");
       return 2;
     }
-    if (error instanceof ExportError) {
-      err(`error: ${error.message}`);
-      if (error.hint) err(`hint: ${error.hint}`);
-      return 1;
+
+    const { command, positional, options, helpText } = parsed;
+    if (options.version) {
+      this.#logger.log(loadSupportMatrix().toolVersion);
+      return 0;
     }
-    throw error;
-  } finally {
-    if (temporary) rmSync(temporary, { recursive: true, force: true });
+    if (options.help || positional.length === 0) {
+      this.#logger.log(helpText);
+      return positional.length === 0 && !options.help ? 2 : 0;
+    }
+
+    let temporary = null;
+    try {
+      if (command === "inspect") {
+        if (!options.bundle) throw new UsageError("inspect needs --bundle <dir>");
+        const inspection = this.#exporter.inspect(options.bundle);
+        if (options.json) {
+          const { bundle, scan, policy, engineRecord } = inspection;
+          this.#logger.log(JSON.stringify({
+            exeName: bundle.exeName,
+            dmloader: bundle.dmloader,
+            archive: bundle.archive.files.map(({ name, size }) => ({ name, size })),
+            wasm: {
+              size: bundle.wasm.length,
+              features: scan.features,
+              blocking: scan.blocking,
+              memory: scan.memory,
+              functions: scan.functions,
+            },
+            policy,
+            inSupportMatrix: engineRecord !== null,
+          }, null, 2));
+        } else {
+          this.#printInspection(inspection);
+        }
+        return inspection.policy.ok ? 0 : 1;
+      }
+
+      if (command === "export" || command === "build") {
+        let bundleDir = options.bundle;
+        if (command === "build") {
+          if (!options.project) throw new UsageError("build needs --project <dir>");
+          if (!options.bob) throw new UsageError("build needs --bob <path to bob.jar>");
+          temporary = mkdtempSync(join(tmpdir(), "defold-minigame-bundle-"));
+          bundleDir = this.#bobBuilder.build({
+            projectDir: options.project,
+            bobJar: options.bob,
+            java: options.java,
+            variant: options.variant,
+            extraArguments: [
+              ...(options.settings ? ["--settings", resolve(options.settings)] : []),
+              ...(options.allPackages ? ["--all-packages"] : []),
+            ],
+            bundleOutput: temporary,
+            spawn,
+            logger: this.#logger,
+          });
+        } else if (!bundleDir) {
+          throw new UsageError("export needs --bundle <dir>");
+        }
+        const result = this.#exporter.export(toExportOptions(options, bundleDir));
+        if (options.json) {
+          this.#logger.log(JSON.stringify({
+            outputDir: result.outputDir,
+            platform: result.platform,
+            orientation: result.orientation,
+            sizes: result.sizes,
+            warnings: result.warnings,
+            report: result.report,
+          }, null, 2));
+        } else {
+          this.#printExportResult(result);
+        }
+        return 0;
+      }
+
+      throw new UsageError(`unknown command '${command}'`);
+    } catch (error) {
+      if (error instanceof UsageError) {
+        this.#logger.error(`error: ${error.message}`);
+        this.#logger.error("Run defold-minigame --help for usage.");
+        return 2;
+      }
+      if (error instanceof ExportError) {
+        this.#logger.error(`error: ${error.message}`);
+        if (error.hint) this.#logger.error(`hint: ${error.hint}`);
+        return 1;
+      }
+      throw error;
+    } finally {
+      if (temporary) rmSync(temporary, { recursive: true, force: true });
+    }
   }
+
+  #printExportResult(result) {
+    const platform = getPlatform(result.platform);
+    const { sizes, report } = result;
+    this.#logger.log(`Exported ${report.exeName} (Defold ${report.engineVersion || "unknown"}) for ${platform.displayName}`);
+    this.#logger.log(`  output          ${result.outputDir}`);
+    this.#logger.log(`  orientation     ${result.orientation}`);
+    this.#logger.log(`  main package    ${formatBytes(sizes.main)} of ${formatBytes(sizes.limits.main)}`);
+    this.#logger.log(`  startup layout  ${report.bootLayout}; ${formatBytes(sizes.startup)} required`);
+    this.#logger.log(`  engine files    ${formatBytes(sizes.engineSubpackage || sizes.wasmPackaged + sizes.archive)}`
+      + ` (engine ${formatBytes(sizes.wasmPackaged)} from ${formatBytes(sizes.wasm)}, archive ${formatBytes(sizes.archive)})`);
+    for (const subpackage of report.subpackages) {
+      this.#logger.log(`  subpackage      ${subpackage.name}  ${formatBytes(subpackage.bytes)} in ${subpackage.files} files`);
+    }
+    this.#logger.log(`  total           ${formatBytes(sizes.total)} of ${formatBytes(sizes.limits.total)}`);
+    this.#logger.log(`  html5.run       ${report.engineModule.evalSites > 0 ? "bridged to the minigame Lua module" : "not bridged"}`);
+    for (const warning of result.warnings) this.#logger.log(`  warning         ${warning}`);
+    this.#logger.log("");
+    this.#logger.log("Next steps:");
+    if (platform.name === "tiktok") {
+      this.#logger.log(`  1. cd ${result.outputDir}`);
+      this.#logger.log("  2. ttmg init with the same Client Key, then ttmg dev");
+    } else {
+      this.#logger.log(`  1. Open ${result.outputDir} in ${platform.devtool}`);
+      this.#logger.log("  2. Preview on a phone before you submit");
+    }
+    const { devtoolCompile, realDevice } = platform.validation;
+    if (devtoolCompile === "verified" && realDevice === "verified") {
+      this.#logger.log(`  Exports of this tool have run with ${platform.devtool} and on phones, iOS and Android.`);
+      this.#logger.log("  That was a test app: try your own game on a device before you submit.");
+    } else if (devtoolCompile === "verified") {
+      this.#logger.log(`  Exports of this tool have run in the simulator of ${platform.devtool}, and on no phone yet;`);
+      this.#logger.log("  a real device is the acceptance gate.");
+    } else {
+      this.#logger.log("  The export is checked by automated tests against a simulated host only;");
+      this.#logger.log("  the developer tool and a real device are the acceptance gates.");
+    }
+  }
+
+  #printInspection(inspection) {
+    const { bundle, scan, policy, engineRecord } = inspection;
+    const used = Object.keys(scan.features).filter((name) => scan.features[name]);
+    this.#logger.log(`Bundle          ${bundle.directory}`);
+    this.#logger.log(`Executable      ${bundle.exeName}`);
+    this.#logger.log(`Defold          ${bundle.dmloader.engineVersion || "unknown"} (${bundle.dmloader.engineSdkSha1 || "unknown sdk"})`);
+    this.#logger.log(`Support matrix  ${engineRecord ? "listed" : "not listed"}`);
+    this.#logger.log(`Engine binary   ${formatBytes(bundle.wasm.length)}, ${scan.functions.defined} functions`);
+    this.#logger.log(`Engine glue     ${formatBytes(Buffer.byteLength(bundle.glueText, "utf8"))}`);
+    this.#logger.log(`Game archive    ${formatBytes(bundle.archive.totalSize)} in ${bundle.archive.files.length} files`);
+    this.#logger.log(`Heap            ${bundle.dmloader.heapSizeBytes ? formatBytes(bundle.dmloader.heapSizeBytes) : "unknown"}`);
+    this.#logger.log(`High DPI        ${bundle.dmloader.highDpi ? "on" : "off"}`);
+    this.#logger.log(`Wasm features   ${used.length ? used.map((name) => FEATURE_LABELS[name] || name).join("; ") : "none beyond the MVP"}`);
+    this.#logger.log(`Threaded build  ${bundle.hasThreadedVariant ? "present (ignored)" : "absent"}`);
+    if (policy.ok) this.#logger.log("Result          exportable");
+    else for (const error of policy.errors) this.#logger.log(`Blocked         ${error}`);
+    for (const warning of policy.warnings) this.#logger.log(`Warning         ${warning}`);
+  }
+}
+
+export function main(argv, options = {}) {
+  const runner = new CliRunner({ logger: options.logger || defaultLogger });
+  return runner.run(argv, { spawn: options.spawn });
 }
