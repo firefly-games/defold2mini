@@ -17,7 +17,7 @@ const RUNTIME_BRAND = "defold-mini-game-platform-runtime";
 const RUNTIME_KEY = "__defoldMiniGamePlatformRuntime";
 const EMPTY_API = Object.freeze({});
 
-function _safeSet(target, key, value) {
+function safeSet(target, key, value) {
   if (!target) return;
   try {
     Object.defineProperty(target, key, { value, configurable: true, writable: true });
@@ -26,11 +26,11 @@ function _safeSet(target, key, value) {
   }
 }
 
-function _objectOrNull(value) {
+function objectOrNull(value) {
   return value && (typeof value === "object" || typeof value === "function") ? value : null;
 }
 
-function _normalisePlatform(value) {
+function normalisePlatform(value) {
   const name = String(value || "").toLowerCase();
   if (name === "wechat" || name === "weixin" || name === "wx") return "wechat";
   if (name === "douyin" || name === "tt") return "douyin";
@@ -38,10 +38,10 @@ function _normalisePlatform(value) {
   return "unknown";
 }
 
-function _callObject(api, methodName) {
+function callObject(api, methodName) {
   if (!api || typeof api[methodName] !== "function") return null;
   try {
-    return _objectOrNull(api[methodName].call(api));
+    return objectOrNull(api[methodName].call(api));
   } catch (_) {
     return null;
   }
@@ -53,18 +53,18 @@ class PlatformProvider {
     this.schemaVersion = RUNTIME_SCHEMA_VERSION;
     this.abiVersion = BRIDGE_ABI_VERSION;
     this.scope = scope;
-    this.global = _objectOrNull(scope.GameGlobal) || scope;
+    this.global = objectOrNull(scope.GameGlobal) || scope;
 
-    const configured = _objectOrNull(this.global.__defoldMiniGameConfig);
-    const explicitPlatform = _normalisePlatform(
+    const configured = objectOrNull(this.global.__defoldMiniGameConfig);
+    const explicitPlatform = normalisePlatform(
       this.global.__platform || (configured && configured.platform),
     );
-    const wxApi = _objectOrNull(scope.wx);
-    const ttApi = _objectOrNull(scope.tt);
-    const scopeTtMinis = _objectOrNull(scope.TTMinis);
-    const globalTtMinis = _objectOrNull(this.global.TTMinis);
-    const tiktokApi = _objectOrNull(scopeTtMinis && scopeTtMinis.game)
-      || _objectOrNull(globalTtMinis && globalTtMinis.game);
+    const wxApi = objectOrNull(scope.wx);
+    const ttApi = objectOrNull(scope.tt);
+    const scopeTtMinis = objectOrNull(scope.TTMinis);
+    const globalTtMinis = objectOrNull(this.global.TTMinis);
+    const tiktokApi = objectOrNull(scopeTtMinis && scopeTtMinis.game)
+      || objectOrNull(globalTtMinis && globalTtMinis.game);
 
     if (explicitPlatform === "wechat") {
       this.platform = "wechat";
@@ -126,7 +126,7 @@ class PlatformProvider {
   }
 
   requirePlatform(expectedPlatform, consumer = "mini-game runtime") {
-    const expected = _normalisePlatform(expectedPlatform);
+    const expected = normalisePlatform(expectedPlatform);
     if (expected === "unknown") {
       throw new Error(`[PlatformRuntime] ${consumer} declared an invalid platform: ${expectedPlatform}`);
     }
@@ -152,9 +152,9 @@ class PlatformProvider {
   }
 
   getSystemInfo() {
-    const legacy = _callObject(this.api, "getSystemInfoSync") || {};
-    const device = _callObject(this.api, "getDeviceInfo") || {};
-    const modern = _callObject(this.api, "getWindowInfo") || {};
+    const legacy = callObject(this.api, "getSystemInfoSync") || {};
+    const device = callObject(this.api, "getDeviceInfo") || {};
+    const modern = callObject(this.api, "getWindowInfo") || {};
     return Object.assign({}, legacy, device, modern);
   }
 
@@ -164,17 +164,17 @@ class PlatformProvider {
 
   /** The host WebAssembly object that loads a module from a package path. */
   getNativeWebAssembly() {
-    const wxWebAssembly = _objectOrNull(this.scope.WXWebAssembly)
-      || _objectOrNull(this.global.WXWebAssembly);
-    const ttWebAssembly = _objectOrNull(this.scope.TTWebAssembly)
-      || _objectOrNull(this.global.TTWebAssembly);
+    const wxWebAssembly = objectOrNull(this.scope.WXWebAssembly)
+      || objectOrNull(this.global.WXWebAssembly);
+    const ttWebAssembly = objectOrNull(this.scope.TTWebAssembly)
+      || objectOrNull(this.global.TTWebAssembly);
     if (this.platform === "wechat") return wxWebAssembly;
     if (this.platform === "douyin" || this.platform === "tiktok") return ttWebAssembly;
     return null;
   }
 
   getStandardWebAssembly() {
-    return _objectOrNull(this.scope.WebAssembly);
+    return objectOrNull(this.scope.WebAssembly);
   }
 
   _detectCapabilities() {
@@ -204,7 +204,7 @@ class PlatformProvider {
   }
 }
 
-function _isCompatibleRuntime(candidate, scope, runtimeGlobal) {
+function isCompatibleRuntime(candidate, scope, runtimeGlobal) {
   return !!candidate
     && candidate.brand === RUNTIME_BRAND
     && candidate.schemaVersion === RUNTIME_SCHEMA_VERSION
@@ -218,16 +218,16 @@ function _isCompatibleRuntime(candidate, scope, runtimeGlobal) {
     && typeof candidate.getBridgeInfo === "function";
 }
 
-const _scope = typeof globalThis === "object" && globalThis ? globalThis : {};
-const _runtimeGlobal = _objectOrNull(_scope.GameGlobal) || _scope;
-let PlatformRuntime = _objectOrNull(_runtimeGlobal[RUNTIME_KEY]) || _objectOrNull(_scope[RUNTIME_KEY]);
+const runtimeScope = typeof globalThis === "object" && globalThis ? globalThis : {};
+const runtimeGlobal = objectOrNull(runtimeScope.GameGlobal) || runtimeScope;
+let PlatformRuntime = objectOrNull(runtimeGlobal[RUNTIME_KEY]) || objectOrNull(runtimeScope[RUNTIME_KEY]);
 
-if (!_isCompatibleRuntime(PlatformRuntime, _scope, _runtimeGlobal)) {
-  PlatformRuntime = new PlatformProvider(_scope);
+if (!isCompatibleRuntime(PlatformRuntime, runtimeScope, runtimeGlobal)) {
+  PlatformRuntime = new PlatformProvider(runtimeScope);
 }
 
-_safeSet(_scope, RUNTIME_KEY, PlatformRuntime);
-_safeSet(_runtimeGlobal, RUNTIME_KEY, PlatformRuntime);
+safeSet(runtimeScope, RUNTIME_KEY, PlatformRuntime);
+safeSet(runtimeGlobal, RUNTIME_KEY, PlatformRuntime);
 
 export {
   BRIDGE_ABI_VERSION,

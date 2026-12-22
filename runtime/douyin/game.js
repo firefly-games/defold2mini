@@ -1,30 +1,12 @@
 import "./js/boot_config";
 import "./adapter";
-import Loader from "./js/loader";
-import { PlatformRuntime } from "./js/platform_runtime";
+import { startMiniGame } from "./js/bootstrap";
 
-const _api = PlatformRuntime.requirePlatform("douyin", "Douyin entrypoint");
-
-function checkUpdate() {
-  try {
-    if (typeof _api.getUpdateManager !== "function") return;
-    const updater = _api.getUpdateManager();
-    if (!updater) return;
-    if (typeof updater.onCheckForUpdate === "function") updater.onCheckForUpdate(() => {});
-    if (typeof updater.onUpdateReady === "function") updater.onUpdateReady(() => {
-      if (typeof _api.showModal !== "function") return;
-      _api.showModal({
-        title: "更新提示",
-        content: "新版本已准备好，是否重启应用？",
-        success(res) {
-          if (res.confirm && typeof updater.applyUpdate === "function") updater.applyUpdate();
-        },
-      });
-    });
-    if (typeof updater.onUpdateFailed === "function") updater.onUpdateFailed(() => {});
-  } catch (_) { /* the update manager is optional */ }
-}
-
-checkUpdate();
-const loader = new Loader();
-loader.load().catch((error) => console.error("[DefoldMiniGame] Douyin startup failed:", error));
+startMiniGame({
+  platform: "douyin",
+  label: "Douyin",
+  updateModal: {
+    title: "更新提示",
+    content: "新版本已准备好，是否重启应用？",
+  },
+});

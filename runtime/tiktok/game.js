@@ -1,30 +1,12 @@
 import "./js/boot_config";
 import "./adapter";
-import Loader from "./js/loader";
-import { PlatformRuntime } from "./js/platform_runtime";
+import { startMiniGame } from "./js/bootstrap";
 
-const _api = PlatformRuntime.requirePlatform("tiktok", "TikTok entrypoint");
-
-function checkUpdate() {
-  try {
-    if (typeof _api.getUpdateManager !== "function") return;
-    const updater = _api.getUpdateManager();
-    if (!updater) return;
-    if (typeof updater.onCheckForUpdate === "function") updater.onCheckForUpdate(() => {});
-    if (typeof updater.onUpdateReady === "function") updater.onUpdateReady(() => {
-      if (typeof _api.showModal !== "function") return;
-      _api.showModal({
-        title: "Update available",
-        content: "A new version is ready. Restart now?",
-        success(res) {
-          if (res.confirm && typeof updater.applyUpdate === "function") updater.applyUpdate();
-        },
-      });
-    });
-    if (typeof updater.onUpdateFailed === "function") updater.onUpdateFailed(() => {});
-  } catch (_) { /* the update manager is optional */ }
-}
-
-checkUpdate();
-const loader = new Loader();
-loader.load().catch((error) => console.error("[DefoldMiniGame] TikTok startup failed:", error));
+startMiniGame({
+  platform: "tiktok",
+  label: "TikTok",
+  updateModal: {
+    title: "Update available",
+    content: "A new version is ready. Restart now?",
+  },
+});

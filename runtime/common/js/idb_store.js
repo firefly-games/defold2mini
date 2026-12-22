@@ -15,69 +15,23 @@
  * A volatile `memory` backend keeps the engine running when neither exists.
  */
 
+import { BinaryCodec } from "./primitives";
+
 const INDEX_SCHEMA = 1;
 const STORAGE_BLOB_WARN_BYTES = 700 * 1024;
 
-function _defer(task) {
+function defer(task) {
   Promise.resolve().then(task);
 }
 
-function _dbKey(name) {
+function dbKeyFor(name) {
   const text = String(name);
   let hash = 5381;
-  for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = ((hash << 5) + hash + text.charCodeAt(index)) >>> 0;
+  }
   const safe = text.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40) || "db";
   return `${safe}-${hash.toString(16)}`;
-}
-
-function _toBytes(value) {
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  return null;
-}
-
-function _exactBuffer(bytes) {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
-
-// ── base64 (hosts do not guarantee atob/btoa) ─────────────────────
-const _B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const _B64_LOOKUP = (() => {
-  const table = new Uint8Array(128).fill(255);
-  for (let i = 0; i < _B64.length; i += 1) table[_B64.charCodeAt(i)] = i;
-  return table;
-})();
-
-function encodeBase64(bytes) {
-  let out = "";
-  const length = bytes.length;
-  for (let i = 0; i < length; i += 3) {
-    const a = bytes[i];
-    const b = i + 1 < length ? bytes[i + 1] : 0;
-    const c = i + 2 < length ? bytes[i + 2] : 0;
-    out += _B64[a >> 2] + _B64[((a & 3) << 4) | (b >> 4)];
-    out += i + 1 < length ? _B64[((b & 15) << 2) | (c >> 6)] : "=";
-    out += i + 2 < length ? _B64[c & 63] : "=";
-  }
-  return out;
-}
-
-function decodeBase64(text) {
-  const clean = String(text).replace(/[^A-Za-z0-9+/]/g, "");
-  const length = Math.floor((clean.length * 3) / 4);
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (let i = 0; i < clean.length; i += 4) {
-    const a = _B64_LOOKUP[clean.charCodeAt(i)];
-    const b = _B64_LOOKUP[clean.charCodeAt(i + 1)];
-    const c = i + 2 < clean.length ? _B64_LOOKUP[clean.charCodeAt(i + 2)] : 0;
-    const d = i + 3 < clean.length ? _B64_LOOKUP[clean.charCodeAt(i + 3)] : 0;
-    if (offset < length) bytes[offset++] = (a << 2) | (b >> 4);
-    if (offset < length) bytes[offset++] = ((b & 15) << 4) | (c >> 2);
-    if (offset < length) bytes[offset++] = ((c & 3) << 6) | d;
-  }
-  return bytes;
 }
 
 // ── Backends ──────────────────────────────────────────────────────
@@ -150,13 +104,13 @@ function createFsBackend(api, rootDirectory) {
     readBlob(dbKey, id) {
       try {
         const data = fs.readFileSync(`${rootDirectory}/${dbKey}/b${id}.bin`);
-        return _toBytes(data);
+        return BinaryCodec.toBytes(data);
       } catch (_) {
         return null;
       }
     },
     writeBlob(dbKey, id, bytes) {
-      fs.writeFileSync(`${directoryFor(dbKey)}/b${id}.bin`, _exactBuffer(bytes));
+      fs.writeFileSync(`${directoryFor(dbKey)}/b${id}.bin`, BinaryCodec.exactBuffer(bytes));
     },
     removeBlob(dbKey, id) {
       try { fs.unlinkSync(`${rootDirectory}/${dbKey}/b${id}.bin`); } catch (_) { /* already gone */ }
@@ -188,7 +142,7 @@ function createStorageBackend(api, prefix) {
     readBlob(dbKey, id) {
       const text = api.getStorageSync(blobKey(dbKey, id));
       if (typeof text !== "string") return null;
-      return decodeBase64(text);
+      return BinaryCodec.decodeBase64(text);
     },
     writeBlob(dbKey, id, bytes) {
       if (bytes.length > STORAGE_BLOB_WARN_BYTES) {
@@ -197,7 +151,7 @@ function createStorageBackend(api, prefix) {
           + "hosts limit the size of a single key, so keep save files small on this platform",
         );
       }
-      api.setStorageSync(blobKey(dbKey, id), encodeBase64(bytes));
+      api.setStorageSync(blobKey(dbKey, id), BinaryCodec.encodeBase64(bytes));
     },
     removeBlob(dbKey, id) {
       try { api.removeStorageSync(blobKey(dbKey, id)); } catch (_) { /* already gone */ }
@@ -238,7 +192,7 @@ function selectBackend(runtime, config = {}) {
 }
 
 // ── IndexedDB objects ─────────────────────────────────────────────
-function _event(type, target, extra) {
+function createEvent(type, target, extra) {
   return Object.assign({
     type,
     target,
@@ -248,8 +202,8 @@ function _event(type, target, extra) {
   }, extra || {});
 }
 
-function _fire(target, type, extra) {
-  const event = _event(type, target, extra);
+function fireEvent(target, type, extra) {
+  const event = createEvent(type, target, extra);
   const handler = target[`on${type}`];
   if (typeof handler === "function") {
     try {
@@ -261,19 +215,68 @@ function _fire(target, type, extra) {
   return event;
 }
 
-function _newRequest(source, transaction) {
+function createRequest(source, transaction) {
   return {
     result: undefined, error: null, readyState: "pending", source, transaction,
     onsuccess: null, onerror: null,
   };
 }
 
-function _nameList(getNames) {
+function createNameList(getNames) {
   return {
     contains: (name) => getNames().includes(name),
     item: (index) => getNames()[index] || null,
     get length() { return getNames().length; },
   };
+}
+
+/**
+ * FIFO readers-writer transaction scheduler composed inside Database.
+ * Concurrent readonly transactions share access; readwrite/versionchange
+ * transactions run exclusively and block later arrivals until complete.
+ */
+class TransactionScheduler {
+  constructor() {
+    this._active = new Set();
+    this._activeWrite = null;
+    this._queue = [];
+  }
+
+  acquire(transaction) {
+    const isWrite = transaction.mode !== "readonly";
+    const blocked = this._activeWrite !== null
+      || this._queue.length > 0
+      || (isWrite && this._active.size > 0);
+    if (blocked) {
+      this._queue.push(transaction);
+      return false;
+    }
+    this._active.add(transaction);
+    if (isWrite) this._activeWrite = transaction;
+    return true;
+  }
+
+  release(transaction) {
+    this._active.delete(transaction);
+    if (this._activeWrite === transaction) this._activeWrite = null;
+    const queuedIndex = this._queue.indexOf(transaction);
+    if (queuedIndex !== -1) this._queue.splice(queuedIndex, 1);
+
+    while (this._queue.length > 0) {
+      const next = this._queue[0];
+      if (next._finished) {
+        this._queue.shift();
+        continue;
+      }
+      const nextIsWrite = next.mode !== "readonly";
+      if (this._activeWrite !== null || (nextIsWrite && this._active.size > 0)) break;
+      this._queue.shift();
+      this._active.add(next);
+      if (nextIsWrite) this._activeWrite = next;
+      next._activate();
+      if (nextIsWrite) break;
+    }
+  }
 }
 
 class Transaction {
@@ -290,7 +293,7 @@ class Transaction {
     this._garbage = [];
     this._written = [];
     this._tasks = [];
-    this._active = db._acquireTransaction(this);
+    this._active = db._scheduler.acquire(this);
     // A transaction that never receives a request still completes once active.
     if (this._active) this._scheduleCommit();
   }
@@ -299,7 +302,7 @@ class Transaction {
     if (this._active || this._finished) return;
     this._active = true;
     const queued = this._tasks.splice(0, this._tasks.length);
-    for (const task of queued) _defer(task);
+    for (const task of queued) defer(task);
     this._scheduleCommit();
   }
 
@@ -317,8 +320,8 @@ class Transaction {
     this._tasks.length = 0;
     this._discardWrites();
     if (wasActive && this.mode !== "readonly") this.db._reload();
-    this.db._releaseTransaction(this);
-    _fire(this, "abort");
+    this.db._scheduler.release(this);
+    fireEvent(this, "abort");
   }
 
   _run(request, operation) {
@@ -328,14 +331,14 @@ class Transaction {
         try {
           request.result = operation();
           request.readyState = "done";
-          _fire(request, "success");
+          fireEvent(request, "success");
         } catch (error) {
           request.error = error;
           request.readyState = "done";
           this.error = error;
-          const event = _fire(request, "error");
+          const event = fireEvent(request, "error");
           if (!event.defaultPrevented) {
-            const transactionEvent = _fire(this, "error", { target: request });
+            const transactionEvent = fireEvent(this, "error", { target: request });
             if (!transactionEvent.defaultPrevented) this.abort();
           }
         }
@@ -343,14 +346,14 @@ class Transaction {
       this._pending -= 1;
       this._scheduleCommit();
     };
-    if (this._active) _defer(execute);
+    if (this._active) defer(execute);
     else this._tasks.push(execute);
     return request;
   }
 
   _scheduleCommit() {
     if (!this._active || this._pending !== 0 || this._finished) return;
-    _defer(() => {
+    defer(() => {
       if (this._active && this._pending === 0 && !this._finished) this._commit();
     });
   }
@@ -364,15 +367,15 @@ class Transaction {
         this.error = error;
         this._discardWrites();
         this.db._reload();
-        this.db._releaseTransaction(this);
-        const event = _fire(this, "error", { target: { error } });
-        if (!event.defaultPrevented) _fire(this, "abort", { target: { error } });
+        this.db._scheduler.release(this);
+        const event = fireEvent(this, "error", { target: { error } });
+        if (!event.defaultPrevented) fireEvent(this, "abort", { target: { error } });
         return;
       }
       for (const id of this._garbage) this.db._backend.removeBlob(this.db._key, id);
     }
-    this.db._releaseTransaction(this);
-    _fire(this, "complete");
+    this.db._scheduler.release(this);
+    fireEvent(this, "complete");
   }
 
   _discardWrites() {
@@ -390,7 +393,7 @@ class ObjectStore {
     this.name = name;
     this.keyPath = null;
     this.autoIncrement = false;
-    this.indexNames = _nameList(() => this._state().indexes);
+    this.indexNames = createNameList(() => this._state().indexes);
   }
 
   _state() { return this.transaction.db._index.stores[this.name]; }
@@ -416,12 +419,12 @@ class ObjectStore {
   }
 
   get(key) {
-    const request = _newRequest(this, this.transaction);
+    const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => this.transaction.db._decode(this._state().entries[String(key)]));
   }
 
   put(value, key) {
-    const request = _newRequest(this, this.transaction);
+    const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => {
       this._assertWritable();
       if (key === undefined || key === null) throw new Error("DataError: this store uses out-of-line keys");
@@ -439,7 +442,7 @@ class ObjectStore {
   add(value, key) { return this.put(value, key); }
 
   delete(key) {
-    const request = _newRequest(this, this.transaction);
+    const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => {
       this._assertWritable();
       const entries = this._state().entries;
@@ -454,7 +457,7 @@ class ObjectStore {
   }
 
   clear() {
-    const request = _newRequest(this, this.transaction);
+    const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => {
       this._assertWritable();
       const state = this._state();
@@ -468,18 +471,18 @@ class ObjectStore {
   }
 
   count() {
-    const request = _newRequest(this, this.transaction);
+    const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => Object.keys(this._state().entries).length);
   }
 
   getAllKeys() {
-    const request = _newRequest(this, this.transaction);
+    const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => Object.keys(this._state().entries).sort());
   }
 
   _openCursor(order, withValues) {
     const transaction = this.transaction;
-    const request = _newRequest(this, transaction);
+    const request = createRequest(this, transaction);
     let position = 0;
     let rows = null;
     const cursor = {
@@ -533,52 +536,14 @@ class StoreIndex {
 class Database {
   constructor(name, backend) {
     this.name = name;
-    this._key = _dbKey(name);
+    this._key = dbKeyFor(name);
     this._backend = backend;
     this._index = null;
-    this._activeTransactions = new Set();
-    this._activeWrite = null;
-    this._pendingTransactions = [];
-    this.objectStoreNames = _nameList(() => Object.keys(this._index.stores));
+    this._scheduler = new TransactionScheduler();
+    this.objectStoreNames = createNameList(() => Object.keys(this._index.stores));
     this.onversionchange = null;
     this.onclose = null;
     this._reload();
-  }
-
-  _acquireTransaction(transaction) {
-    const isWrite = transaction.mode !== "readonly";
-    const blocked = this._activeWrite !== null
-      || this._pendingTransactions.length > 0
-      || (isWrite && this._activeTransactions.size > 0);
-    if (blocked) {
-      this._pendingTransactions.push(transaction);
-      return false;
-    }
-    this._activeTransactions.add(transaction);
-    if (isWrite) this._activeWrite = transaction;
-    return true;
-  }
-
-  _releaseTransaction(transaction) {
-    this._activeTransactions.delete(transaction);
-    if (this._activeWrite === transaction) this._activeWrite = null;
-    const queuedIndex = this._pendingTransactions.indexOf(transaction);
-    if (queuedIndex !== -1) this._pendingTransactions.splice(queuedIndex, 1);
-
-    while (this._pendingTransactions.length > 0) {
-      const next = this._pendingTransactions[0];
-      if (next._finished) {
-        this._pendingTransactions.shift();
-        continue;
-      }
-      const nextIsWrite = next.mode !== "readonly";
-      if (this._activeWrite !== null || (nextIsWrite && this._activeTransactions.size > 0)) break;
-      this._pendingTransactions.shift();
-      this._activeTransactions.add(next);
-      if (nextIsWrite) this._activeWrite = next;
-      next._activate();
-      if (nextIsWrite) break;
-    }
   }
 
   get version() { return this._index.version; }
@@ -612,8 +577,8 @@ class Database {
       const field = value[key];
       if (key === "timestamp" && field instanceof Date) record.t = field.getTime();
       else if (key === "mode" && typeof field === "number") record.m = field;
-      else if (key === "contents" && _toBytes(field)) {
-        const bytes = _toBytes(field);
+      else if (key === "contents" && BinaryCodec.toBytes(field)) {
+        const bytes = BinaryCodec.toBytes(field);
         const id = this._index.nextBlobId;
         this._index.nextBlobId += 1;
         this._backend.writeBlob(this._key, id, bytes);
@@ -686,17 +651,17 @@ function createIndexedDB(backend) {
     durable: backend.durable,
 
     open(name, version) {
-      const request = _newRequest(null, null);
+      const request = createRequest(null, null);
       request.onupgradeneeded = null;
       request.onblocked = null;
-      _defer(() => {
+      defer(() => {
         let database;
         try {
           database = getDatabase(String(name));
         } catch (error) {
           request.error = error;
           request.readyState = "done";
-          _fire(request, "error");
+          fireEvent(request, "error");
           return;
         }
         const oldVersion = database.version;
@@ -706,10 +671,10 @@ function createIndexedDB(backend) {
         if (requested < oldVersion) {
           request.error = new Error(`VersionError: requested ${requested}, stored ${oldVersion}`);
           request.result = undefined;
-          _fire(request, "error");
+          fireEvent(request, "error");
           return;
         }
-        const finish = () => _fire(request, "success");
+        const finish = () => fireEvent(request, "success");
         if (requested === oldVersion) {
           finish();
           return;
@@ -728,13 +693,13 @@ function createIndexedDB(backend) {
           database._upgrade = null;
           request.error = upgrade.error || new Error("AbortError: the upgrade was aborted");
           request.result = undefined;
-          _fire(request, "error");
+          fireEvent(request, "error");
         };
         // The upgrade handler runs inside the version-change transaction; a
         // pending slot keeps the transaction open until it returns.
         upgrade._pending += 1;
         try {
-          _fire(request, "upgradeneeded", { oldVersion, newVersion: requested });
+          fireEvent(request, "upgradeneeded", { oldVersion, newVersion: requested });
         } finally {
           upgrade._pending -= 1;
           upgrade._scheduleCommit();
@@ -744,17 +709,17 @@ function createIndexedDB(backend) {
     },
 
     deleteDatabase(name) {
-      const request = _newRequest(null, null);
-      _defer(() => {
+      const request = createRequest(null, null);
+      defer(() => {
         try {
-          backend.removeDatabase(_dbKey(String(name)));
+          backend.removeDatabase(dbKeyFor(String(name)));
           databases.delete(String(name));
           request.readyState = "done";
-          _fire(request, "success");
+          fireEvent(request, "success");
         } catch (error) {
           request.error = error;
           request.readyState = "done";
-          _fire(request, "error");
+          fireEvent(request, "error");
         }
       });
       return request;
@@ -763,11 +728,10 @@ function createIndexedDB(backend) {
 }
 
 export {
+  TransactionScheduler,
   createFsBackend,
   createIndexedDB,
   createMemoryBackend,
   createStorageBackend,
-  decodeBase64,
-  encodeBase64,
   selectBackend,
 };
