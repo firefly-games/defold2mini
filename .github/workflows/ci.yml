@@ -52,11 +52,4 @@ jobs:
       - name: Run every check (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          npm test
-          node scripts/generate_api_docs.mjs --check
-          node scripts/generate_diagrams.mjs --check
-          node scripts/generate_skill_references.mjs --check
-          npm run site:build
-          npm run site:check
+        run: npm run check
