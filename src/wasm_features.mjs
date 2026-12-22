@@ -104,10 +104,10 @@ class Reader {
   }
 }
 
+const UTF8_DECODER = new TextDecoder("utf-8");
+
 function utf8(bytes, start, end) {
-  let out = "";
-  for (let i = start; i < end; i += 1) out += String.fromCharCode(bytes[i]);
-  try { return decodeURIComponent(escape(out)); } catch (_) { return out; }
+  return UTF8_DECODER.decode(bytes.subarray(start, end));
 }
 
 const NUMERIC_TYPES = new Set([0x7f, 0x7e, 0x7d, 0x7c, 0x7b]);
