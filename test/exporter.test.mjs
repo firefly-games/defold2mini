@@ -6,7 +6,7 @@ import { brotliDecompressSync } from "node:zlib";
 
 import { exportMiniGame, inspectBundle } from "../src/exporter.mjs";
 import { MANIFEST_NAME } from "../src/output_guard.mjs";
-import { ExportError, listFiles, loadSupportMatrix, sha256 } from "../src/util.mjs";
+import { ExportError, isInside, listFiles, loadSupportMatrix, sha256 } from "../src/util.mjs";
 import { DEFOLD_RELEASES, DEFOLD_VERSION, DEFOLD_VERSIONS } from "./helpers/bundle_fixture.mjs";
 import { engineStandInWasm, moduleWithCode } from "./helpers/wasm_builder.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
@@ -508,4 +508,28 @@ test("the project's html5.max_pixel_ratio is the default cap; the command line o
   const noCap = makeWorkspace(t, { defoldVersion: "1.14.1", highDpi: true });
   noCap.export("wechat");
   assert.equal(bootConfig(noCap.outputDir("wechat")).maxPixelRatio, 2, "2 when the project sets no cap");
+});
+
+test("isInside handles nested directories starting with double dots and sibling paths", (t) => {
+  const workspace = makeWorkspace(t);
+  const base = join(workspace.root, "bundle");
+  assert.equal(isInside(base, base), true);
+  assert.equal(isInside(base, join(base, "sub")), true);
+  assert.equal(isInside(base, join(base, "..assets")), true);
+  assert.equal(isInside(base, workspace.root), false);
+  assert.equal(isInside(base, join(workspace.root, "bundle-out")), false);
+});
+
+test("OS metadata files (macOS and Windows) do not block fresh or repeat exports", (t) => {
+  const workspace = makeWorkspace(t);
+  const out = workspace.outputDir("wechat");
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, ".DS_Store"), "");
+  writeFileSync(join(out, "Thumbs.db"), "");
+  writeFileSync(join(out, "desktop.ini"), "");
+
+  workspace.export("wechat");
+  writeFileSync(join(out, "js", "Thumbs.db"), "");
+  writeFileSync(join(out, "js", "desktop.ini"), "");
+  workspace.export("wechat");
 });

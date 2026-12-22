@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { IMAGE_DIRECTORY, REFERENCE_SIZES, renderFigures } from "../scripts/generate_diagrams.mjs";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
+import { isInside } from "../src/util.mjs";
 import { chrome, DOCUMENTS, LANGUAGES, SITE_NAME } from "./content/chrome.mjs";
 import { home } from "./content/home.mjs";
 import { escapeHtml, renderMarkdown } from "./lib/markdown.mjs";
@@ -693,7 +694,7 @@ export function renderSite(site = loadSite()) {
  */
 export function buildSite(options = {}) {
   const outDir = resolve(options.outDir || join(HERE, "dist"));
-  if (outDir === REPO_ROOT || outDir === HERE || REPO_ROOT.startsWith(`${outDir}/`)) {
+  if (isInside(outDir, REPO_ROOT) || isInside(outDir, HERE)) {
     throw new Error(`refusing to build the site into ${outDir}: the folder is emptied first`);
   }
   // Render everything before the old output is removed: a broken link then

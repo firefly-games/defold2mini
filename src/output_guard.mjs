@@ -25,6 +25,9 @@ export const MANIFEST_NAME = ".defold-mini-game-export.json";
 export const MANIFEST_SCHEMA = 1;
 export const GENERATOR = "defold-minigame";
 
+const OS_METADATA_FILES = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
+const isOsMetadata = (path) => OS_METADATA_FILES.has(basename(path).toLowerCase());
+
 function readManifest(outputDir) {
   const path = join(outputDir, MANIFEST_NAME);
   if (!existsSync(path)) return null;
@@ -60,7 +63,7 @@ export function checkDestination(outputDir, { force = false, shared = [] } = {})
   if (!existsSync(outputDir)) return { fresh: true, manifest: null };
   if (!isDirectory(outputDir)) throw new ExportError(`the output path exists and is not a directory: ${outputDir}`);
 
-  const entries = readdirSync(outputDir).filter((entry) => entry !== ".DS_Store");
+  const entries = readdirSync(outputDir).filter((entry) => !isOsMetadata(entry));
   if (entries.length === 0) return { fresh: true, manifest: null };
 
   const manifest = readManifest(outputDir);
@@ -78,7 +81,7 @@ export function checkDestination(outputDir, { force = false, shared = [] } = {})
     if (!existsSync(full)) continue;
     const files = isDirectory(full) ? listFiles(full).map((file) => `${name}/${file}`) : [name];
     for (const file of files) {
-      if (file === MANIFEST_NAME || file.endsWith("/.DS_Store") || shared.includes(file)) continue;
+      if (file === MANIFEST_NAME || isOsMetadata(file) || shared.includes(file)) continue;
       const artifact = known.get(file);
       if (!artifact) {
         problems.push(`${file} was not written by the exporter`);
