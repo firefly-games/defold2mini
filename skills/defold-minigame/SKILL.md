@@ -23,7 +23,7 @@ This skill describes version 0.1.1, which is experimental. The repository's test
 
 ## 1. Find the exporter
 
-The exporter is `bin/defold-minigame.mjs` in the tool's repository. It needs Node.js 20 or later and has no npm dependencies. Use the first of these that applies, and read `<exporter>` below as that command:
+The exporter is `bin/defold-minigame.mjs` in the tool's repository. It needs Node.js 22 or later (run `npm install` once in a fresh checkout; the exported mini-game runtime has no external dependencies). Use the first of these that applies, and read `<exporter>` below as that command:
 
 1. **It came with this skill.** The skill is part of a checkout, or of the Claude Code plugin, when the repository's `bin/defold-minigame.mjs` is two folders above the folder this file is in. That folder can be a symbolic link, and `node` does not follow a link in a path that contains `..`, so resolve it first and run `node` with the absolute path:
 
@@ -41,6 +41,7 @@ The exporter is `bin/defold-minigame.mjs` in the tool's repository. It needs Nod
 
    ```bash
    git clone --branch v0.1.1 --depth 1 https://github.com/AnranS/defold_for_minigame.git
+   cd defold_for_minigame && npm install
    ```
 
 `<exporter> --version` prints the version and `<exporter> --help` every option. The exporter and the Lua module in the game must be the same version, because the two speak one bridge protocol.

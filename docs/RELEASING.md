@@ -36,12 +36,11 @@ module then disables its SDK calls instead of misbehaving.
 ## 2. Validate the exact release source
 
 ```bash
-./scripts/test.sh
+npm ci
+npm run check   # or ./scripts/test.sh
 ```
 
-This runs the test suite, checks that `docs/API.md` and `docs/API_zh.md` match
-the Lua source and that the figures in `docs/images/` match their generator,
-and builds and checks the website.
+This runs the test suite, checks that `docs/API.md`, `docs/API_zh.md`, `docs/images/`, and `skills/defold-minigame/references/` match their sources, and builds and checks the website.
 
 After changing `support-matrix.json`, the Lua module's doc comments, or a
 figure, regenerate the files that are derived from them:
@@ -203,7 +202,7 @@ known not to work, as `support-matrix.json` records it.
 Pushing to `main` deploys the website through `.github/workflows/deploy-pages.yml`
 once GitHub Pages is enabled for the repository (Settings > Pages > Source:
 GitHub Actions). Until then a push only builds and checks the site; running the
-workflow by hand publishes regardless. The workflow runs `./scripts/test.sh`
+workflow by hand publishes regardless. The workflow runs `npm ci` and `./scripts/test.sh` (which delegates to `scripts/check.mjs`)
 first, because the home page says the automated tests pass. After the tag is public, export one game from a fresh
 clone of the tag and open it in a developer tool, and build a Defold project
 that takes the Lua module from the tag's archive.
