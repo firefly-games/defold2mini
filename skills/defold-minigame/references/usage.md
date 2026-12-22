@@ -73,6 +73,10 @@ Exit codes: `0` success, `1` the export was refused (the reason and a hint are p
 | `--persistence <auto\|fs\|storage\|off>` | `auto` | Where saves go. `auto` uses key-value storage on TikTok and files elsewhere |
 | `--assets <dir>` | none | Copy a folder of loose files into the package as `assets/`, inside the main package |
 | `--subpackage <name>=<dir>` | none | Ship a folder as a subpackage the game loads with `minigame.load_subpackage("<name>")`; repeatable. See [Package size and subpackages](#12-package-size-and-subpackages) |
+| `--boot-layout <layout>` | `engine-subpackage` | On WeChat, `main` puts the WASM and the Defold Base in the main package |
+| `--package-config <file>` | none | Assign loose files and WeChat content archives to packages, with optional pre-download |
+| `--all-packages` | off | Forward Defold 1.14.2's Bob option to build the Base and named archives |
+| `--settings <file>` | none | Apply a Bob project settings overlay when using `build` |
 | `--loading-text <text>` | per platform | Text of the host loading indicator; an empty string disables it |
 | `--engine-arg <arg>` | none | Extra engine argument; repeatable |
 | `--total-limit-mb <MB>` | the platform limit | Override the total package limit, for example 30 for Douyin with virtual payment enabled |
@@ -367,11 +371,34 @@ end)
 - A name starts with a letter and uses letters, digits, `-`, and `_`, 32 characters at most. It cannot be a name the export uses itself (`engine`, `js`, `assets`).
 - Subpackages count towards the total limit, not the main package. WeChat does not limit the size of one regular subpackage; on Douyin one subpackage cannot be larger than the total limit.
 - Hidden files (names that start with `.`) are not copied. Files whose extension is not on WeChat's upload whitelist get a warning: the developer tool may leave them out of the upload.
-- A subpackage holds files the game reads by path, nothing else. The content of the Defold archive (collections, atlases, scripts) is read whole by the engine at start-up and cannot be split into one.
+- Loose files in a subpackage are accessed by path. For compiled Defold resources, use an Archive Manifest to separate Base from named ZIPs and mount each ZIP before loading its scenes.
 
 This path has run in WeChat DevTools and Douyin DevTools with the API test app: loading the subpackage, reading a text file from it, and playing a sound from it. On TikTok, loading the subpackage passed on an iPhone and an Android phone; a game cannot touch the file system there, so the files of a subpackage are used through host APIs such as `minigame.inner_audio()`.
 
 **Memory.** The initial WebAssembly heap is the project's `html5.heap_size`, 256 MB by default. WeChat's iOS high-performance mode limits memory to 1 GB or 1.4 GB, and low-end phones have less, so set it to a smaller value that fits what the game really uses.
+
+### WeChat direct boot and content archives
+
+`--boot-layout main` starts WeChat from the WASM and Base archive under the main package's `boot/` directory. The default layout keeps the same files in the required `engine` subpackage. Each export reports the size of the main package and all files required for startup.
+
+`--package-config` reads JSON. A `main` entry copies a file or directory from `from` to a path `to` under `assets/`. Each entry of `subpackages` may use `from` for a directory, `archive` for a Defold ZIP, or both. Source paths are relative to the configuration file. On WeChat, `prefetch: "after-first-playable"` queues a download when the game calls `minigame.mark_first_playable()`. The default policy is `manual`.
+
+```json
+{
+  "main": [{ "from": "boot/title.png", "to": "assets/boot/title.png" }],
+  "subpackages": {
+    "next": {
+      "archive": "build/packages/next.zip",
+      "prefetch": "after-first-playable"
+    },
+    "voices": { "from": "voices" }
+  }
+}
+```
+
+Use `minigame.pre_download_subpackage()` to download ahead, `minigame.load_subpackage()` to activate the package, and `minigame.load_content()` to activate a package and mount its declared Defold ZIP. Wait for the mount callback before loading a collection that depends on that ZIP. See the [startup sample](https://github.com/AnranS/defold_for_minigame/blob/main/demo/startup/README.md).
+
+After unloading a collection, call `minigame.unload_content()` to remove its mount and release the staged ZIP. WeChat package size estimates include retained, visible files outside the declared subpackages. Developer-tool upload filters can affect the final number.
 
 ## 13. Exporting again
 

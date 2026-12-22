@@ -71,6 +71,10 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 | `--persistence <auto\|fs\|storage\|off>` | `auto` | 存档写到哪里。`auto` 在 TikTok 上用键值存储，其它平台用文件 |
 | `--assets <目录>` | 无 | 把一个目录里的散文件原样放进包的 `assets/`，算在主包里 |
 | `--subpackage <名字>=<目录>` | 无 | 把一个目录做成分包，游戏用 `minigame.load_subpackage("<名字>")` 加载；可重复。见[包体与分包](#12-包体与分包) |
+| `--boot-layout <布局>` | `engine-subpackage` | 微信也支持 `main`，将 WASM 和 Defold Base 放进微信主包 |
+| `--package-config <文件>` | 无 | 指定主包散文件、命名分包和微信归档或预下载策略 |
+| `--all-packages` | 关闭 | `build` 将该选项传给 Defold 1.14.2 Bob，生成 Base 和命名归档 |
+| `--settings <文件>` | 无 | 使用 `build` 时给 Bob 传入项目设置覆盖文件 |
 | `--loading-text <文字>` | 平台默认 | 启动时宿主加载提示的文字，传空字符串则不显示 |
 | `--engine-arg <参数>` | 无 | 追加引擎启动参数，可重复 |
 | `--total-limit-mb <MB>` | 平台上限 | 覆盖总包上限，比如抖音开通虚拟支付后是 30 |
@@ -365,7 +369,32 @@ end)
 - 分包名以字母开头，只能用字母、数字、`-` 和 `_`，最多 32 个字符，不能是导出工具自己用的名字（`engine`、`js`、`assets`）。
 - 分包计入总包上限，不计入主包。微信对单个普通分包的大小没有限制；抖音单个分包不能超过总包上限。
 - 隐藏文件（以 `.` 开头）不会被复制。扩展名不在微信上传白名单里的文件会给出警告，开发者工具上传时可能丢掉它们。
-- 分包里只能放游戏自己按路径读的文件。Defold 归档里的内容（collection、图集、脚本）由引擎在启动时整体读入，不能拆进分包。
+- 普通散文件按路径访问。Defold 编译资源由 Archive Manifest 划分为 Base 和命名 ZIP，游戏挂载命名 ZIP 后才能加载其中的场景。
+
+### 微信主包直启和后续资源
+
+`--boot-layout main` 将 WASM 和 Defold Base 放进主包的 `boot/`，加载器直接读入 Base。默认 `engine-subpackage` 把相同文件放进 `engine` 分包。对比两种布局时使用同一份 Base 和预下载策略。两版都报告主包与首屏必拉字节数。
+
+`--package-config` 接受下例的 JSON。源路径相对于配置文件。主包目的路径放在 `assets/` 下；分包可通过 `from` 复制散文件目录、通过 `archive` 放入 Defold 命名 ZIP，或同时指定两者。`prefetch` 可选 `manual`（默认）或 `after-first-playable`。
+
+```json
+{
+  "main": [{ "from": "boot/title.png", "to": "assets/boot/title.png" }],
+  "subpackages": {
+    "next": {
+      "archive": "build/packages/next.zip",
+      "prefetch": "after-first-playable"
+    },
+    "voices": { "from": "voices" }
+  }
+}
+```
+
+首屏允许玩家操作时调用 `minigame.mark_first_playable()`。在支持预下载的微信基础库上，SDK 按顺序预下载已声明的包；游戏也可手动调用 `minigame.pre_download_subpackage()`。实际使用散文件前调用 `load_subpackage()`，进入 Defold 外置场景前等待 `load_content()` 挂载成功。预下载失败时可按需加载。
+
+场景卸载后通过 `minigame.unload_content()` 移除挂载并释放暂存 ZIP。微信包体估算会计入声明分包之外保留的可见文件，最终体积以开发者工具的上传过滤结果为准。
+
+完整实验见[启动样例](../demo/startup/README.md)和[微信启动优化方案](WECHAT_STARTUP_PLAN_zh.md)。
 
 这条路径已经在微信开发者工具和抖音开发者工具里用 API 功能测试应用验证过：加载分包、读取其中的文本文件、播放其中的音频。TikTok 上，分包的加载在 iPhone 和 Android 手机上通过了；那里游戏不能直接访问文件系统，分包里的文件要通过 `minigame.inner_audio()` 这样的宿主接口使用。
 
