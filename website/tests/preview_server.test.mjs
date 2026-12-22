@@ -174,4 +174,17 @@ test("supports HEAD requests and HTTP Range requests for video seeking", async (
 
   const invalid = await sendRequest(server.port, "/videos/island.mp4", { headers: { Range: "bytes=999999999-" } });
   assert.equal(invalid.status, 416);
+
+  // Unrecognized range units are ignored per RFC 9110, serving the full resource.
+  const unknownUnit = await sendRequest(server.port, "/assets/site.css", { headers: { Range: "items=0-5" } });
+  assert.equal(unknownUnit.status, 200);
+  assert.ok(unknownUnit.body.includes(":root"));
+
+  const missingHead = await sendRequest(server.port, "/nothing-here/", { method: "HEAD" });
+  assert.equal(missingHead.status, 404);
+  assert.equal(missingHead.buffer.length, 0);
+
+  const post = await sendRequest(server.port, "/", { method: "POST" });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.allow, "GET, HEAD");
 });

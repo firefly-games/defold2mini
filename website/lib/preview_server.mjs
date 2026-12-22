@@ -23,13 +23,13 @@ const TYPES = {
 export const DEFAULT_PORT = 4780;
 const ATTEMPTS = 20;
 
-function send(response, status, text) {
+function send(response, status, text, method = "GET") {
   response.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
-  response.end(text);
+  response.end(method === "HEAD" ? undefined : text);
 }
 
 function parseRange(header, size) {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(String(header).trim());
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header).trim());
   if (!match || (match[1] === "" && match[2] === "")) return null;
   let start;
   let end;
@@ -50,7 +50,8 @@ function parseRange(header, size) {
 
 function handler(root) {
   return (request, response) => {
-    if (request.method !== "GET" && request.method !== "HEAD") {
+    const method = request.method;
+    if (method !== "GET" && method !== "HEAD") {
       response.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" });
       response.end("Method not allowed");
       return;
@@ -59,12 +60,12 @@ function handler(root) {
     try {
       pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     } catch {
-      send(response, 400, "Bad request");
+      send(response, 400, "Bad request", method);
       return;
     }
     let file = resolve(root, `.${pathname}`);
     if (file !== root && !file.startsWith(root + sep)) {
-      send(response, 403, "Forbidden");
+      send(response, 403, "Forbidden", method);
       return;
     }
     if (existsSync(file) && statSync(file).isDirectory()) {
@@ -77,7 +78,7 @@ function handler(root) {
       file = join(file, "index.html");
     }
     if (!existsSync(file)) {
-      send(response, 404, "Not found");
+      send(response, 404, "Not found", method);
       return;
     }
     const { size } = statSync(file);
@@ -86,11 +87,11 @@ function handler(root) {
     const headers = { "Content-Type": contentType, "Accept-Ranges": "bytes", "Content-Length": size };
     let streamOptions;
 
-    if (request.headers.range) {
+    if (request.headers.range && /^bytes=/i.test(String(request.headers.range).trim())) {
       const range = parseRange(request.headers.range, size);
       if (!range) {
         response.writeHead(416, { "Content-Range": `bytes */${size}`, "Content-Type": "text/plain; charset=utf-8" });
-        response.end("Range not satisfiable");
+        response.end(method === "HEAD" ? undefined : "Range not satisfiable");
         return;
       }
       status = 206;
@@ -99,17 +100,20 @@ function handler(root) {
       streamOptions = { start: range.start, end: range.end };
     }
 
-    response.writeHead(status, headers);
-    if (request.method === "HEAD") {
+    if (method === "HEAD") {
+      response.writeHead(status, headers);
       response.end();
       return;
     }
     const stream = createReadStream(file, streamOptions);
+    stream.once("open", () => {
+      response.writeHead(status, headers);
+      stream.pipe(response);
+    });
     stream.on("error", () => {
-      if (!response.headersSent) send(response, 500, "Internal server error");
+      if (!response.headersSent) send(response, 500, "Internal server error", method);
       else response.destroy();
     });
-    stream.pipe(response);
   };
 }
 
