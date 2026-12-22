@@ -4,7 +4,8 @@
  * the exporter.
  */
 
-import { ExportError, loadSupportMatrix } from "./util.mjs";
+import { ExportError } from "./core/errors.mjs";
+import { loadSupportMatrix } from "./core/meta.mjs";
 
 export const PLATFORM_NAMES = Object.freeze(["wechat", "douyin", "tiktok"]);
 
