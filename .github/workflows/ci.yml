@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v7
@@ -33,6 +33,7 @@ jobs:
       # The Lua SDK tests run minigame.lua in LuaJIT, the interpreter Defold
       # embeds. Without it they would be skipped and the job would still pass.
       - name: Install LuaJIT
+        if: runner.os != 'Windows'
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -43,6 +44,19 @@ jobs:
           fi
 
       - name: Run every check
+        if: runner.os != 'Windows'
         env:
           REQUIRE_LUA: "1"
         run: ./scripts/test.sh
+
+      - name: Run every check (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm test
+          node scripts/generate_api_docs.mjs --check
+          node scripts/generate_diagrams.mjs --check
+          node scripts/generate_skill_references.mjs --check
+          npm run site:build
+          npm run site:check
