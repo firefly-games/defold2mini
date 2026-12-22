@@ -14,6 +14,13 @@ test("inline code is literal; bold and links are rendered and escaped", () => {
   assert.equal(renderInline("use `a < b` and **bold**"), "use <code>a &lt; b</code> and <strong>bold</strong>");
   assert.equal(renderInline("[guide](USAGE.md#x)", (href) => `/r/${href}`), '<a href="/r/USAGE.md#x">guide</a>');
   assert.equal(renderInline("[site](https://example.com/?a=1&b=2)"), '<a href="https://example.com/?a=1&amp;b=2" rel="noopener">site</a>');
+  assert.equal(
+    renderInline("![shot](pic.png?a=1&b=2)", (src) => {
+      assert.equal(src, "pic.png?a=1&b=2");
+      return `/img/${src}&v="1"`;
+    }),
+    '<img src="/img/pic.png?a=1&amp;b=2&amp;v=&quot;1&quot;" alt="shot" />',
+  );
   assert.equal(renderInline("<script>"), "&lt;script&gt;");
 });
 

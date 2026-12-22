@@ -37,7 +37,10 @@ export function renderInline(text, resolveLink = (href) => href) {
     return `\u0000${codes.length - 1}\u0000`;
   });
   out = escapeHtml(out);
-  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => `<img src="${resolveLink(src)}" alt="${alt}" />`);
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => {
+    const target = resolveLink(src.replace(/&amp;/g, "&"));
+    return `<img src="${escapeHtml(target)}" alt="${alt}" />`;
+  });
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
     const target = resolveLink(href.replace(/&amp;/g, "&"));
     const external = /^https?:/.test(target);
