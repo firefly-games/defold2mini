@@ -137,7 +137,7 @@ TikTok is not a Douyin alias: its entry, config, and namespace differ, and the h
 1. Add the matching release URL to `game.project` **Dependencies** and run **Project > Fetch Libraries**:
 
    ```text
-   https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
+   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
    ```
 
 2. Place `/minigame/minigame.go` in your bootstrap collection (or call `minigame.update()` every frame yourself).

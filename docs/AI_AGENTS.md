@@ -7,14 +7,14 @@
 ### Claude Code
 
 ```text
-/plugin install defold-minigame --marketplace AnranS/defold_for_minigame
+/plugin install defold-minigame --marketplace firefly-games/defold2mini
 ```
 
 Before Claude Code 2.1.275:
 
 ```text
-/plugin marketplace add AnranS/defold_for_minigame
-/plugin install defold-minigame@defold-for-minigame
+/plugin marketplace add firefly-games/defold2mini
+/plugin install defold-minigame@defold2mini
 ```
 
 Use `claude plugin` instead of `/plugin` in a terminal. The plugin installs the repository (including the exporter) directly.
@@ -32,10 +32,10 @@ Copy or symlink `skills/defold-minigame` into your tool's skill directory:
 Symlink into `~/.agents/skills/` (shared by `dsh` and Codex; `dsh` scans one folder deep):
 
 ```bash
-git clone --branch v0.2.0 --depth 1 https://github.com/AnranS/defold_for_minigame.git
-(cd defold_for_minigame && npm install)
+git clone --branch v0.2.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+(cd defold2mini && npm install)
 mkdir -p ~/.agents/skills
-ln -s "$PWD/defold_for_minigame/skills/defold-minigame" ~/.agents/skills/defold-minigame
+ln -s "$PWD/defold2mini/skills/defold-minigame" ~/.agents/skills/defold-minigame
 ```
 
 Copying `skills/defold-minigame` alone also works — the agent falls back to running the released tag through `npx`.
@@ -43,7 +43,7 @@ Copying `skills/defold-minigame` alone also works — the agent falls back to ru
 ### Multi-tool installer
 
 ```bash
-npx skills add AnranS/defold_for_minigame
+npx skills add firefly-games/defold2mini
 ```
 
 ### Verification status
@@ -75,7 +75,7 @@ Responsibilities kept with you:
 Point the agent at `SKILL.md` directly:
 
 ```text
-https://github.com/AnranS/defold_for_minigame/blob/main/skills/defold-minigame/SKILL.md
+https://github.com/firefly-games/defold2mini/blob/main/skills/defold-minigame/SKILL.md
 ```
 
 ## What the skill contains
@@ -95,5 +95,5 @@ node scripts/generate_skill_references.mjs
 
 ## Updating and removing
 
-- **Claude Code**: `claude plugin update defold-minigame@defold-for-minigame` / `claude plugin uninstall defold-minigame@defold-for-minigame`.
+- **Claude Code**: `claude plugin update defold-minigame@defold2mini` / `claude plugin uninstall defold-minigame@defold2mini`.
 - **Symlink / copy**: clone the newer tag and update the symlink (or re-copy); delete the symlink or folder to uninstall.

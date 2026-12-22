@@ -7,14 +7,14 @@
 ### Claude Code
 
 ```text
-/plugin install defold-minigame --marketplace AnranS/defold_for_minigame
+/plugin install defold-minigame --marketplace firefly-games/defold2mini
 ```
 
 Claude Code 2.1.275 之前分两步：
 
 ```text
-/plugin marketplace add AnranS/defold_for_minigame
-/plugin install defold-minigame@defold-for-minigame
+/plugin marketplace add firefly-games/defold2mini
+/plugin install defold-minigame@defold2mini
 ```
 
 终端里将 `/plugin` 换为 `claude plugin`。插件会连同导出器一起安装，无需单独 clone。
@@ -32,10 +32,10 @@ Claude Code 2.1.275 之前分两步：
 软链接到 `~/.agents/skills/`（`dsh` 与 Codex 共用；`dsh` 只扫描一层目录）：
 
 ```bash
-git clone --branch v0.2.0 --depth 1 https://github.com/AnranS/defold_for_minigame.git
-(cd defold_for_minigame && npm install)
+git clone --branch v0.2.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+(cd defold2mini && npm install)
 mkdir -p ~/.agents/skills
-ln -s "$PWD/defold_for_minigame/skills/defold-minigame" ~/.agents/skills/defold-minigame
+ln -s "$PWD/defold2mini/skills/defold-minigame" ~/.agents/skills/defold-minigame
 ```
 
 只复制 `skills/defold-minigame` 目录也可用：助手找不到本地导出器时会改用 `npx` 运行已发布版本。
@@ -43,7 +43,7 @@ ln -s "$PWD/defold_for_minigame/skills/defold-minigame" ~/.agents/skills/defold-
 ### 通用安装器
 
 ```bash
-npx skills add AnranS/defold_for_minigame
+npx skills add firefly-games/defold2mini
 ```
 
 ### 验证情况
@@ -75,7 +75,7 @@ npx skills add AnranS/defold_for_minigame
 让助手先读取该文件再开始操作：
 
 ```text
-https://github.com/AnranS/defold_for_minigame/blob/main/skills/defold-minigame/SKILL.md
+https://github.com/firefly-games/defold2mini/blob/main/skills/defold-minigame/SKILL.md
 ```
 
 ## skill 里有什么
@@ -95,5 +95,5 @@ node scripts/generate_skill_references.mjs
 
 ## 更新和卸载
 
-- **Claude Code**：`claude plugin update defold-minigame@defold-for-minigame` / `claude plugin uninstall defold-minigame@defold-for-minigame`。
+- **Claude Code**：`claude plugin update defold-minigame@defold2mini` / `claude plugin uninstall defold-minigame@defold2mini`。
 - **软链接 / 复制**：clone 新 tag 更新链接（或重新复制）；删除链接或目录即可卸载。

@@ -139,7 +139,7 @@ TikTok is not a Douyin alias: its entry, config, and namespace differ, and the h
 1. Add the matching release URL to `game.project` **Dependencies** and run **Project > Fetch Libraries**:
 
    ```text
-   https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
+   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
    ```
 
 2. Place `/minigame/minigame.go` in your bootstrap collection (or call `minigame.update()` every frame yourself).
@@ -326,7 +326,7 @@ end, function(percent) print("levels", percent, "%") end)
 }
 ```
 
-Call `minigame.mark_first_playable()` to trigger `after-first-playable` downloads, `minigame.pre_download_subpackage()` manually, `minigame.load_content()` to activate and mount a Defold ZIP before loading dependent collections, and `minigame.unload_content()` after unloading. See [demo/startup](https://github.com/AnranS/defold_for_minigame/blob/main/demo/startup/README.md).
+Call `minigame.mark_first_playable()` to trigger `after-first-playable` downloads, `minigame.pre_download_subpackage()` manually, `minigame.load_content()` to activate and mount a Defold ZIP before loading dependent collections, and `minigame.unload_content()` after unloading. See [demo/startup](https://github.com/firefly-games/defold2mini/blob/main/demo/startup/README.md).
 
 ## 13. Exporting again
 
@@ -364,7 +364,7 @@ Exports validate `dmloader.js` and engine glue structure rather than version num
 | 1.14.1 | session (`GameStartup`) | Static check, simulated hosts, WeChat/Douyin DevTools, and iOS/Android across all 3 platforms |
 | 1.14.0 | legacy (`_preloadAndCallMain`) | Static check and simulated hosts |
 
-[`support-matrix.json`](https://github.com/AnranS/defold_for_minigame/blob/main/support-matrix.json) is the authoritative record. Statically verify a Defold release (download/parse/compile only) with:
+[`support-matrix.json`](https://github.com/firefly-games/defold2mini/blob/main/support-matrix.json) is the authoritative record. Statically verify a Defold release (download/parse/compile only) with:
 
 ```bash
 node scripts/verify_engine.mjs --version 1.14.1
@@ -372,7 +372,7 @@ node scripts/verify_engine.mjs --version 1.14.0 --sha1 d295ed4edff2e490727198357
 node scripts/verify_engine.mjs --version 1.14.2 --sha1 <sha1> --channel alpha
 ```
 
-For real-engine DevTools testing without installing Defold, see `scripts/fetch_example_bundle.mjs` and `scripts/devtools_probe.mjs` in [Release process](https://github.com/AnranS/defold_for_minigame/blob/main/docs/RELEASING.md).
+For real-engine DevTools testing without installing Defold, see `scripts/fetch_example_bundle.mjs` and `scripts/devtools_probe.mjs` in [Release process](https://github.com/firefly-games/defold2mini/blob/main/docs/RELEASING.md).
 
 ## 16. FAQ
 

@@ -11,7 +11,7 @@
   <a href="docs/AI_AGENTS.md">AI agents</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/RESEARCH_zh.md">Research (中文)</a> ·
-  <a href="https://anrans.github.io/defold_for_minigame/en/">Website</a> ·
+  <a href="https://firefly-games.github.io/defold2mini/en/">Website</a> ·
   <a href="README_zh.md">简体中文</a>
 </p>
 
@@ -34,11 +34,11 @@
 ## Demo & screenshots
 
 <p align="center">
-  <a href="https://anrans.github.io/defold_for_minigame/en/#demo"><img src="docs/videos/island-poster.png" width="210" alt="The demo game Pinch an Island: a low-poly island with a row of red-roofed cottages, paths, wooden bridges, a clock tower, flower and wheat fields, in a pale sea" /></a>
+  <a href="https://firefly-games.github.io/defold2mini/en/#demo"><img src="docs/videos/island-poster.png" width="210" alt="The demo game Pinch an Island: a low-poly island with a row of red-roofed cottages, paths, wooden bridges, a clock tower, flower and wheat fields, in a pale sea" /></a>
   <img src="docs/screenshots/apitest-wechat-devtools-1.png" width="210" alt="The API test app in the WeChat DevTools simulator: the Setup, Generic access, Account, and Key-value storage groups, with every unattended test green" />
   <img src="docs/screenshots/apitest-douyin-devtools-2.png" width="210" alt="The API test app in the Douyin DevTools simulator, scrolled to the end: the Host audio, Subpackages, and Engine groups, with loading, reading, and playing from a subpackage green" />
 </p>
-<p align="center"><sub>Left: <a href="demo/island/">demo/island</a> 3D demo (<a href="https://anrans.github.io/defold_for_minigame/en/#demo">recording</a>, clone repo to get it; excluded from tag archives). Middle & right: API test app on Defold 1.14.1 in WeChat and Douyin DevTools.</sub></p>
+<p align="center"><sub>Left: <a href="demo/island/">demo/island</a> 3D demo (<a href="https://firefly-games.github.io/defold2mini/en/#demo">recording</a>, clone repo to get it; excluded from tag archives). Middle & right: API test app on Defold 1.14.1 in WeChat and Douyin DevTools.</sub></p>
 
 ## How it works
 
@@ -58,8 +58,8 @@ Defold's HTML5 bundle expects browser APIs (`window`, `document`, XHR, IndexedDB
 2. Export (Node.js 22+):
 
    ```bash
-   git clone --branch v0.2.0 --depth 1 https://github.com/AnranS/defold_for_minigame.git
-   cd defold_for_minigame && npm install
+   git clone --branch v0.2.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+   cd defold2mini && npm install
    node bin/defold-minigame.mjs export \
      --bundle path/to/bundle/MyGame --platform wechat --appid wx0123456789abcdef --output ../minigame-wechat
    ```
@@ -69,7 +69,7 @@ Defold's HTML5 bundle expects browser APIs (`window`, `document`, XHR, IndexedDB
 Optional Lua SDK — add to `game.project` Dependencies (matching the exporter tag), run **Project > Fetch Libraries**, and place `/minigame/minigame.go` in your bootstrap collection:
 
 ```text
-https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
+https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
 ```
 
 **[Step-by-step tutorial & Lua examples →](docs/QUICK_START.md)**
@@ -79,10 +79,10 @@ https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
 This repository ships an Agent Skill ([`skills/defold-minigame/`](skills/defold-minigame/SKILL.md)). For Claude Code:
 
 ```text
-/plugin install defold-minigame --marketplace AnranS/defold_for_minigame
+/plugin install defold-minigame --marketplace firefly-games/defold2mini
 ```
 
-For `dsh` / Codex, place `skills/defold-minigame` in `~/.agents/skills/`; for other tools, run `npx skills add AnranS/defold_for_minigame`. **[Full setup guide →](docs/AI_AGENTS.md)**
+For `dsh` / Codex, place `skills/defold-minigame` in `~/.agents/skills/`; for other tools, run `npx skills add firefly-games/defold2mini`. **[Full setup guide →](docs/AI_AGENTS.md)**
 
 ## Platforms
 

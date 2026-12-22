@@ -1,9 +1,9 @@
 {
-  "name": "defold-for-minigame",
+  "name": "defold2mini",
   "description": "The Defold Mini Game exporter as a Claude Code plugin.",
   "owner": {
-    "name": "AnranS",
-    "url": "https://github.com/AnranS"
+    "name": "firefly-games",
+    "url": "https://github.com/firefly-games"
   },
   "plugins": [
     {

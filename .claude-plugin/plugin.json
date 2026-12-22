@@ -4,11 +4,11 @@
   "version": "0.2.0",
   "description": "Export Defold games as WeChat, Douyin, and TikTok mini games. Brings the exporter and a skill that knows how to use it and its minigame Lua SDK.",
   "author": {
-    "name": "AnranS",
-    "url": "https://github.com/AnranS"
+    "name": "firefly-games",
+    "url": "https://github.com/firefly-games"
   },
-  "homepage": "https://anrans.github.io/defold_for_minigame/",
-  "repository": "https://github.com/AnranS/defold_for_minigame",
+  "homepage": "https://firefly-games.github.io/defold2mini/",
+  "repository": "https://github.com/firefly-games/defold2mini",
   "license": "MIT",
   "keywords": ["defold", "minigame", "wechat", "douyin", "tiktok"]
 }

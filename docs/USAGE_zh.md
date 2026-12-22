@@ -137,7 +137,7 @@ TikTok 不是抖音别名：入口、配置与命名空间均不同，且宿主�
 1. 在 `game.project` 的 **Dependencies** 中添加同版本依赖，执行 **Project > Fetch Libraries**：
 
    ```text
-   https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
+   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
    ```
 
 2. 把 `/minigame/minigame.go` 加入启动 collection（或在自有脚本中每帧调用 `minigame.update()`）。

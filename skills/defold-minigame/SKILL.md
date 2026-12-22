@@ -1,6 +1,6 @@
 ---
 name: defold-minigame
-description: Export a Defold game as a WeChat, Douyin, or TikTok mini game with the defold-minigame exporter, and use its minigame Lua SDK for login, storage, sharing, ads, payment, host audio, and subpackages. Use when the user wants a Defold project to run as a mini game (微信小游戏, 抖音小游戏, TikTok Mini Game), mentions defold-minigame or defold_for_minigame, hits an export error or a start-up failure in WeChat DevTools, Douyin DevTools, or ttmg, or writes Lua that calls minigame functions.
+description: Export a Defold game as a WeChat, Douyin, or TikTok mini game with the defold-minigame exporter, and use its minigame Lua SDK for login, storage, sharing, ads, payment, host audio, and subpackages. Use when the user wants a Defold project to run as a mini game (微信小游戏, 抖音小游戏, TikTok Mini Game), mentions defold-minigame, defold2mini, or defold_for_minigame, hits an export error or a start-up failure in WeChat DevTools, Douyin DevTools, or ttmg, or writes Lua that calls minigame functions.
 license: MIT
 metadata:
   version: "0.2.0"
@@ -30,18 +30,18 @@ The exporter is `bin/defold-minigame.mjs` in the tool's repository. It needs Nod
    ```bash
    root=$(cd -P "<folder of this file>/../.." && pwd) && ls "$root/bin/defold-minigame.mjs"
    ```
-2. **The user has a checkout.** Ask where, or look for a `defold_for_minigame` folder beside the game project: `node <checkout>/bin/defold-minigame.mjs`.
+2. **The user has a checkout.** Ask where, or look for a `defold2mini` folder beside the game project: `node <checkout>/bin/defold-minigame.mjs`.
 3. **Neither.** Run the released version from GitHub; npm downloads it once and keeps it:
 
    ```bash
-   npx --yes github:AnranS/defold_for_minigame#v0.2.0 --version
+   npx --yes github:firefly-games/defold2mini#v0.2.0 --version
    ```
 
    To have the files on disk instead, clone the release:
 
    ```bash
-   git clone --branch v0.2.0 --depth 1 https://github.com/AnranS/defold_for_minigame.git
-   cd defold_for_minigame && npm install
+   git clone --branch v0.2.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+   cd defold2mini && npm install
    ```
 
 `<exporter> --version` prints the version and `<exporter> --help` every option. The exporter and the Lua module in the game must be the same version, because the two speak one bridge protocol.
@@ -91,7 +91,7 @@ Needed only when the game calls the host: login, sharing, ads, payment, storage,
 1. Add the library to the `[project]` section of `game.project`, the same version as the exporter. The number after `#` counts the project's dependencies from 0:
 
    ```text
-   dependencies#0 = https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
+   dependencies#0 = https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
    ```
 
    The user then runs **Project > Fetch Libraries** in the editor; the `build` command fetches it as part of the build.
@@ -186,4 +186,4 @@ TikTok is not Douyin under another name, and three things differ there:
 - [references/usage.md](references/usage.md): every option, what an export contains, the platform differences, saves, audio, input, display, network, package size and subpackages, exporting again, compatibility, supported Defold versions, and the FAQ.
 - [references/api.md](references/api.md): every function of the `minigame` module.
 
-The same documents are on the web, in English and Chinese, at `https://anrans.github.io/defold_for_minigame/`. Answer the user in their language whichever one these files are written in.
+The same documents are on the web, in English and Chinese, at `https://firefly-games.github.io/defold2mini/`. Answer the user in their language whichever one these files are written in.

@@ -11,7 +11,7 @@
   <a href="docs/AI_AGENTS_zh.md">AI 助手</a> ·
   <a href="docs/ARCHITECTURE.md">架构</a> ·
   <a href="docs/RESEARCH_zh.md">调研与设计依据</a> ·
-  <a href="https://anrans.github.io/defold_for_minigame/">官网</a> ·
+  <a href="https://firefly-games.github.io/defold2mini/">官网</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -34,11 +34,11 @@
 ## 演示与截图
 
 <p align="center">
-  <a href="https://anrans.github.io/defold_for_minigame/#demo"><img src="docs/videos/island-poster.png" width="210" alt="演示游戏《捏一座岛》的画面：一座低多边形小岛，有一排红顶小屋、小路、木桥、钟楼、花田和麦田，四周是浅色的海" /></a>
+  <a href="https://firefly-games.github.io/defold2mini/#demo"><img src="docs/videos/island-poster.png" width="210" alt="演示游戏《捏一座岛》的画面：一座低多边形小岛，有一排红顶小屋、小路、木桥、钟楼、花田和麦田，四周是浅色的海" /></a>
   <img src="docs/screenshots/apitest-wechat-devtools-1.png" width="210" alt="API 功能测试列表在微信开发者工具模拟器里的截图：Setup、Generic access、Account、Key-value storage 几组，自动项全部为绿色" />
   <img src="docs/screenshots/apitest-douyin-devtools-2.png" width="210" alt="API 功能测试列表在抖音开发者工具模拟器里滚动到末尾的截图：Host audio、Subpackages、Engine 几组，分包的加载、读取、播放都是绿色" />
 </p>
-<p align="center"><sub>左：<a href="demo/island/">demo/island</a> 3D 演示游戏（<a href="https://anrans.github.io/defold_for_minigame/#demo">录屏</a>，不包含在 tag 源码包中，需 clone 仓库获取）。中/右：Defold 1.14.1 API 测试应用在微信与抖音开发者工具中的实拍截图。</sub></p>
+<p align="center"><sub>左：<a href="demo/island/">demo/island</a> 3D 演示游戏（<a href="https://firefly-games.github.io/defold2mini/#demo">录屏</a>，不包含在 tag 源码包中，需 clone 仓库获取）。中/右：Defold 1.14.1 API 测试应用在微信与抖音开发者工具中的实拍截图。</sub></p>
 
 ## 工作原理
 
@@ -58,8 +58,8 @@ Defold HTML5 包依赖浏览器环境（`window`、`document`、XHR、IndexedDB�
 2. 导出（需 Node.js 22+）：
 
    ```bash
-   git clone --branch v0.2.0 --depth 1 https://github.com/AnranS/defold_for_minigame.git
-   cd defold_for_minigame && npm install
+   git clone --branch v0.2.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+   cd defold2mini && npm install
    node bin/defold-minigame.mjs export \
      --bundle path/to/bundle/MyGame --platform wechat --appid wx0123456789abcdef --output ../minigame-wechat
    ```
@@ -69,7 +69,7 @@ Defold HTML5 包依赖浏览器环境（`window`、`document`、XHR、IndexedDB�
 可选接入 Lua SDK：在 `game.project` 的 Dependencies 中添加同版本依赖，执行 **Project > Fetch Libraries**，并将 `/minigame/minigame.go` 放入启动 collection：
 
 ```text
-https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
+https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
 ```
 
 **[分步教程与 Lua 示例 →](docs/QUICK_START_zh.md)**
@@ -79,10 +79,10 @@ https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
 仓库内置 Agent Skill（[`skills/defold-minigame/`](skills/defold-minigame/SKILL.md)）。Claude Code 安装命令：
 
 ```text
-/plugin install defold-minigame --marketplace AnranS/defold_for_minigame
+/plugin install defold-minigame --marketplace firefly-games/defold2mini
 ```
 
-`dsh` / Codex 将 `skills/defold-minigame` 放入 `~/.agents/skills/`；其他工具可执行 `npx skills add AnranS/defold_for_minigame`。**[完整安装与用法 →](docs/AI_AGENTS_zh.md)**
+`dsh` / Codex 将 `skills/defold-minigame` 放入 `~/.agents/skills/`；其他工具可执行 `npx skills add firefly-games/defold2mini`。**[完整安装与用法 →](docs/AI_AGENTS_zh.md)**
 
 ## 平台
 
