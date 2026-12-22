@@ -267,3 +267,30 @@ test("deleteDatabase forgets the stored entries", async (t) => {
   assert.equal(await request(again.transaction([STORE], "readonly").objectStore(STORE).count()), 0);
   assert.ok(existsSync(host.userDataDir));
 });
+
+test("overlapping readwrite transactions are serialized so an abort does not clobber the next write", async (t) => {
+  const { indexedDB, date } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+
+  const first = db.transaction([STORE], "readwrite");
+  const second = db.transaction([STORE], "readwrite");
+  const read = db.transaction([STORE], "readonly");
+
+  const firstDone = new Promise((resolve) => { first.onabort = () => resolve("aborted"); });
+  const secondDone = completed(second);
+
+  const firstPut = first.objectStore(STORE).put(
+    { timestamp: date(1), mode: FILE_MODE, contents: Uint8Array.from([1]) },
+    "/data/rolled-back",
+  );
+  firstPut.onsuccess = () => first.abort();
+  second.objectStore(STORE).put(
+    { timestamp: date(2), mode: FILE_MODE, contents: Uint8Array.from([2]) },
+    "/data/kept",
+  );
+  const readKeys = request(read.objectStore(STORE).getAllKeys());
+
+  assert.equal(await firstDone, "aborted");
+  await secondDone;
+  assert.deepEqual([...await readKeys], ["/data/kept"]);
+});

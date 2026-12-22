@@ -289,7 +289,17 @@ class Transaction {
     this._dirty = false;
     this._garbage = [];
     this._written = [];
-    // A transaction that never receives a request still completes.
+    this._tasks = [];
+    this._active = db._acquireTransaction(this);
+    // A transaction that never receives a request still completes once active.
+    if (this._active) this._scheduleCommit();
+  }
+
+  _activate() {
+    if (this._active || this._finished) return;
+    this._active = true;
+    const queued = this._tasks.splice(0, this._tasks.length);
+    for (const task of queued) _defer(task);
     this._scheduleCommit();
   }
 
@@ -302,15 +312,18 @@ class Transaction {
 
   abort() {
     if (this._finished) return;
+    const wasActive = this._active;
     this._finished = true;
+    this._tasks.length = 0;
     this._discardWrites();
-    this.db._reload();
+    if (wasActive && this.mode !== "readonly") this.db._reload();
+    this.db._releaseTransaction(this);
     _fire(this, "abort");
   }
 
   _run(request, operation) {
     this._pending += 1;
-    _defer(() => {
+    const execute = () => {
       if (!this._finished) {
         try {
           request.result = operation();
@@ -329,14 +342,16 @@ class Transaction {
       }
       this._pending -= 1;
       this._scheduleCommit();
-    });
+    };
+    if (this._active) _defer(execute);
+    else this._tasks.push(execute);
     return request;
   }
 
   _scheduleCommit() {
-    if (this._pending !== 0 || this._finished) return;
+    if (!this._active || this._pending !== 0 || this._finished) return;
     _defer(() => {
-      if (this._pending === 0 && !this._finished) this._commit();
+      if (this._active && this._pending === 0 && !this._finished) this._commit();
     });
   }
 
@@ -349,12 +364,14 @@ class Transaction {
         this.error = error;
         this._discardWrites();
         this.db._reload();
+        this.db._releaseTransaction(this);
         const event = _fire(this, "error", { target: { error } });
         if (!event.defaultPrevented) _fire(this, "abort", { target: { error } });
         return;
       }
       for (const id of this._garbage) this.db._backend.removeBlob(this.db._key, id);
     }
+    this.db._releaseTransaction(this);
     _fire(this, "complete");
   }
 
@@ -519,10 +536,49 @@ class Database {
     this._key = _dbKey(name);
     this._backend = backend;
     this._index = null;
+    this._activeTransactions = new Set();
+    this._activeWrite = null;
+    this._pendingTransactions = [];
     this.objectStoreNames = _nameList(() => Object.keys(this._index.stores));
     this.onversionchange = null;
     this.onclose = null;
     this._reload();
+  }
+
+  _acquireTransaction(transaction) {
+    const isWrite = transaction.mode !== "readonly";
+    const blocked = this._activeWrite !== null
+      || this._pendingTransactions.length > 0
+      || (isWrite && this._activeTransactions.size > 0);
+    if (blocked) {
+      this._pendingTransactions.push(transaction);
+      return false;
+    }
+    this._activeTransactions.add(transaction);
+    if (isWrite) this._activeWrite = transaction;
+    return true;
+  }
+
+  _releaseTransaction(transaction) {
+    this._activeTransactions.delete(transaction);
+    if (this._activeWrite === transaction) this._activeWrite = null;
+    const queuedIndex = this._pendingTransactions.indexOf(transaction);
+    if (queuedIndex !== -1) this._pendingTransactions.splice(queuedIndex, 1);
+
+    while (this._pendingTransactions.length > 0) {
+      const next = this._pendingTransactions[0];
+      if (next._finished) {
+        this._pendingTransactions.shift();
+        continue;
+      }
+      const nextIsWrite = next.mode !== "readonly";
+      if (this._activeWrite !== null || (nextIsWrite && this._activeTransactions.size > 0)) break;
+      this._pendingTransactions.shift();
+      this._activeTransactions.add(next);
+      if (nextIsWrite) this._activeWrite = next;
+      next._activate();
+      if (nextIsWrite) break;
+    }
   }
 
   get version() { return this._index.version; }
