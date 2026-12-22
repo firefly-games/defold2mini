@@ -1,0 +1,9 @@
+name: "startup"
+instances {
+  id: "minigame"
+  prototype: "/minigame/minigame.go"
+}
+instances {
+  id: "game"
+  prototype: "/startup.go"
+}

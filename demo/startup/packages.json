@@ -1,0 +1,8 @@
+{
+  "subpackages": {
+    "next": {
+      "archive": "build/packages/next.zip",
+      "prefetch": "after-first-playable"
+    }
+  }
+}

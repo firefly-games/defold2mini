@@ -1,0 +1,5 @@
+name: "next_level"
+instances {
+  id: "next"
+  prototype: "/next/level.go"
+}
