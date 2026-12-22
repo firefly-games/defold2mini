@@ -23,7 +23,7 @@
 ## 2. 导出小游戏工程
 
 ```bash
-git clone --branch v0.1.1 --depth 1 https://github.com/AnranS/defold_for_minigame.git
+git clone --branch v0.2.0 --depth 1 https://github.com/AnranS/defold_for_minigame.git
 cd defold_for_minigame
 npm install
 
@@ -58,7 +58,7 @@ Exported MyGame (Defold 1.14.1) for WeChat Mini Game
 1. 在 `game.project` 的 **Dependencies** 中添加同版本依赖（须与导出工具版本一致），然后执行 **Project > Fetch Libraries**：
 
    ```text
-   https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.1.1.zip
+   https://github.com/AnranS/defold_for_minigame/archive/refs/tags/v0.2.0.zip
    ```
 
 2. 将 `/minigame/minigame.go` 加入启动 collection（回调中操作 `gui.*` 的 GUI 脚本还需在自己的 `update()` 中调用 `minigame.update()`）。

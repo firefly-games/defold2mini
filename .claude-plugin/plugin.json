@@ -1,7 +1,7 @@
 {
   "name": "defold-minigame",
   "displayName": "Defold Mini Game",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Export Defold games as WeChat, Douyin, and TikTok mini games. Brings the exporter and a skill that knows how to use it and its minigame Lua SDK.",
   "author": {
     "name": "AnranS",

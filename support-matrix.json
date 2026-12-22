@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "toolVersion": "0.1.1",
+  "toolVersion": "0.2.0",
   "bridgeAbi": 1,
   "runtimeSchema": 1,
   "outputManifestSchema": 1,

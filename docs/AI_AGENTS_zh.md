@@ -32,7 +32,7 @@ Claude Code 2.1.275 之前分两步：
 软链接到 `~/.agents/skills/`（`dsh` 与 Codex 共用；`dsh` 只扫描一层目录）：
 
 ```bash
-git clone --branch v0.1.1 --depth 1 https://github.com/AnranS/defold_for_minigame.git
+git clone --branch v0.2.0 --depth 1 https://github.com/AnranS/defold_for_minigame.git
 (cd defold_for_minigame && npm install)
 mkdir -p ~/.agents/skills
 ln -s "$PWD/defold_for_minigame/skills/defold-minigame" ~/.agents/skills/defold-minigame
