@@ -3,7 +3,7 @@
 本文是 CLI 选项、三平台差异、运行时行为（存档、音频、输入、画面、网络、分包）与常见问题的完整参考。首次导出请先看[快速开始](QUICK_START_zh.md)。
 
 > [!WARNING]
-> **v0.3.0 为实验版。** 启动、渲染、触摸、存档、分包和 Lua SDK 已用本仓库测试应用在三平台跑通（微信/抖音开发者工具及微信、抖音、TikTok 的 iOS/Android 真机；音频在微信和抖音跑通）。[兼容性清单](#14-兼容性清单)中标为“未验证”的能力请结合自己项目实测。
+> **v0.4.0 为实验版。** 启动、渲染、触摸、存档、分包和 Lua SDK 已用本仓库测试应用在三平台跑通（微信/抖音开发者工具及微信、抖音、TikTok 的 iOS/Android 真机；音频在微信和抖音跑通）。[兼容性清单](#14-兼容性清单)中标为“未验证”的能力请结合自己项目实测。
 
 ## 1. 环境准备
 
@@ -137,7 +137,7 @@ TikTok 不是抖音别名：入口、配置与命名空间均不同，且宿主�
 1. 在 `game.project` 的 **Dependencies** 中添加同版本依赖，执行 **Project > Fetch Libraries**：
 
    ```text
-   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.3.0.zip
+   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.4.0.zip
    ```
 
 2. 把 `/minigame/minigame.go` 加入启动 collection（或在自有脚本中每帧调用 `minigame.update()`）。

@@ -25,7 +25,7 @@ Four steps take a Defold project to a mini-game project a developer tool can ope
 ## 2. Export the mini-game project
 
 ```bash
-git clone --branch v0.3.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+git clone --branch v0.4.0 --depth 1 https://github.com/firefly-games/defold2mini.git
 cd defold2mini
 npm install
 
@@ -60,7 +60,7 @@ Skip if you only need the game to run. For login, storage, sharing, ads, or paym
 1. Add the matching release URL to `game.project` **Dependencies** and run **Project > Fetch Libraries** (must match the exporter version):
 
    ```text
-   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.3.0.zip
+   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.4.0.zip
    ```
 
 2. Add `/minigame/minigame.go` to your bootstrap collection (GUI scripts touching `gui.*` in callbacks must also call `minigame.update()` in their own `update()`).

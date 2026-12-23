@@ -32,7 +32,7 @@ Copy or symlink `skills/defold-minigame` into your tool's skill directory:
 Symlink into `~/.agents/skills/` (shared by `dsh` and Codex; `dsh` scans one folder deep):
 
 ```bash
-git clone --branch v0.3.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+git clone --branch v0.4.0 --depth 1 https://github.com/firefly-games/defold2mini.git
 (cd defold2mini && npm install)
 mkdir -p ~/.agents/skills
 ln -s "$PWD/defold2mini/skills/defold-minigame" ~/.agents/skills/defold-minigame

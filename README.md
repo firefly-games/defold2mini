@@ -20,7 +20,7 @@
 </p>
 
 > [!WARNING]
-> **v0.3.0 (experimental).** Verified against the repository's API test app on stock Defold 1.14.1 across WeChat DevTools, Douyin DevTools, and iOS/Android devices on WeChat, Douyin, and TikTok (start-up, rendering, touch, saves, subpackages, Lua SDK; sound on WeChat and Douyin). Test your own game in DevTools and on real devices before shipping.
+> **v0.4.0 (experimental).** Verified against the repository's API test app on stock Defold 1.14.1 across WeChat DevTools, Douyin DevTools, and iOS/Android devices on WeChat, Douyin, and TikTok (start-up, rendering, touch, saves, subpackages, Lua SDK; sound on WeChat and Douyin). Test your own game in DevTools and on real devices before shipping.
 
 <table>
   <tr>
@@ -58,7 +58,7 @@ Defold's HTML5 bundle expects browser APIs (`window`, `document`, XHR, IndexedDB
 2. Export (Node.js 22+):
 
    ```bash
-   git clone --branch v0.3.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+   git clone --branch v0.4.0 --depth 1 https://github.com/firefly-games/defold2mini.git
    cd defold2mini && npm install
    node bin/defold-minigame.mjs export \
      --bundle path/to/bundle/MyGame --platform wechat --appid wx0123456789abcdef --output ../minigame-wechat
@@ -69,7 +69,7 @@ Defold's HTML5 bundle expects browser APIs (`window`, `document`, XHR, IndexedDB
 Optional Lua SDK — add to `game.project` Dependencies (matching the exporter tag), run **Project > Fetch Libraries**, and place `/minigame/minigame.go` in your bootstrap collection:
 
 ```text
-https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.3.0.zip
+https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.4.0.zip
 ```
 
 **[Step-by-step tutorial & Lua examples →](docs/QUICK_START.md)**

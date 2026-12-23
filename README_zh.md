@@ -20,7 +20,7 @@
 </p>
 
 > [!WARNING]
-> **v0.3.0（实验版）。** 已使用仓库自带的 API 测试应用在 Defold 1.14.1 官方引擎上跑通微信、抖音开发者工具及三平台 iOS/Android 真机（覆盖启动、渲染、触摸、存档、分包、Lua SDK；微信与抖音验证了音频）。上线前请务必在开发者工具和真机上实测你的游戏。
+> **v0.4.0（实验版）。** 已使用仓库自带的 API 测试应用在 Defold 1.14.1 官方引擎上跑通微信、抖音开发者工具及三平台 iOS/Android 真机（覆盖启动、渲染、触摸、存档、分包、Lua SDK；微信与抖音验证了音频）。上线前请务必在开发者工具和真机上实测你的游戏。
 
 <table>
   <tr>
@@ -58,7 +58,7 @@ Defold HTML5 包依赖浏览器环境（`window`、`document`、XHR、IndexedDB�
 2. 导出（需 Node.js 22+）：
 
    ```bash
-   git clone --branch v0.3.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+   git clone --branch v0.4.0 --depth 1 https://github.com/firefly-games/defold2mini.git
    cd defold2mini && npm install
    node bin/defold-minigame.mjs export \
      --bundle path/to/bundle/MyGame --platform wechat --appid wx0123456789abcdef --output ../minigame-wechat
@@ -69,7 +69,7 @@ Defold HTML5 包依赖浏览器环境（`window`、`document`、XHR、IndexedDB�
 可选接入 Lua SDK：在 `game.project` 的 Dependencies 中添加同版本依赖，执行 **Project > Fetch Libraries**，并将 `/minigame/minigame.go` 放入启动 collection：
 
 ```text
-https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.3.0.zip
+https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.4.0.zip
 ```
 
 **[分步教程与 Lua 示例 →](docs/QUICK_START_zh.md)**
