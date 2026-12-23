@@ -259,6 +259,63 @@ test("an ABI mismatch disables the SDK and explains why", { skip }, async (t) =>
   assert.ok(logs.some((line) => /bridge ABI 2 does not match this module's ABI 1/.test(line)));
 });
 
+test("splash ad, interstitial lifecycle, and game club tap events work across the bridge", { skip }, async (t) => {
+  const host = runtimeRealm(t, "wechat", {
+    extendApi(api, { state, realm, defer }) {
+      api.createSplashAd = (opts) => {
+        const handlers = { load: [], close: [], error: [] };
+        const ad = {
+          adUnitId: opts && opts.adUnitId,
+          timeout: opts && opts.timeout,
+          destroyed: false,
+          load() { defer(() => handlers.load.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
+          show() { defer(() => handlers.close.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
+          onLoad(fn) { handlers.load.push(fn); },
+          offLoad(fn) { handlers.load = handlers.load.filter((h) => h !== fn); },
+          onClose(fn) { handlers.close.push(fn); },
+          offClose(fn) { handlers.close = handlers.close.filter((h) => h !== fn); },
+          onError(fn) { handlers.error.push(fn); },
+          offError(fn) { handlers.error = handlers.error.filter((h) => h !== fn); },
+          destroy() { ad.destroyed = true; },
+        };
+        state.lastSplashAd = ad;
+        return ad;
+      };
+      api.createInterstitialAd = (opts) => {
+        const handlers = { load: [], close: [], error: [] };
+        const ad = {
+          adUnitId: opts && opts.adUnitId,
+          destroyed: false,
+          load() { defer(() => handlers.load.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
+          show() { defer(() => handlers.close.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
+          onLoad(fn) { handlers.load.push(fn); },
+          offLoad(fn) { handlers.load = handlers.load.filter((h) => h !== fn); },
+          onClose(fn) { handlers.close.push(fn); },
+          offClose(fn) { handlers.close = handlers.close.filter((h) => h !== fn); },
+          onError(fn) { handlers.error.push(fn); },
+          offError(fn) { handlers.error = handlers.error.filter((h) => h !== fn); },
+          destroy() { ad.destroyed = true; },
+        };
+        state.lastInterstitialAd = ad;
+        return ad;
+      };
+    },
+  });
+  const { createBridge } = host.require("js/bridge.js");
+  const { PlatformRuntime } = host.require("js/platform_runtime.js");
+  const bridge = createBridge(PlatformRuntime, { toolVersion: "test", engineAudio: true, persistence: "fs", pixelRatio: 1 });
+  const { results } = await runLua({
+    mode: "bridge",
+    scenario: "scenario_ads_club.lua",
+    answer: (code) => bridge.run(code),
+    onSignal: () => { host.state.lastGameClubButton._tap(); },
+  });
+  assertAllPassed(results, 12);
+  assert.equal(host.state.lastSplashAd.destroyed, true);
+  assert.equal(host.state.lastInterstitialAd.destroyed, true);
+  assert.equal(host.state.lastGameClubButton.destroyed, true);
+});
+
 test("the Lua module and the runtime agree on the handshake and the ABI", async (t) => {
   const { readFileSync } = await import("node:fs");
   const lua = readFileSync(join(REPO_ROOT, "minigame", "minigame.lua"), "utf8").replace(/\r\n/g, "\n");

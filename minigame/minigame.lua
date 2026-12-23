@@ -679,27 +679,73 @@ function M.create_rewarded_video_ad(ad_unit_id)
     return ad, nil
 end
 
---- Interstitial. ad:show(function(shown, err) ... end)
+local function apply_style(object, style)
+    if type(style) ~= "table" then
+        return false, "style must be a table"
+    end
+    for key, value in pairs(style) do
+        local ok, err = object:set("style." .. tostring(key), value)
+        if not ok then
+            return false, err
+        end
+    end
+    return true, nil
+end
+
+local function read_style(object, keys)
+    local result = {}
+    for index = 1, #keys do
+        local key = keys[index]
+        local value, err = object:get("style." .. key)
+        if err then
+            return nil, err
+        end
+        if value ~= nil then
+            result[key] = value
+        end
+    end
+    return result, nil
+end
+
+local BANNER_STYLE_KEYS = { "left", "top", "width", "height", "realWidth", "realHeight" }
+local BUTTON_STYLE_KEYS = { "left", "top", "width", "height" }
+
+--- Interstitial. ad:load(cb), ad:show(cb), ad:on_load(fn), ad:on_error(fn), ad:on_close(fn), ad:destroy()
 function M.create_interstitial_ad(ad_unit_id)
     local object, err = M.create("createInterstitialAd", { adUnitId = ad_unit_id })
     if not object then
         return nil, err
     end
     local ad = { object = object }
+    function ad:load(callback)
+        self.object:invoke("load", {}, function(_, load_err)
+            safe_call(callback, load_err == nil, load_err)
+        end)
+    end
     function ad:show(callback)
         self.object:invoke("show", {}, function(_, show_err)
             safe_call(callback, show_err == nil, show_err)
         end)
     end
+    function ad:on_load(handler) return self.object:on("onLoad", handler) end
+    function ad:on_error(handler) return self.object:on("onError", handler) end
+    function ad:on_close(handler) return self.object:on("onClose", handler) end
     function ad:destroy()
         self.object:destroy()
     end
     return ad, nil
 end
 
---- Banner. style: left, top, width (logical pixels). banner:show(), banner:hide(), banner:destroy()
-function M.create_banner_ad(ad_unit_id, style)
-    local object, err = M.create("createBannerAd", { adUnitId = ad_unit_id, style = style or { left = 0, top = 0, width = 300 } })
+--- Banner. style: left, top, width (logical pixels); options: adIntervals (>= 30s).
+-- Methods: :show(cb), :hide(), :set_style(style), :get_style(), :on_load(fn), :on_error(fn), :on_resize(fn), :destroy()
+function M.create_banner_ad(ad_unit_id, style, options)
+    local args = {}
+    for key, value in pairs(options or {}) do
+        args[key] = value
+    end
+    args.adUnitId = ad_unit_id
+    args.style = style or { left = 0, top = 0, width = 300 }
+    local object, err = M.create("createBannerAd", args)
     if not object then
         return nil, err
     end
@@ -712,10 +758,186 @@ function M.create_banner_ad(ad_unit_id, style)
     function banner:hide()
         self.object:invoke("hide", {})
     end
+    function banner:set_style(next_style)
+        return apply_style(self.object, next_style)
+    end
+    function banner:get_style()
+        return read_style(self.object, BANNER_STYLE_KEYS)
+    end
+    function banner:on_load(handler) return self.object:on("onLoad", handler) end
+    function banner:on_error(handler) return self.object:on("onError", handler) end
+    function banner:on_resize(handler) return self.object:on("onResize", handler) end
     function banner:destroy()
         self.object:destroy()
     end
     return banner, nil
+end
+
+--- Native custom template ad (WeChat wx.createCustomAd). style: left, top, width, fixed; options: adIntervals.
+-- Methods: :show(cb), :hide(cb), :is_show(), :on_load(fn), :on_error(fn), :on_close(fn), :on_hide(fn), :destroy()
+function M.create_custom_ad(ad_unit_id, style, options)
+    local args = {}
+    for key, value in pairs(options or {}) do
+        args[key] = value
+    end
+    args.adUnitId = ad_unit_id
+    args.style = style or { left = 0, top = 0 }
+    local object, err = M.create("createCustomAd", args)
+    if not object then
+        return nil, err
+    end
+    local ad = { object = object }
+    function ad:show(callback)
+        self.object:invoke("show", {}, function(_, show_err)
+            safe_call(callback, show_err == nil, show_err)
+        end)
+    end
+    function ad:hide(callback)
+        self.object:invoke("hide", {}, function(_, hide_err)
+            safe_call(callback, hide_err == nil, hide_err)
+        end)
+    end
+    function ad:is_show()
+        local visible = self.object:invoke("isShow", {})
+        return visible == true
+    end
+    function ad:on_load(handler) return self.object:on("onLoad", handler) end
+    function ad:on_error(handler) return self.object:on("onError", handler) end
+    function ad:on_close(handler) return self.object:on("onClose", handler) end
+    function ad:on_hide(handler) return self.object:on("onHide", handler) end
+    function ad:destroy()
+        self.object:destroy()
+    end
+    return ad, nil
+end
+
+--- Splash ad where the host exposes createSplashAd. Standard WeChat mini games enable Cover Ads in the
+-- MP console without a frontend API; use create_custom_ad() or create_interstitial_ad() for in-game launch ads.
+-- Methods: :load(cb), :show(cb), :on_load(fn), :on_error(fn), :on_close(fn), :destroy()
+function M.create_splash_ad(ad_unit_id, options)
+    if not M.init() then
+        return nil, NOT_AVAILABLE
+    end
+    if not M.has("createSplashAd") then
+        if M.platform() == "wechat" then
+            return nil, "wx.createSplashAd is not supported by WeChat Mini Game; enable Cover Ads in the MP console or use create_custom_ad()/create_interstitial_ad()"
+        end
+        return nil, "createSplashAd is not supported by this host"
+    end
+    local args = {}
+    for key, value in pairs(options or {}) do
+        args[key] = value
+    end
+    args.adUnitId = ad_unit_id
+    local object, err = M.create("createSplashAd", args)
+    if not object then
+        return nil, err
+    end
+    local ad = { object = object }
+    function ad:load(callback)
+        self.object:invoke("load", {}, function(_, load_err)
+            safe_call(callback, load_err == nil, load_err)
+        end)
+    end
+    function ad:show(callback)
+        self.object:invoke("show", {}, function(_, show_err)
+            safe_call(callback, show_err == nil, show_err)
+        end)
+    end
+    function ad:on_load(handler) return self.object:on("onLoad", handler) end
+    function ad:on_error(handler) return self.object:on("onError", handler) end
+    function ad:on_close(handler) return self.object:on("onClose", handler) end
+    function ad:destroy()
+        self.object:destroy()
+    end
+    return ad, nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Game Club (WeChat)
+-- ---------------------------------------------------------------------------
+
+--- Creates a WeChat Game Club button (wx.createGameClubButton).
+-- options: type ("image" | "text"), icon ("green" | "white" | "dark" | "light"), text, image,
+-- style ({ left, top, width, height, ... }), openlink, hasRedDot.
+-- Methods: :show(), :hide(), :on_tap(fn), :set_style(style), :get_style(), :destroy()
+function M.create_game_club_button(options)
+    local args = {}
+    for key, value in pairs(options or {}) do
+        args[key] = value
+    end
+    if args.type == nil then args.type = "image" end
+    if args.type == "image" and args.icon == nil and args.image == nil then args.icon = "green" end
+    if args.style == nil then args.style = { left = 10, top = 76, width = 40, height = 40 } end
+    local object, err = M.create("createGameClubButton", args)
+    if not object then
+        return nil, err
+    end
+    local button = { object = object }
+    function button:show()
+        self.object:invoke("show", {})
+    end
+    function button:hide()
+        self.object:invoke("hide", {})
+    end
+    function button:on_tap(handler)
+        return self.object:on("onTap", handler)
+    end
+    function button:set_style(style)
+        return apply_style(self.object, style)
+    end
+    function button:get_style()
+        return read_style(self.object, BUTTON_STYLE_KEYS)
+    end
+    function button:destroy()
+        self.object:destroy()
+    end
+    return button, nil
+end
+
+--- Fetches encrypted WeChat Game Club activity data (wx.getGameClubData, base library 2.25.4+).
+-- data_type_list: array of { type = number, subKey = optional string }.
+-- callback(result, err): result contains signature, encryptedData, iv, cloudID.
+function M.get_game_club_data(data_type_list, callback)
+    if not M.init() then
+        safe_call(callback, nil, NOT_AVAILABLE)
+        return false
+    end
+    if type(data_type_list) ~= "table" or #data_type_list == 0 then
+        safe_call(callback, nil, "data_type_list must be a non-empty array")
+        return false
+    end
+    return M.call("getGameClubData", { dataTypeList = data_type_list }, callback)
+end
+
+--- Creates a WeChat open page manager (wx.createPageManager, base library 3.6.7+) for opening
+-- Game Club posts, topics, or activity pages by openlink.
+-- Methods: :load(openlink, cb), :show(cb), :destroy()
+function M.create_page_manager()
+    local object, err = M.create("createPageManager", {})
+    if not object then
+        return nil, err
+    end
+    local manager = { object = object }
+    function manager:load(openlink, callback)
+        local options = type(openlink) == "table" and openlink or { openlink = tostring(openlink or "") }
+        self.object:invoke("load", { options }, function(result, load_err)
+            if load_err then
+                safe_call(callback, nil, load_err)
+            else
+                safe_call(callback, result or {}, nil)
+            end
+        end)
+    end
+    function manager:show(callback)
+        self.object:invoke("show", {}, function(_, show_err)
+            safe_call(callback, show_err == nil, show_err)
+        end)
+    end
+    function manager:destroy()
+        self.object:destroy()
+    end
+    return manager, nil
 end
 
 -- ---------------------------------------------------------------------------

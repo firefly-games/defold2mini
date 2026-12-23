@@ -127,6 +127,85 @@ return function(minigame)
     check("object:invoke unknown method", tostring(method_err):find("no method", 1, true) ~= nil, method_err)
     object:destroy()
 
+    -- Banner ad (all platforms)
+    local banner, banner_err = minigame.create_banner_ad("adunit-banner", { left = 0, top = 0, width = 320 }, { adIntervals = 30 })
+    check("banner ad created", banner ~= nil, banner_err)
+    local banner_loaded, banner_resized, banner_shown = false, nil, nil
+    banner:on_load(function() banner_loaded = true end)
+    banner:on_resize(function(res) banner_resized = res end)
+    banner:show(function(ok) banner_shown = ok end)
+    pump(function() return banner_shown ~= nil and banner_loaded and banner_resized ~= nil end)
+    check_equal("banner ad shown", banner_shown, true)
+    check_equal("banner ad loaded", banner_loaded, true)
+    check_equal("banner on_resize width", banner_resized and banner_resized.width, 320)
+    local style_ok, style_err = banner:set_style({ left = 20, top = 500 })
+    check("banner set_style", style_ok, style_err)
+    local style = banner:get_style()
+    check_equal("banner get_style left", style and style.left, 20)
+    check_equal("banner get_style top", style and style.top, 500)
+    check_equal("banner get_style realWidth", style and style.realWidth, 320)
+    banner:hide()
+    banner:destroy()
+
+    -- Custom ad, Game Club, and Splash ad
+    if expected_platform == "wechat" then
+        local custom, custom_err = minigame.create_custom_ad("adunit-custom", { left = 0, top = 80, fixed = true }, { adIntervals = 30 })
+        check("custom ad created on wechat", custom ~= nil, custom_err)
+        local custom_loaded, custom_shown, custom_hidden = false, nil, nil
+        custom:on_load(function() custom_loaded = true end)
+        custom:on_hide(function() custom_hidden = true end)
+        custom:show(function(ok) custom_shown = ok end)
+        pump(function() return custom_shown ~= nil and custom_loaded end)
+        check_equal("custom ad shown", custom_shown, true)
+        check_equal("custom ad is_show true", custom:is_show(), true)
+        custom:hide()
+        pump(function() return custom_hidden == true end)
+        check_equal("custom ad is_show false", custom:is_show(), false)
+        custom:destroy()
+
+        local club, club_err = minigame.create_game_club_button({
+            type = "image", icon = "green", style = { left = 10, top = 76, width = 40, height = 40 },
+        })
+        check("game club button created", club ~= nil, club_err)
+        club:show()
+        check("game club button set_style", club:set_style({ left = 24, top = 96 }))
+        local club_style = club:get_style()
+        check_equal("game club button left", club_style and club_style.left, 24)
+        check_equal("game club button top", club_style and club_style.top, 96)
+        club:hide()
+        club:destroy()
+
+        local club_data, club_data_err
+        minigame.get_game_club_data({ { type = 1 }, { type = 4 } }, function(res, err) club_data, club_data_err = res, err end)
+        pump(function() return club_data ~= nil or club_data_err ~= nil end)
+        check_equal("get_game_club_data encryptedData", club_data and club_data.encryptedData, "enc-gameclub-data")
+        check_equal("get_game_club_data error", club_data_err, nil)
+        local empty_err
+        check_equal("get_game_club_data rejects empty list",
+            minigame.get_game_club_data({}, function(_, err) empty_err = err end), false)
+        check("get_game_club_data empty list message", tostring(empty_err):find("non-empty array", 1, true) ~= nil, empty_err)
+
+        local pm, pm_err = minigame.create_page_manager()
+        check("page manager created", pm ~= nil, pm_err)
+        local pm_loaded, pm_shown
+        pm:load("openlink-club-1", function(res) pm_loaded = res end)
+        pump(function() return pm_loaded ~= nil end)
+        check_equal("page manager loaded openlink", pm_loaded and pm_loaded.openlink, "openlink-club-1")
+        pm:show(function(ok) pm_shown = ok end)
+        pump(function() return pm_shown ~= nil end)
+        check_equal("page manager shown", pm_shown, true)
+        pm:destroy()
+
+        local splash, splash_err = minigame.create_splash_ad("adunit-splash")
+        check("wechat splash ad explains Cover Ads",
+            splash == nil and tostring(splash_err):find("Cover Ads", 1, true) ~= nil, splash_err)
+    else
+        local club, club_err = minigame.create_game_club_button()
+        check("game club unsupported off wechat", club == nil and tostring(club_err):find("is not supported", 1, true) ~= nil, club_err)
+        local splash, splash_err = minigame.create_splash_ad("adunit-splash")
+        check("splash ad unsupported here", splash == nil and tostring(splash_err):find("is not supported", 1, true) ~= nil, splash_err)
+    end
+
     -- Unsupported on this host
     local interstitial, interstitial_err = minigame.create_interstitial_ad("x")
     check("unsupported object creation", interstitial == nil and tostring(interstitial_err):find("is not supported", 1, true) ~= nil, interstitial_err)

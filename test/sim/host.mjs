@@ -529,6 +529,56 @@ export function createHost(options) {
       state.lastAd = ad;
       return ad;
     },
+    createBannerAd(opts) {
+      record("createBannerAd", [opts]);
+      const handlers = { load: [], error: [], resize: [] };
+      const initial = (opts && opts.style) || {};
+      let left = Number(initial.left) || 0;
+      let top = Number(initial.top) || 0;
+      let width = Math.max(300, Number(initial.width) || 300);
+      let height = Math.round(width * 0.3);
+      const style = {
+        get left() { return left; },
+        set left(value) { left = Number(value); },
+        get top() { return top; },
+        set top(value) { top = Number(value); },
+        get width() { return width; },
+        set width(value) {
+          width = Math.max(300, Number(value));
+          height = Math.round(width * 0.3);
+          defer(() => handlers.resize.forEach((handler) => handler({ width, height })));
+        },
+        get height() { return height; },
+        set height(value) { height = Number(value); },
+        get realWidth() { return width; },
+        get realHeight() { return height; },
+      };
+      const banner = {
+        adUnitId: opts && opts.adUnitId,
+        adIntervals: opts && opts.adIntervals,
+        style,
+        visible: false,
+        destroyed: false,
+        show() {
+          banner.visible = true;
+          defer(() => {
+            handlers.load.forEach((handler) => handler({}));
+            handlers.resize.forEach((handler) => handler({ width, height }));
+          });
+          return realm.Promise.resolve();
+        },
+        hide() { banner.visible = false; },
+        onLoad(handler) { handlers.load.push(handler); },
+        offLoad(handler) { handlers.load = handlers.load.filter((fn) => fn !== handler); },
+        onError(handler) { handlers.error.push(handler); },
+        offError(handler) { handlers.error = handlers.error.filter((fn) => fn !== handler); },
+        onResize(handler) { handlers.resize.push(handler); },
+        offResize(handler) { handlers.resize = handlers.resize.filter((fn) => fn !== handler); },
+        destroy() { banner.destroyed = true; banner.visible = false; },
+      };
+      state.lastBannerAd = banner;
+      return banner;
+    },
     getUpdateManager() {
       return { onCheckForUpdate() {}, onUpdateReady() {}, onUpdateFailed() {}, applyUpdate() {} };
     },
@@ -538,6 +588,91 @@ export function createHost(options) {
     else api.createWebAudioContext = () => { record("createWebAudioContext", []); return makeAudioContext(); };
   }
   if (platform === "wechat") {
+    api.createCustomAd = (opts) => {
+      record("createCustomAd", [opts]);
+      const handlers = { load: [], error: [], close: [], hide: [] };
+      const ad = {
+        adUnitId: opts && opts.adUnitId,
+        adIntervals: opts && opts.adIntervals,
+        style: Object.assign({ left: 0, top: 0 }, opts && opts.style),
+        visible: false,
+        destroyed: false,
+        show() {
+          ad.visible = true;
+          defer(() => handlers.load.forEach((handler) => handler({})));
+          return realm.Promise.resolve();
+        },
+        hide() {
+          ad.visible = false;
+          defer(() => handlers.hide.forEach((handler) => handler({})));
+          return realm.Promise.resolve();
+        },
+        isShow() { return ad.visible; },
+        onLoad(handler) { handlers.load.push(handler); },
+        offLoad(handler) { handlers.load = handlers.load.filter((fn) => fn !== handler); },
+        onError(handler) { handlers.error.push(handler); },
+        offError(handler) { handlers.error = handlers.error.filter((fn) => fn !== handler); },
+        onClose(handler) { handlers.close.push(handler); },
+        offClose(handler) { handlers.close = handlers.close.filter((fn) => fn !== handler); },
+        onHide(handler) { handlers.hide.push(handler); },
+        offHide(handler) { handlers.hide = handlers.hide.filter((fn) => fn !== handler); },
+        destroy() { ad.destroyed = true; ad.visible = false; },
+      };
+      state.lastCustomAd = ad;
+      return ad;
+    };
+    api.createGameClubButton = (opts) => {
+      record("createGameClubButton", [opts]);
+      let tapHandlers = [];
+      const button = {
+        type: (opts && opts.type) || "image",
+        icon: opts && opts.icon,
+        text: opts && opts.text,
+        openlink: opts && opts.openlink,
+        hasRedDot: opts && opts.hasRedDot,
+        style: Object.assign({ left: 10, top: 76, width: 40, height: 40 }, opts && opts.style),
+        visible: false,
+        destroyed: false,
+        show() { button.visible = true; },
+        hide() { button.visible = false; },
+        onTap(handler) { tapHandlers.push(handler); },
+        offTap(handler) { tapHandlers = tapHandlers.filter((fn) => fn !== handler); },
+        _tap() { for (const handler of tapHandlers.slice()) handler({}); },
+        destroy() { button.destroyed = true; button.visible = false; tapHandlers = []; },
+      };
+      state.lastGameClubButton = button;
+      return button;
+    };
+    api.getGameClubData = asyncApi("getGameClubData", (opts) => {
+      if (!opts || !Array.isArray(opts.dataTypeList) || opts.dataTypeList.length === 0) {
+        throw new Error("dataTypeList is required");
+      }
+      return {
+        signature: "sig-gameclub",
+        encryptedData: "enc-gameclub-data",
+        iv: "iv-123456",
+        cloudID: "cloud-1",
+      };
+    });
+    api.createPageManager = () => {
+      record("createPageManager", []);
+      const manager = {
+        loadedOpenlink: null,
+        shown: false,
+        destroyed: false,
+        load(opts) {
+          manager.loadedOpenlink = opts && opts.openlink;
+          return realm.Promise.resolve({ errMsg: "load:ok", openlink: manager.loadedOpenlink });
+        },
+        show() {
+          manager.shown = true;
+          return realm.Promise.resolve({ errMsg: "show:ok" });
+        },
+        destroy() { manager.destroyed = true; },
+      };
+      state.lastPageManager = manager;
+      return manager;
+    };
     api.preDownloadSubpackage = (opts) => {
       record("preDownloadSubpackage", [opts.name, opts.packageType]);
       const progressHandlers = new Set();
