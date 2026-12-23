@@ -36,14 +36,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install LuaJIT
+      - name: Install Lua tooling
         run: |
           sudo apt-get update
-          sudo apt-get install --yes luajit
+          sudo apt-get install --yes luajit lua5.1
 
       - name: Run full check suite
         env:
           REQUIRE_LUA: "1"
+          LUAC51: luac5.1
         run: ./scripts/test.sh
 
       - name: Check npm tarball contents

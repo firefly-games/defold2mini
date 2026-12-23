@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "acorn";
+import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
+
+function candidate(t, platform, options = {}, bundleOptions = {}) {
+  const ws = makeWorkspace(t, bundleOptions);
+  const outputDir = ws.outputDir(platform);
+  const result = new MiniGameExporter({ session: true }).export({
+    bundleDir: ws.bundleDir, platform, outputDir, appId: APP_ID, brotliQuality: 4, startTimeoutMs: 2000, ...options,
+  });
+  const host = (opts = {}) => ws.host(platform, opts);
+  return { ws, outputDir, result, host };
+}
+
+async function launch(host) {
+  const ready = host.require("game.js").default;
+  assert.equal(host.require("js/bootstrap.js").start(), ready);
+  assert.equal((await ready).state, "running");
+  assert.equal(host.count("wasm.instantiate"), 1);
+  assert.equal(host.gameGlobal.__defoldMiniGameLoader, undefined);
+  return host.gameGlobal.__sessionFixture;
+}
+
+for (const [platform, bootLayout] of [...PLATFORMS.map((p) => [p, "engine-subpackage"]), ["wechat", "main"]]) {
+  test(`session: ${platform} ${bootLayout} boots, handles input and restores a save`, async (t) => {
+    const { host, outputDir } = candidate(t, platform, { bootLayout });
+    const files = readdirSync(outputDir, { recursive: true });
+    for (const path of files.filter((p) => p.endsWith(".js"))) {
+      assert.doesNotMatch(path, /bridge|platform_runtime/);
+      parse(readFileSync(join(outputDir, path), "utf8"), { ecmaVersion: 2020, sourceType: "module" });
+    }
+    const first = host();
+    const engine = await launch(first);
+    assert.equal(engine.mainCalled, 1);
+    assert.equal(first.count("loadSubpackage"), bootLayout === "main" ? 0 : 1);
+    assert.equal(first.count("createCanvas"), 1);
+    engine.luaRun("1+1");
+    assert.equal(engine.lastRunSuccess, 0);
+    const touch = [{ identifier: 1, clientX: 16, clientY: 32 }];
+    first.touch("start", touch);
+    first.touch("end", [], touch);
+    first.frame();
+    await first.settle();
+    assert.equal(engine.touches.length, 2);
+    first.hide();
+    first.show();
+    assert.deepEqual([...engine.focus].slice(-2), ["blur", "focus"]);
+    engine.save("save.txt", "one");
+    await first.settle(12);
+    const next = await launch(host({ storage: first.storage }));
+    assert.equal(next.loadedSave, "one");
+  });
+}
+
+test("session: reject incompatible loader", (t) => {
+  assert.throws(() => candidate(t, "wechat", {}, { defoldVersion: "1.14.0" }), /1.14.2/);
+});
+
+for (const platform of ["wechat", "douyin"]) {
+  test(`session: TikTok aliases cannot start ${platform}`, async (t) => {
+    const { ws, outputDir } = candidate(t, platform);
+    const wrong = ws.host("tiktok", { packageDir: outputDir });
+    await assert.rejects(wrong.require("game.js").default, /conflicts/);
+    assert.equal(wrong.count("createCanvas"), 0);
+    assert.equal(wrong.count("loadSubpackage"), 0);
+    assert.equal(wrong.state.hideHandlers.length, 0);
+    assert.equal(wrong.count("fs.readFileSync"), 0);
+  });
+}
+
+test("session: reject compressed WASM without a path loader before allocation", async (t) => {
+  const host = candidate(t, "wechat").host();
+  host.global.WXWebAssembly = undefined;
+  await assert.rejects(host.require("game.js").default, /WASM loader/);
+  assert.equal(host.count("createCanvas"), 0);
+});
+
+test("session: standard WASM fallback for raw bytes", async (t) => {
+  const host = candidate(t, "wechat", { brotli: false }).host();
+  host.global.WXWebAssembly = undefined;
+  await host.require("game.js").default;
+  assert.equal(host.gameGlobal.__sessionFixture.mainCalled, 1);
+});
+
+test("session: failed index read never writes through to the original store", async (t) => {
+  const { host } = candidate(t, "tiktok");
+  const first = host();
+  (await launch(first)).save("save.txt", "keep");
+  await first.settle(12);
+  const storage = first.storage;
+  const before = [...storage];
+  const failed = host({ storage, extendApi(api) {
+    const read = api.getStorageSync;
+    api.getStorageSync = (key) => {
+      if (key.endsWith(":index")) throw new Error("read failed");
+      return read.call(api, key);
+    };
+  } });
+  (await launch(failed)).save("save.txt", "discard");
+  await failed.settle(12);
+  assert.deepEqual([...storage], before);
+  assert.equal((await launch(host({ storage }))).loadedSave, "keep");
+});
+
+test("session: failed writes are observable and preserve old data", async (t) => {
+  const { host } = candidate(t, "tiktok");
+  const first = host();
+  (await launch(first)).save("save.txt", "keep");
+  await first.settle(12);
+  const storage = first.storage;
+  const failed = host({ storage, extendApi(api) {
+    api.setStorageSync = () => { throw new Error("quota exceeded"); };
+  } });
+  (await launch(failed)).save("save.txt", "discard");
+  await failed.settle(12);
+  assert.match(failed.warnings().join(" "), /write failed/);
+  assert.equal((await launch(host({ storage }))).loadedSave, "keep");
+});
+
+test("session: late package success cannot start an expired session", async (t) => {
+  let complete;
+  const host = candidate(t, "wechat", { startTimeoutMs: 40 }).host({
+    extendApi(api) { api.loadSubpackage = ({ success }) => { complete = success; }; },
+  });
+  await assert.rejects(host.require("game.js").default, /timed out/);
+  complete();
+  await host.settle();
+  assert.equal(host.count("wasm.instantiate"), 0);
+  assert.equal(host.state.loading.at(-1).shown, false);
+  host.hide();
+  host.show();
+  assert.equal(host.gameGlobal.__sessionFixture, undefined);
+});
+
+test("session: late WASM completion cannot call main", async (t) => {
+  const host = candidate(t, "wechat", { startTimeoutMs: 100 }).host();
+  const native = host.global.WXWebAssembly;
+  const instantiate = native.instantiate.bind(native);
+  let complete;
+  native.instantiate = (...args) => new Promise((resolve) => {
+    complete = () => resolve(instantiate(...args));
+  });
+  await assert.rejects(host.require("game.js").default, /did not start/);
+  complete();
+  await host.settle();
+  assert.equal(host.gameGlobal.__sessionFixture.mainCalled, 0);
+});
+
+test("session: a single transient index error is retried before any write", async (t) => {
+  const { host } = candidate(t, "tiktok");
+  const first = host();
+  (await launch(first)).save("save.txt", "keep");
+  await first.settle(12);
+  let failed = false;
+  const retry = host({ storage: first.storage, extendApi(api) {
+    const read = api.getStorageSync;
+    api.getStorageSync = (key) => {
+      if (!failed && key.endsWith(":index")) {
+        failed = true;
+        throw new Error("temporary");
+      }
+      return read.call(api, key);
+    };
+  } });
+  assert.equal((await launch(retry)).loadedSave, "keep");
+  assert.ok(failed);
+  assert.equal(retry.count("setStorageSync"), 0);
+});
+
+test("session: wrong schema and traversal fail before acquiring any canvas", async (t) => {
+  const { host } = candidate(t, "wechat");
+  for (const mutate of [
+    (config) => { config.schema = 1; },
+    (config) => { config.archive[0].pieces[0].path = "engine/archive/../private.bin"; },
+    (config) => { config.archive[0].pieces[0].offset = 1; },
+  ]) {
+    const instance = host();
+    mutate(instance.require("js/boot_config.js").default);
+    await assert.rejects(instance.require("game.js").default);
+    assert.equal(instance.count("createCanvas"), 0);
+  }
+});
+
+test("session: fs read errors isolate writes and leave the last good save intact", async (t) => {
+  const { host } = candidate(t, "wechat");
+  const first = host();
+  (await launch(first)).save("save.txt", "safe");
+  await first.settle(12);
+  const failed = host({ extendApi(api) {
+    const fs = api.getFileSystemManager();
+    const read = fs.readFileSync.bind(fs);
+    fs.readFileSync = (path, ...args) => {
+      if (path.endsWith("index.json")) throw new Error("EACCES");
+      return read(path, ...args);
+    };
+  } });
+  const game = await launch(failed);
+  assert.equal((await failed.require("game.js").default).storage.isolated, true);
+  game.save("save.txt", "discard");
+  await failed.settle(12);
+  assert.equal(failed.count("fs.writeFileSync"), 0);
+  assert.equal((await launch(host())).loadedSave, "safe");
+});
+
+test("session: v0.4.0 storage fixture survives upgrade and a second launch", async (t) => {
+  const { host } = candidate(t, "tiktok");
+  const old = JSON.parse(readFileSync(new URL("./fixtures/session_save_v040.json", import.meta.url)));
+  const storage = new Map(Object.entries(old));
+  const first = host({ storage });
+  const engine = await launch(first);
+  assert.equal(engine.loadedSave, "old");
+  engine.save("save.txt", "new");
+  await first.settle(12);
+  assert.equal((await launch(host({ storage }))).loadedSave, "new");
+});
+
+test("session: damaged storage is protected from writes", async (t) => {
+  const { host } = candidate(t, "tiktok");
+  const old = JSON.parse(readFileSync(new URL("./fixtures/session_save_v040.json", import.meta.url)));
+  for (const damage of ["schema", "nextBlobId", "blob"]) {
+    const storage = new Map(Object.entries(old));
+    const [indexKey, blobKey] = storage.keys();
+    if (damage === "blob") storage.delete(blobKey);
+    else {
+      const index = JSON.parse(storage.get(indexKey));
+      index[damage] = damage === "schema" ? 999 : 1;
+      storage.set(indexKey, JSON.stringify(index));
+    }
+    const before = [...storage];
+    const client = host({ storage });
+    (await launch(client)).save("save.txt", "discard");
+    await client.settle(12);
+    assert.deepEqual([...storage], before);
+  }
+});

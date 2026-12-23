@@ -38,6 +38,7 @@ class TouchInputBridge {
     this._frame = 0;
     this._touchChanged = new Map();
     this._heldTouches = [];
+    this._active = new Map();
   }
 
   attach() {
@@ -47,6 +48,13 @@ class TouchInputBridge {
     if (typeof this._api.onTouchCancel === "function") {
       this._api.onTouchCancel((raw) => this._forward("touchcancel", "mouseup", raw));
     }
+  }
+
+  cancelAll() {
+    this._heldTouches.length = 0;
+    this._touchChanged.clear();
+    const changedTouches = Array.from(this._active.values());
+    if (changedTouches.length) this._deliver("touchcancel", "mouseup", { touches: [], changedTouches });
   }
 
   hasPendingFrameWork() {
@@ -133,6 +141,10 @@ class TouchInputBridge {
     if (changed.length === 0) return;
     if (touchType !== "touchmove") {
       for (const entry of changed) this._touchChanged.set(entry.identifier, this._frame);
+    }
+    for (const touch of changed) {
+      if (touchType === "touchstart" || touchType === "touchmove") this._active.set(touch.identifier, touch);
+      else this._active.delete(touch.identifier);
     }
     if (this._events.has(touchType)) {
       this._events.emit(touchType, this._touchEvent(touchType, raw));

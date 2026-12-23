@@ -196,6 +196,7 @@ export class WasmFeatureScanner {
       exports: { functions: 0, memories: 0, tables: 0, globals: 0, tags: 0 },
       functions: { defined: 0, decoded: 0, undecodable: 0, firstDecodeError: null },
       features,
+      referenceEvidence: { tables: 0, elementOperators: 0, codeOperators: 0 },
       opcodes,
     };
 
@@ -323,6 +324,7 @@ export class WasmFeatureScanner {
           break;
 
         case BinaryReaderState.TABLE_SECTION_ENTRY: {
+          result.referenceEvidence.tables += 1;
           tableCount += 1;
           classifyType(reader.result.elementType, features);
           if (reader.result.is64) features.memory64 = true;
@@ -384,6 +386,11 @@ export class WasmFeatureScanner {
         case BinaryReaderState.CODE_OPERATOR:
         case BinaryReaderState.INIT_EXPRESSION_OPERATOR:
         case BinaryReaderState.OFFSET_EXPRESSION_OPERATOR:
+          // wasmparser also expands element function indices into synthetic ref.func operators.
+          if (REFERENCE_OPCODES.has(reader.result.code)) {
+            if (inFunctionBody) result.referenceEvidence.codeOperators += 1;
+            else if (currentSection && currentSection.id === SectionCode.Element) result.referenceEvidence.elementOperators += 1;
+          }
           this.#classifyOperator(reader.result, features, opcodes, functionSignatures);
           break;
 

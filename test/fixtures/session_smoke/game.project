@@ -1,0 +1,13 @@
+[project]
+title = SessionSmoke
+version = 1.0
+
+[bootstrap]
+main_collection = /main.collectionc
+
+[display]
+width = 540
+height = 960
+
+[input]
+game_binding = /game.input_bindingc

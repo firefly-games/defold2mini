@@ -40,6 +40,16 @@
   var logPath = directory + "/console.log";
   try { fs.writeFileSync(logPath, "", "utf8"); } catch (error) { return; }
 
+  // Session builds keep the adapter private. Observe the first host canvas instead.
+  var firstCanvas = G.canvas;
+  var createCanvas = api.createCanvas;
+  try {
+    api.createCanvas = function () {
+      var created = createCanvas.apply(api, arguments);
+      if (!firstCanvas) firstCanvas = created;
+      return created;
+    };
+  } catch (_) { /* read-only API */ }
   var audioContexts = [];
   var summary = {
     label: CONFIG.label, startedAt: new Date(started).toISOString(),
@@ -172,7 +182,7 @@
   }
 
   // ── touches: remember the handlers the adapter registers ───────────────
-  var handlers = { onTouchStart: [], onTouchMove: [], onTouchEnd: [] };
+  var handlers = { onTouchStart: [], onTouchMove: [], onTouchEnd: [], onHide: [], onShow: [] };
   Object.keys(handlers).forEach(function (name) {
     var original = api[name];
     if (typeof original !== "function") return;
@@ -228,7 +238,7 @@
     var record = { atMs: at, takenAfterMs: Date.now() - engineAt, frame: summary.frames, engineFrame: engineFrames };
     try {
       var adapter = G.__defoldMiniGameAdapter;
-      var canvas = adapter && adapter.canvas;
+      var canvas = (adapter && adapter.canvas) || firstCanvas;
       var gl = canvas && (canvas.getContext("webgl2") || canvas.getContext("webgl"));
       if (!gl) throw new Error("no WebGL context on the adapter's canvas");
       var width = gl.drawingBufferWidth;
@@ -277,6 +287,14 @@
   // ── schedule ───────────────────────────────────────────────────────────
   onEngineRunning.push(function () {
     var viewport = { width: (summary.system && summary.system.windowWidth) || 375, height: (summary.system && summary.system.windowHeight) || 667 };
+    if (CONFIG.lifecycle) {
+      ["onHide", "onShow"].forEach(function (name, i) {
+        setTimeout(function () {
+          handlers[name].forEach(function (fn) { fn({}); });
+          write("[probe] replay " + name + " handlers=" + handlers[name].length);
+        }, 2600 + i * 700);
+      });
+    }
     (CONFIG.touches || []).forEach(function (step) {
       setTimeout(function () {
         var x = Math.round(step.x * viewport.width);

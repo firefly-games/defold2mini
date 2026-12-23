@@ -27,6 +27,7 @@ var ENVIRONMENT_IS_WORKER = typeof WorkerGlobalScope != "undefined";
 var ENVIRONMENT_IS_NODE = typeof process == "object" && typeof process.versions == "object"
   && typeof process.versions.node == "string";
 
+if (typeof GameGlobal !== "undefined") GameGlobal.__sessionFixture = __fake;
 __fake.env = {
   web: ENVIRONMENT_IS_WEB,
   worker: ENVIRONMENT_IS_WORKER,

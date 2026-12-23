@@ -292,7 +292,11 @@ test("the documents point at the repository named in package.json", () => {
   assert.equal(pkg.repository.type, "git");
   const repository = getRepositoryUrl();
   assert.match(repository, /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/);
-  const others = new Set(["https://github.com/AnranS/godot_for_minigame", "https://github.com/defold/defold"]);
+  const others = new Set([
+    "https://github.com/AnranS/godot_for_minigame",
+    "https://github.com/defold/defold",
+    "https://github.com/wechat-miniprogram/minigame-api-typings",
+  ]);
   let own = 0;
   for (const file of DOCUMENTS) {
     for (const [address] of read(file).matchAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+/g)) {

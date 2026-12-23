@@ -1,6 +1,6 @@
 # Lua 与 JavaScript 代码规范
 
-**定稿待审。** 适用于[新框架](FRAMEWORK_zh.md)实施后的新增和修改代码。现有 0.4.x 维护按[当前 API](API_zh.md)保持原行为。本文中的 SDK 用法以 [ABI 2](BRIDGE_ABI_2_zh.md) 为准。
+**已批准，基线为 `7ed2fe2`。** 适用于[新框架](FRAMEWORK_zh.md)实施后的新增和修改代码。现有 0.4.x 维护按[当前 API](API_zh.md)保持原行为。本文中的 SDK 用法以 [ABI 2](BRIDGE_ABI_2_zh.md) 为准。
 
 ## 1. 按运行环境确定语言边界
 

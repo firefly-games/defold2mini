@@ -34,15 +34,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The Lua SDK tests run minigame.lua in LuaJIT, the interpreter Defold
-      # embeds. Without it they would be skipped and the job would still pass.
-      - name: Install LuaJIT
+      # LuaJIT runs the SDK scenarios. Stock luac checks HTML5 syntax on Linux.
+      - name: Install Lua tooling
         if: runner.os != 'Windows'
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo apt-get update
-            sudo apt-get install --yes luajit
+            sudo apt-get install --yes luajit lua5.1
+            echo "LUAC51=luac5.1" >> "$GITHUB_ENV"
           else
             brew install luajit
           fi

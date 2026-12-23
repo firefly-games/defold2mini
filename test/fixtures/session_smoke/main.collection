@@ -1,0 +1,7 @@
+name: "main"
+instances {
+  id: "counter"
+  prototype: "/counter.go"
+  scale3 { x: 4 y: 4 z: 1 }
+  position { x: 270 y: 480 z: 0 }
+}

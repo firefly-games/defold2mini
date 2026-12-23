@@ -1,0 +1,4 @@
+{
+  "defold-minigame:idb:_data-b8a01ae:index": "{\"schema\":1,\"version\":21,\"nextBlobId\":2,\"stores\":{\"FILE_DATA\":{\"indexes\":[\"timestamp\"],\"entries\":{\"/data/save.txt\":{\"t\":100000,\"m\":33206,\"b\":1,\"n\":3}}}}}",
+  "defold-minigame:idb:_data-b8a01ae:b:1": "b2xk"
+}

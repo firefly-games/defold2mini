@@ -5,6 +5,7 @@
  * Runs the unit test suite, generated-file checks, website build and tests,
  * and (when LuaJIT or Lua 5.1 is on the PATH) the demo game's Lua tests.
  * Set REQUIRE_LUA=1 to fail when no Lua interpreter is installed.
+ * Set LUAC51 to a stock Lua 5.1 compiler to check Defold source syntax.
  */
 
 import { readdirSync } from "node:fs";
@@ -12,6 +13,7 @@ import { join } from "node:path";
 
 import { execaSync } from "execa";
 
+import { listFiles } from "../src/core/fs.mjs";
 import { logger } from "../src/core/logger.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
 
@@ -51,6 +53,20 @@ const lua = findLua();
 if (!lua && process.env.REQUIRE_LUA === "1") {
   logger.error("REQUIRE_LUA=1, but no LuaJIT or Lua 5.1 interpreter is on the PATH.");
   process.exit(1);
+}
+
+// HTML5 uses stock Lua 5.1. LuaJIT accepts additional syntax.
+if (process.env.LUAC51) {
+  const compiler = process.env.LUAC51;
+  step("Defold Lua 5.1 syntax");
+  const version = execaSync(compiler, ["-v"], { all: true }).all;
+  if (!/^Lua 5\.1\./.test(version)) throw new Error(`Expected Lua 5.1, got ${version}`);
+  for (const root of ["minigame", "example", "demo", "test/fixtures/session_smoke"]) {
+    for (const file of listFiles(join(REPO_ROOT, root))) {
+      if (/(^|\/)(build|\.internal|dist|node_modules)\//.test(file)) continue;
+      if (/\.(lua|script|gui_script|render_script)$/.test(file)) run(compiler, ["-p", join(root, file)]);
+    }
+  }
 }
 
 step(`Test suite (Node.js ${process.version}${lua ? `, ${lua}` : ""})`);

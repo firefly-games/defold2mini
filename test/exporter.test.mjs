@@ -39,6 +39,7 @@ const EXPECTED_FILES = [
   "js/env/dom.js",
   "js/env/input.js",
   "js/env/network.js",
+  "js/environment.js",
   "js/idb_store.js",
   "js/loader.js",
   "js/packages.js",

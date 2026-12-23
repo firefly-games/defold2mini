@@ -195,7 +195,7 @@ export class EngineModuleComposer {
     ].join("\n");
 
     const text = `${banner}
-;(function (root) {
+${input.session ? "" : ";(function (root) {"}
 function bootDefoldEngine(${HOST_IDENTIFIER}) {
 ${bindings}
 var ${IMPLICIT_GLOBALS.join(", ")};
@@ -221,14 +221,14 @@ ${patchedGlue}
 
 ;${HOST_IDENTIFIER}.onGlueLoaded({ Module: Module, FS: typeof FS === "undefined" ? null : FS });
 }
-root.${BOOT_FUNCTION_KEY} = bootDefoldEngine;
-})(typeof GameGlobal !== "undefined" ? GameGlobal : globalThis);
+${input.session ? "" : `root.${BOOT_FUNCTION_KEY} = bootDefoldEngine;
+})(typeof GameGlobal !== "undefined" ? GameGlobal : globalThis);`}
 `;
 
     this.#assertCompiles(text, "the composed engine module");
 
     return {
-      text,
+      text: input.session ? text + "export default bootDefoldEngine;\n" : text,
       report: {
         loaderGeneration: generation,
         evalSites,

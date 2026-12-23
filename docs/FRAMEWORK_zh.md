@@ -1,6 +1,6 @@
 # Defold HTML5 到小游戏的框架方案
 
-**定稿待审 · 尚未实施。** 以 v0.4.0 为迁移起点，目标为 Defold 1.14.2 stable 的官方 `wasm-web` 构建。批准范围包括本文、[ABI 2](BRIDGE_ABI_2_zh.md)、[迁移计划](MIGRATION_zh.md)、[代码规范](CODING_STANDARDS_zh.md)和[工程规范](ENGINEERING_zh.md)。通过前仅维护文档。当前行为见[已发布架构](ARCHITECTURE.md)，取舍与证据见[复审记录](FRAMEWORK_REVIEW_zh.md)。
+**方案已批准 · [M1 验收记录](M1_zh.md)。** 以 v0.4.0 为迁移起点，目标为 Defold 1.14.2 stable 的官方 `wasm-web` 构建。批准范围包括本文、[ABI 2](BRIDGE_ABI_2_zh.md)、[迁移计划](MIGRATION_zh.md)、[代码规范](CODING_STANDARDS_zh.md)和[工程规范](ENGINEERING_zh.md)。当前行为见[已发布架构](ARCHITECTURE.md)，取舍与证据见[复审记录](FRAMEWORK_REVIEW_zh.md)。
 
 ## 1. 成功标准与范围
 

@@ -70,7 +70,7 @@ export function parseStorage(text) {
   return [text.slice(0, split), text.slice(split + 1)];
 }
 
-export function inject({ project, label = "run", captures, captureFrames = null, touches = [], finishAt, mute = true, storage = {}, captureSize = 720 }) {
+export function inject({ project, label = "run", captures, captureFrames = null, touches = [], finishAt, mute = true, lifecycle = false, storage = {}, captureSize = 720 }) {
   const directory = resolve(project);
   const entry = join(directory, "game.js");
   if (!existsSync(entry) || !existsSync(join(directory, ".defold-mini-game-export.json"))) {
@@ -92,7 +92,7 @@ export function inject({ project, label = "run", captures, captureFrames = null,
   if (!Number.isInteger(captureSize) || captureSize < 16) throw new Error("--capture-size is the longer side of a saved frame, in pixels");
   // A range of frames ends the run itself, after its last frame.
   const ends = captureFrames === null ? finishAt ?? last + 1500 : null;
-  const config = { label, captures, captureFrames, touches, finishAt: ends, mute, storage, captureSize };
+  const config = { label, captures, captureFrames, touches, finishAt: ends, mute, lifecycle, storage, captureSize };
   const probe = readFileSync(join(HERE, "devtools", "probe.js"), "utf8");
   const placeholder = /\/\*CONFIG\*\/\{[^\n]*\};/;
   if (!placeholder.test(probe)) throw new Error("scripts/devtools/probe.js has no CONFIG placeholder");
@@ -195,6 +195,7 @@ function main(argv) {
     .option("--capture-frames <first-last>", "Capture a frame range")
     .option("--touch <spec>", "Touch event <type>:<x>,<y>@<ms> (repeatable)", collectOption, [])
     .option("--finish <ms>", "Stop the probed run after ms")
+    .option("--lifecycle", "Replay hide and show callbacks after startup")
     .option("--audible", "Keep audio unmuted")
     .option("--capture-size <pixels>", "Longer side of saved frames in pixels", "720")
     .option("--storage <key=value>", "Pre-populate host storage (repeatable)", collectOption, [])
@@ -208,6 +209,7 @@ function main(argv) {
         touches: options.touch.map(parseTouch),
         finishAt: options.finish === undefined ? undefined : Number(options.finish),
         mute: !options.audible,
+        lifecycle: !!options.lifecycle,
         captureSize: Number(options.captureSize),
         storage: Object.fromEntries(options.storage.map(parseStorage)),
       });

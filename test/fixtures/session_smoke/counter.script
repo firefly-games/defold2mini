@@ -1,0 +1,19 @@
+local path = sys.get_save_file("defold_session_smoke", "counter")
+
+local function refresh(self)
+    label.set_text("#label", "TAPS " .. self.count)
+end
+
+function init(self)
+    self.count = sys.load(path).count or 0
+    msg.post(".", "acquire_input_focus")
+    refresh(self)
+end
+
+function on_input(self, action_id, action)
+    if action_id == hash("tap") and action.pressed then
+        self.count = self.count + 1
+        assert(sys.save(path, { count = self.count }))
+        refresh(self)
+    end
+end

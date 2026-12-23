@@ -1,0 +1,98 @@
+function validate(target, config) {
+  if (config.schema !== 2 || config.bridgeAbi !== 2 || config.platform !== target ||
+      config.engineVersion !== "1.14.2" || config.loaderGeneration !== "session") {
+    throw new Error("Incompatible session configuration");
+  }
+  if (target === "tiktok" && config.persistence === "fs") throw new Error("Unsafe TikTok storage mode");
+  const main = config.bootLayout === "main";
+  if (main ? target !== "wechat" || config.engineSubpackage !== null
+    : config.bootLayout !== "engine-subpackage" || config.engineSubpackage !== "engine") {
+    throw new Error("Invalid package layout");
+  }
+  const root = main ? "boot/" : "engine/";
+  const paths = config.wasm.candidates;
+  if (paths.length !== 1 || ![root + "dmengine.wasm", root + "dmengine.wasm.br"].includes(paths[0])) {
+    throw new Error("Invalid WASM path");
+  }
+  if (!Number.isFinite(config.startTimeoutMs) || config.startTimeoutMs <= 0) throw new Error("Invalid timeout");
+  if (!config.archive.length) throw new Error("Missing archive");
+  for (const file of config.archive) {
+    if (!/^[\w.-]+$/.test(file.name) || file.name === "." || file.name === "..") throw new Error("Invalid file name");
+    let offset = 0;
+    for (const piece of file.pieces) {
+      if (!piece.path.startsWith(root + "archive/") || !/^[\w.-]+\.bin$/.test(piece.path.slice(root.length + 8)) ||
+          !Number.isSafeInteger(piece.size) || piece.size < 0 || piece.offset !== offset) {
+        throw new Error("Invalid archive piece");
+      }
+      offset += piece.size;
+    }
+    if (!file.pieces.length || offset !== file.size) throw new Error("Invalid archive length");
+  }
+}
+
+export function preflight(target, config, scope, boot) {
+  validate(target, config);
+  const global = scope.GameGlobal || scope;
+  const game = (scope.TTMinis && scope.TTMinis.game) || (global.TTMinis && global.TTMinis.game);
+  if (game && target !== "tiktok") throw new Error("TikTok host conflicts with " + target);
+  const host = target === "wechat" ? scope.wx : target === "douyin" ? scope.tt : target === "tiktok" ? game : null;
+  if (!host || typeof boot !== "function") throw new Error("Missing host or engine entry");
+  const wasmName = target === "wechat" ? "WXWebAssembly" : "TTWebAssembly";
+  const native = scope[wasmName] || global[wasmName];
+  const standard = scope.WebAssembly;
+  if ((!native || typeof native.instantiate !== "function") &&
+      (config.wasm.candidates[0].endsWith(".br") || !standard || typeof standard.instantiate !== "function")) {
+    throw new Error("Unavailable WASM loader");
+  }
+  const has = (name) => typeof host[name] === "function";
+  const required = ["createCanvas", "getFileSystemManager", "onShow", "onHide", "onTouchStart", "onTouchMove", "onTouchEnd"];
+  if (config.engineSubpackage) required.push("loadSubpackage");
+  if (!has("getWindowInfo")) required.push("getSystemInfoSync");
+  for (const name of required) if (!has(name)) throw new Error("Missing host method " + name);
+  const fs = host.getFileSystemManager();
+  if (!fs || typeof fs.readFileSync !== "function") throw new Error("Missing package reader");
+
+  // Bind native methods to their actual receiver. Invalidate handlers even on hosts without off*.
+  const api = { env: host.env, getFileSystemManager: () => fs };
+  const cleanup = [];
+  let active = true;
+  for (const name of ["createCanvas", "createImage", "getPerformance", "request", "connectSocket",
+    "getStorageSync", "setStorageSync", "removeStorageSync", "showLoading", "hideLoading", "loadSubpackage",
+    "createWebAudioContext", "getAudioContext", "showKeyboard", "hideKeyboard", "updateKeyboard"]) {
+    if (has(name)) api[name] = host[name].bind(host);
+  }
+  for (const event of ["Show", "Hide", "TouchStart", "TouchMove", "TouchEnd", "TouchCancel", "WindowResize",
+    "AudioInterruptionBegin", "AudioInterruptionEnd", "KeyboardInput", "KeyboardConfirm", "KeyboardComplete"]) {
+    const on = "on" + event;
+    const off = "off" + event;
+    if (!has(on)) continue;
+    api[on] = (fn) => {
+      const handler = (...args) => { if (active) fn(...args); };
+      cleanup.push(() => { if (has(off)) host[off](handler); });
+      host[on](handler);
+    };
+  }
+  const info = (name) => {
+    try { return has(name) ? host[name]() : {}; } catch (_) { return {}; }
+  };
+  const launch = info("getLaunchOptionsSync") || {};
+  const lifecycle = { launch, latest: launch, visible: true, version: 0 };
+  return {
+    api, fs, global, lifecycle, platform: target,
+    capabilities: {
+      lifecycle: true, fileSystem: true, storage: has("getStorageSync") && has("setStorageSync"),
+      loading: has("showLoading") && has("hideLoading"),
+      keyboard: has("showKeyboard") && has("hideKeyboard") && has("onKeyboardInput"),
+      webAudio: has("createWebAudioContext") || has("getAudioContext"),
+    },
+    getSystemInfo: () => Object.assign({}, info("getSystemInfoSync"), info("getDeviceInfo"), info("getWindowInfo")),
+    getNativeWebAssembly: () => native,
+    getStandardWebAssembly: () => standard,
+    dispose() {
+      active = false;
+      while (cleanup.length) {
+        try { cleanup.pop()(); } catch (_) { /* callback is already inert */ }
+      }
+    },
+  };
+}

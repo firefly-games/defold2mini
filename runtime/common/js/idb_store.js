@@ -53,6 +53,33 @@ function createMemoryBackend() {
   };
 }
 
+function parseIndex(text) {
+  const index = JSON.parse(text);
+  if (!index) throw new Error("Invalid stored index");
+  return index;
+}
+
+function validateIndex(index) {
+  const dictionary = (value) => value && typeof value === "object" && !Array.isArray(value);
+  if (!dictionary(index) || index.schema !== INDEX_SCHEMA || !dictionary(index.stores) ||
+      !Number.isSafeInteger(index.version) || index.version < 1 ||
+      !Number.isSafeInteger(index.nextBlobId) || index.nextBlobId < 1) throw new Error("Invalid database index");
+  const ids = new Set();
+  for (const store of Object.values(index.stores)) {
+    if (!dictionary(store.entries) || !Array.isArray(store.indexes)) throw new Error("Invalid store");
+    for (const record of Object.values(store.entries)) {
+      if (!dictionary(record)) throw new Error("Invalid record");
+      if (record.b == null) {
+        if (record.n !== 0) throw new Error("Invalid inline record");
+        continue;
+      }
+      if (!Number.isSafeInteger(record.b) || record.b < 1 || record.b >= index.nextBlobId ||
+          ids.has(record.b) || !Number.isSafeInteger(record.n) || record.n < 0) throw new Error("Invalid blob");
+      ids.add(record.b);
+    }
+  }
+}
+
 function createFsBackend(api, rootDirectory) {
   const fs = api.getFileSystemManager();
   const ensured = new Set();
@@ -80,8 +107,14 @@ function createFsBackend(api, rootDirectory) {
     loadIndex(dbKey) {
       const path = `${rootDirectory}/${dbKey}/index.json`;
       let text;
-      try { text = fs.readFileSync(path, "utf8"); } catch (_) { return null; }
-      return JSON.parse(text);
+      try {
+        text = fs.readFileSync(path, "utf8");
+      } catch (error) {
+        const message = String(error.errMsg || error.message || error);
+        if (error.code === "ENOENT" || /\bENOENT\b|no such file or directory/i.test(message)) return null;
+        throw error;
+      }
+      return parseIndex(text);
     },
     saveIndex(dbKey, index) {
       const directory = directoryFor(dbKey);
@@ -95,11 +128,12 @@ function createFsBackend(api, rootDirectory) {
         try {
           fs.renameSync(temporary, path);
           return;
-        } catch (_) {
+        } catch (error) {
           try { fs.unlinkSync(temporary); } catch (_2) { /* nothing to clean */ }
+          throw error;
         }
       }
-      fs.writeFileSync(path, text, "utf8");
+      throw new Error("Atomic index replacement unavailable");
     },
     readBlob(dbKey, id) {
       try {
@@ -133,8 +167,8 @@ function createStorageBackend(api, prefix) {
     durable: true,
     loadIndex(dbKey) {
       const text = api.getStorageSync(indexKey(dbKey));
-      if (typeof text !== "string" || text === "") return null;
-      return JSON.parse(text);
+      if (text === "" || text === undefined) return null;
+      return parseIndex(text);
     },
     saveIndex(dbKey, index) {
       api.setStorageSync(indexKey(dbKey), JSON.stringify(index));
@@ -534,7 +568,8 @@ class StoreIndex {
 }
 
 class Database {
-  constructor(name, backend) {
+  constructor(name, backend, health) {
+    this._health = health;
     this.name = name;
     this._key = dbKeyFor(name);
     this._backend = backend;
@@ -549,20 +584,45 @@ class Database {
   get version() { return this._index.version; }
 
   _reload() {
-    let index = null;
+    let index;
     try {
-      index = this._backend.loadIndex(this._key);
+      try {
+        index = this._backend.loadIndex(this._key);
+      } catch (error) {
+        if (error instanceof SyntaxError) throw error;
+        index = this._backend.loadIndex(this._key);
+        if (index === null) throw error;
+      }
+      if (index !== null) validateIndex(index);
+      if (!this._isolated) this._health.read = index === null ? "missing" : "ok";
+    } catch (_) {
+      this._protect();
+      index = null;
+    }
+    this._index = index || { schema: INDEX_SCHEMA, version: 0, nextBlobId: 1, stores: {} };
+  }
+
+  _protect() {
+    console.warn("[persistence] stored index is unreadable or incomplete; isolating session");
+    this._health.read = "failed";
+    this._health.isolated = true;
+    this._isolated = true;
+    this._backend = createMemoryBackend();
+  }
+
+  _write(operation) {
+    try {
+      operation();
     } catch (error) {
-      console.warn("[DefoldMiniGame][persistence] the stored index is unreadable; starting empty:", error && error.message);
+      this._health.write = "failed";
+      console.warn("[persistence] write failed");
+      throw error;
     }
-    if (!index || index.schema !== INDEX_SCHEMA || typeof index.stores !== "object") {
-      index = { schema: INDEX_SCHEMA, version: 0, nextBlobId: 1, stores: {} };
-    }
-    this._index = index;
   }
 
   _persist() {
-    this._backend.saveIndex(this._key, this._index);
+    this._write(() => this._backend.saveIndex(this._key, this._index));
+    if (!this._isolated) this._health.write = "ok";
   }
 
   _encode(value, onBlobWritten) {
@@ -581,7 +641,7 @@ class Database {
         const bytes = BinaryCodec.toBytes(field);
         const id = this._index.nextBlobId;
         this._index.nextBlobId += 1;
-        this._backend.writeBlob(this._key, id, bytes);
+        this._write(() => this._backend.writeBlob(this._key, id, bytes));
         onBlobWritten(id);
         record.b = id;
         record.n = bytes.length;
@@ -601,8 +661,17 @@ class Database {
     if (record.t != null) value.timestamp = new Date(record.t);
     if (record.m != null) value.mode = record.m;
     if (record.b != null) {
-      const bytes = this._backend.readBlob(this._key, record.b);
-      if (!bytes) throw new Error(`DataError: the stored contents of blob ${record.b} are missing`);
+      let bytes;
+      try {
+        bytes = this._backend.readBlob(this._key, record.b);
+      } catch (error) {
+        this._protect();
+        throw error;
+      }
+      if (!bytes || bytes.length !== record.n) {
+        this._protect();
+        throw new Error(`DataError: the stored contents of blob ${record.b} are missing or truncated`);
+      }
       value.contents = bytes;
     }
     return value;
@@ -636,11 +705,12 @@ class Database {
  */
 function createIndexedDB(backend) {
   const databases = new Map();
+  const health = { read: "unknown", write: "unknown", isolated: false };
 
   function getDatabase(name) {
     let database = databases.get(name);
     if (!database) {
-      database = new Database(name, backend);
+      database = new Database(name, backend, health);
       databases.set(name, database);
     }
     return database;
@@ -648,7 +718,8 @@ function createIndexedDB(backend) {
 
   return {
     backendKind: backend.kind,
-    durable: backend.durable,
+    get durable() { return backend.durable && !health.isolated; },
+    get health() { return { ...health }; },
 
     open(name, version) {
       const request = createRequest(null, null);
@@ -712,6 +783,7 @@ function createIndexedDB(backend) {
       const request = createRequest(null, null);
       defer(() => {
         try {
+          if (health.isolated) throw new Error("Stored data protected");
           backend.removeDatabase(dbKeyFor(String(name)));
           databases.delete(String(name));
           request.readyState = "done";

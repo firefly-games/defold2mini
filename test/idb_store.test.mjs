@@ -248,6 +248,7 @@ test("an unreadable index starts empty and says so", async (t) => {
   const reopened = await openLikeIdbfs(first.reopen());
   assert.equal(await request(reopened.transaction([STORE], "readonly").objectStore(STORE).count()), 0);
   assert.ok(first.host.warnings().some((line) => /stored index is unreadable/.test(line)));
+  assert.equal(readFileSync(join(first.host.userDataDir, index), "utf8"), "{ not json");
 });
 
 test("refuses to open an older version than the stored one", async (t) => {
