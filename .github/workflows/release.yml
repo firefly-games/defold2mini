@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing git tag to release (e.g. v0.3.1)"
+        description: "Existing git tag to release (e.g. v0.4.0)"
         required: true
         type: string
 
@@ -86,7 +86,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           registry-url: "https://registry.npmjs.org"
           cache: npm
 
@@ -95,11 +95,15 @@ jobs:
 
       - name: Publish scoped package when configured
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN_INPUT: ${{ secrets.NPM_TOKEN }}
           ENABLE_TRUSTED_PUBLISH: ${{ vars.ENABLE_NPM_PUBLISH }}
         run: |
-          if [ -z "${NODE_AUTH_TOKEN:-}" ] && [ "${ENABLE_TRUSTED_PUBLISH:-}" != "true" ]; then
+          if [ -z "${NPM_TOKEN_INPUT:-}" ] && [ "${ENABLE_TRUSTED_PUBLISH:-}" != "true" ]; then
             echo "npm publishing is not configured yet (set secret NPM_TOKEN or var ENABLE_NPM_PUBLISH=true)."
             exit 0
           fi
-          npm publish --provenance --access public
+          if [ -n "${NPM_TOKEN_INPUT:-}" ]; then
+            NODE_AUTH_TOKEN="$NPM_TOKEN_INPUT" npm publish --provenance --access public
+          else
+            npm publish --provenance --access public
+          fi
