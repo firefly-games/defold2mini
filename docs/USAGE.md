@@ -344,6 +344,24 @@ end, function(percent) print("levels", percent, "%") end)
 
 Call `minigame.mark_first_playable()` to trigger `after-first-playable` downloads, `minigame.pre_download_subpackage()` manually, `minigame.load_content()` to activate and mount a Defold ZIP before loading dependent collections, and `minigame.unload_content()` after unloading. See [demo/startup](../demo/startup/README.md).
 
+### Trimming the engine for pure 2D games (`.appmanifest`)
+
+The exporter intentionally does not hardcode engine trimming because it triggers a Defold Extender cloud build and depends on which subsystems your game uses. For a pure 2D casual game without physics, 3D models, tilemaps, recording, WAV audio, BasisU texture compression, or dynamic content archives, you can attach an `.appmanifest` via `native_extension.app_manifest` in `game.project` (reference example: [`example/casual_2d.appmanifest`](../example/casual_2d.appmanifest)).
+
+- Keep `liveupdate` if you use `minigame.load_content()` / Defold content archives; keep `basis_transcoder` and `graphics_transcoder_basisu` if you enable texture compression; keep the audio decoder matching your assets (`.ogg` uses `tremolo`/`decoder_ogg`, `.wav` uses `decoder_wav`).
+- Custom `.appmanifest` builds require Defold Extender network access and may need symbol updates across engine upgrades (generate or diff via Defold's App Manifest Generator).
+
+Reference measurements on a real Defold 1.14.2 `wasm-web` 2D casual game (`--boot-layout main`, Brotli quality 11):
+
+| Metric | Stock 1.14.2 | With `casual_2d.appmanifest` | Delta |
+|---|---:|---:|---:|
+| Raw WASM (`dmengine.wasm`) | 3,073.5 KiB | 2,020.4 KiB | -1,053.0 KiB (-34.3%) |
+| Brotli WASM (`boot/dmengine.wasm.br`) | 960.1 KiB | 647.1 KiB | -313.0 KiB (-32.6%) |
+| Defined WASM bodies | 4,989 | 3,260 | -1,729 (-34.7%) |
+| WeChat main package (4.00 MiB cap) | 3,189.4 KiB | 2,876.3 KiB | -313.1 KiB (-9.8%) |
+
+Cold-start decompression/compilation timing on low-end Android devices has not yet been benchmarked separately for the trimmed binary.
+
 ## 13. Exporting again
 
 Re-exporting into the same folder is transactional:

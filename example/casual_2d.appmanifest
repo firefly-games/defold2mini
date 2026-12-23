@@ -1,0 +1,17 @@
+platforms:
+    wasm-web:
+        context:
+            excludeLibs: [physics, LinearMath, BulletDynamics, BulletCollision, script_bullet3d, box2d_defold, script_box2d_defold, gamesys_model, gamesys_rig, rig, record, record_script, decoder_wav, graphics_transcoder_basisu, basis_transcoder, liveupdate, image, datastore]
+            excludeJsLibs: []
+            excludeSymbols: [ScriptBullet3DExt, ScriptBox2DExt, ScriptModelExt, ScriptRecord, ResourceTypeTileMap, ComponentTypeTileMap, ScriptLibTileMap, AudioDecoderWav, ResourceTypeWav, ScriptImageExt, ScriptTypesExt]
+            symbols: []
+            libs: [physics_null, gamesys_rig_null, gamesys_model_null, rig_null, graphics_transcoder_null, liveupdate_null, image_null, datastore_null]
+            linkFlags: []
+    wasm_pthread-web:
+        context:
+            excludeLibs: [physics, LinearMath, BulletDynamics, BulletCollision, script_bullet3d, box2d_defold, script_box2d_defold, gamesys_model, gamesys_rig, rig, record, record_script, decoder_wav, graphics_transcoder_basisu, basis_transcoder, liveupdate, image, datastore]
+            excludeJsLibs: []
+            excludeSymbols: [ScriptBullet3DExt, ScriptBox2DExt, ScriptModelExt, ScriptRecord, ResourceTypeTileMap, ComponentTypeTileMap, ScriptLibTileMap, AudioDecoderWav, ResourceTypeWav, ScriptImageExt, ScriptTypesExt]
+            symbols: []
+            libs: [physics_null, gamesys_rig_null, gamesys_model_null, rig_null, graphics_transcoder_null, liveupdate_null, image_null, datastore_null]
+            linkFlags: []

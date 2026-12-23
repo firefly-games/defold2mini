@@ -344,6 +344,24 @@ end, function(percent) print("levels", percent, "%") end)
 
 首屏可交互时调 `minigame.mark_first_playable()` 触发预下载，也可手动调 `minigame.pre_download_subpackage()`；加载依赖外置 ZIP 的场景前等待 `minigame.load_content()` 完成，场景卸载后调 `minigame.unload_content()` 释放。完整样例见[启动样例](../demo/startup/README.md)与[微信启动优化方案](WECHAT_STARTUP_PLAN_zh.md)。
 
+### 纯 2D 游戏引擎裁剪参考（`.appmanifest`）
+
+导出器不将 `.appmanifest` 裁剪硬编码进 CLI，因为它依赖 Defold Extender 云端构建，且强依赖业务实际使用的子系统。对于无物理、无 3D 模型、无瓦片地图、无录屏、无 WAV 音频、未开启 BasisU 纹理压缩且不使用动态内容归档的纯 2D 休闲小游戏，可在 `game.project` 的 `native_extension.app_manifest` 中引用参考模板 [`example/casual_2d.appmanifest`](../example/casual_2d.appmanifest)。
+
+- 使用 `minigame.load_content()` / Defold 内容归档时**不得**裁剪 `liveupdate`；启用纹理压缩时**不得**裁剪 `basis_transcoder` / `graphics_transcoder_basisu`；音频解码器按实际素材保留（`.ogg` 依赖 `tremolo`/`decoder_ogg`，`.wav` 依赖 `decoder_wav`）。
+- 启用 `.appmanifest` 会在构建期访问 Defold Extender 云端服务，跨引擎版本升级时可能需要通过官方 App Manifest Generator 同步符号名。
+
+某纯 2D 休闲项目在 Defold 1.14.2 `wasm-web`（`--boot-layout main`，Brotli 11）下的体积对拍参考：
+
+| 指标 | Stock 1.14.2 | 启用 `casual_2d.appmanifest` | 变化 |
+|---|---:|---:|---:|
+| WASM 原始体积（`dmengine.wasm`） | 3,073.5 KiB | 2,020.4 KiB | -1,053.0 KiB（-34.3%） |
+| WASM Brotli 体积（`boot/dmengine.wasm.br`） | 960.1 KiB | 647.1 KiB | -313.0 KiB（-32.6%） |
+| WASM 定义体数量 | 4,989 | 3,260 | -1,729（-34.7%） |
+| 微信主包总大小（上限 4.00 MiB） | 3,189.4 KiB | 2,876.3 KiB | -313.1 KiB（-9.8%） |
+
+注：上述仅完成静态体积与定义体对拍，中低端 Android 真机冷启动解压/编译耗时仍待单独实测。
+
 ## 13. 重复导出
 
 向同一目录重复导出具备事务保障：
