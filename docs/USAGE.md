@@ -377,15 +377,16 @@ Exports validate `dmloader.js` and engine glue structure rather than version num
 
 | Defold | Loader design | Status |
 |---|---|---|
+| 1.14.2 | session (`GameStartup`) | Static check, simulated hosts, and WeChat DevTools (3.18.1) |
 | 1.14.1 | session (`GameStartup`) | Static check, simulated hosts, WeChat/Douyin DevTools, and iOS/Android across all 3 platforms |
 | 1.14.0 | legacy (`_preloadAndCallMain`) | Static check and simulated hosts |
 
 [`support-matrix.json`](../support-matrix.json) is the authoritative record. Statically verify a Defold release (download/parse/compile only) with:
 
 ```bash
-node scripts/verify_engine.mjs --version 1.14.1
+node scripts/verify_engine.mjs --version 1.14.2
+node scripts/verify_engine.mjs --version 1.14.1 --sha1 ee283d4dad9fa451dd6399d83602e1dc25133681
 node scripts/verify_engine.mjs --version 1.14.0 --sha1 d295ed4edff2e49072719835713e625f409849f1
-node scripts/verify_engine.mjs --version 1.14.2 --sha1 <sha1> --channel alpha
 ```
 
 For real-engine DevTools testing without installing Defold, see `scripts/fetch_example_bundle.mjs` and `scripts/devtools_probe.mjs` in [Release process](RELEASING.md).

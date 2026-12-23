@@ -102,10 +102,11 @@ https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.3.0.zip
 
 | Defold | 引擎 SHA1 | 加载器 | 静态核对 | 开发者工具 | 真机 |
 |---|---|---|---|---|---|
-| **`1.14.1`**（最新） | `ee283d4dad9f` | 会话式 | ✅ | ✅ | ✅ |
+| **`1.14.2`**（最新） | `6e41e89fcfe6` | 会话式 | ✅ | 🟡 微信 | ⬜ |
+| `1.14.1` | `ee283d4dad9f` | 会话式 | ✅ | ✅ | ✅ |
 | `1.14.0` | `d295ed4edff2` | 旧式 | ✅ | ⬜ | ⬜ |
 
-导出按 `dmloader.js` 与引擎胶水的结构契约放行，而非绑定版本号；未列出的版本会带警告导出。Defold 1.14.2 预发布版已通过静态核对，4 个官方示例已在微信开发者工具跑通。[`support-matrix.json`](support-matrix.json) 是唯一事实源。
+导出按 `dmloader.js` 与引擎胶水的结构契约放行，而非绑定版本号；未列出的版本会带警告导出。Defold 1.14.2 稳定版已通过静态核对，API 测试应用已在微信开发者工具（基础库 3.18.1）跑通。[`support-matrix.json`](support-matrix.json) 是唯一事实源。
 
 ## 验证状态
 

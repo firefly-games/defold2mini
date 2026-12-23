@@ -377,15 +377,16 @@ end, function(percent) print("levels", percent, "%") end)
 
 | Defold | 加载器设计 | 状态 |
 |---|---|---|
+| 1.14.2 | 会话式（`GameStartup`） | 静态核对、模拟宿主与微信开发者工具（3.18.1） |
 | 1.14.1 | 会话式（`GameStartup`） | 静态核对、模拟宿主、微信/抖音开发者工具及三平台 iOS/Android 真机 |
 | 1.14.0 | 旧式（`_preloadAndCallMain`） | 静态核对与模拟宿主测试 |
 
 [`support-matrix.json`](../support-matrix.json) 为唯一事实源。静态核对新版本（仅下载解析编译）：
 
 ```bash
-node scripts/verify_engine.mjs --version 1.14.1
+node scripts/verify_engine.mjs --version 1.14.2
+node scripts/verify_engine.mjs --version 1.14.1 --sha1 ee283d4dad9fa451dd6399d83602e1dc25133681
 node scripts/verify_engine.mjs --version 1.14.0 --sha1 d295ed4edff2e49072719835713e625f409849f1
-node scripts/verify_engine.mjs --version 1.14.2 --sha1 <sha1> --channel alpha
 ```
 
 不装 Defold 用真引擎测试开发者工具，可查看[发布流程](RELEASING.md)中 `scripts/fetch_example_bundle.mjs` 与 `scripts/devtools_probe.mjs` 的用法。

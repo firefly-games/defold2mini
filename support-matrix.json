@@ -142,6 +142,38 @@
           "tiktok": "verified"
         }
       }
+    },
+    {
+      "defoldVersion": "1.14.2",
+      "engineSha1": "6e41e89fcfe6b560631b4387edbe3740c398f73c",
+      "loaderGeneration": "session",
+      "variant": "release",
+      "architecture": "wasm-web",
+      "analysedOn": "2026-12-23",
+      "wasm": {
+        "blockingFeatures": [],
+        "features": [
+          "bulkMemory",
+          "referenceTypes"
+        ],
+        "importedMemory": true,
+        "initialPages": 512,
+        "maximumPages": 32768
+      },
+      "validation": {
+        "staticContract": "verified",
+        "wasmFeatureScan": "verified",
+        "devtool": {
+          "wechat": "verified",
+          "douyin": "not-run",
+          "tiktok": "not-run"
+        },
+        "realDevice": {
+          "wechat": "not-run",
+          "douyin": "not-run",
+          "tiktok": "not-run"
+        }
+      }
     }
   ],
   "hostRuns": [
@@ -294,6 +326,30 @@
       "zh": {
         "bundle": "defold.com/examples 上的四个示例：sprite/flip、input/mouse_and_touch、file/sys_save_load、sound/music",
         "result": "四个都运行无报错；触摸坐标和存档的值与预期一致，音乐能听到"
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "platform": "wechat",
+      "host": "WeChat DevTools, simulator, base library 3.18.1",
+      "defoldVersion": "1.14.2",
+      "engineSha1": "6e41e89fcfe6b560631b4387edbe3740c398f73c",
+      "channel": "stable",
+      "bundle": "the API test app in this repository, built with Defold 1.14.2 Bob",
+      "checks": [
+        "start-up",
+        "rendering",
+        "touch",
+        "saves",
+        "engine sound",
+        "host audio",
+        "Lua SDK",
+        "subpackages"
+      ],
+      "result": "45 of 45 unattended API tests passed (0 errors, 0 warnings); real interstitial, native template (custom) ad, Game Club button, and page manager verified in DevTools",
+      "zh": {
+        "bundle": "本仓库的 API 功能测试应用，用 Defold 1.14.2 Bob 构建",
+        "result": "45 项自动测试全部通过（0 error / 0 warning）；开发者工具内完成插屏广告、原生模板广告、游戏圈按钮与页面管理器验证"
       }
     }
   ]

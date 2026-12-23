@@ -19,6 +19,7 @@ export const FIXTURES = join(HERE, "..", "fixtures");
 export const DEFOLD_RELEASES = Object.freeze({
   "1.14.0": { sdkSha1: "d295ed4edff2e49072719835713e625f409849f1", loaderGeneration: "legacy" },
   "1.14.1": { sdkSha1: "ee283d4dad9fa451dd6399d83602e1dc25133681", loaderGeneration: "session" },
+  "1.14.2": { sdkSha1: "6e41e89fcfe6b560631b4387edbe3740c398f73c", loaderGeneration: "session" },
 });
 export const DEFOLD_VERSIONS = Object.freeze(Object.keys(DEFOLD_RELEASES));
 /** The newest vendored release; tests that are not about a version use it. */

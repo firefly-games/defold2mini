@@ -102,10 +102,11 @@ Main package limit is 4 MB everywhere. On stock Defold 1.14.1, an empty export h
 
 | Defold | Engine SHA1 | Loader | Static check | Developer tool | Device |
 |---|---|---|---|---|---|
-| **`1.14.1`** (latest) | `ee283d4dad9f` | session | ✅ | ✅ | ✅ |
+| **`1.14.2`** (latest) | `6e41e89fcfe6` | session | ✅ | 🟡 WeChat | ⬜ |
+| `1.14.1` | `ee283d4dad9f` | session | ✅ | ✅ | ✅ |
 | `1.14.0` | `d295ed4edff2` | legacy | ✅ | ⬜ | ⬜ |
 
-Compatibility is verified structurally against `dmloader.js` and the engine glue rather than by version number; unlisted versions export with a warning. Defold 1.14.2 pre-releases pass static checks and four official examples ran in WeChat DevTools. [`support-matrix.json`](support-matrix.json) is the single source of truth.
+Compatibility is verified structurally against `dmloader.js` and the engine glue rather than by version number; unlisted versions export with a warning. Defold 1.14.2 stable passes static checks and the API test app ran in WeChat DevTools (base library 3.18.1). [`support-matrix.json`](support-matrix.json) is the single source of truth.
 
 ## Validation status
 
