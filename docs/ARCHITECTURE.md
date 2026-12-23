@@ -2,7 +2,7 @@
 
 Defold Mini Game has two halves: a Node.js **exporter** that runs on the developer's machine and a zero-dependency **runtime** shipped inside every exported mini-game package.
 
-> 本文同时作为中英文架构参考（导出器与运行时契约、模块分层与测试边界）。
+> This document describes v0.4.0 and ABI 1. The [next framework design](FRAMEWORK_zh.md), [ABI 2](BRIDGE_ABI_2_zh.md) and [migration plan](MIGRATION_zh.md) await approval.
 
 ## Components
 
@@ -100,8 +100,8 @@ minigame.lua ── html5.run(json) ──▶ bridge.run ──▶ PlatformRunti
      └──── poll once per frame ◀── event queue ◀── success / fail / host events
 ```
 
-- **Handshake & commands**: one fixed handshake expression (evaluates to `""` in plain browsers, recognized without `eval` in mini games), followed by JSON ops only (`call`, `sync`, `on`, `off`, `new`, `invoke`, `listen`, `get`, `set`, `release`, `share`, `has`, `poll`, `log`). Any other `html5.run()` string raises a Lua error.
-- **Routing**: each Lua state gets a client ID (`c1`, `c2`, …) for separate game-object vs. GUI states; inside a single Lua state, callbacks record `msg.url()` so polling scripts receive only their own results (preventing `"Node used in the wrong scene"` for GUI callbacks).
+- **Handshake & commands**: one fixed handshake expression (evaluates to `""` in plain browsers, recognized without `eval` in mini games), followed by JSON ops only (`info`, `call`, `sync`, `on`, `off`, `new`, `invoke`, `listen`, `get`, `set`, `release`, `share`, `has`, `poll`, `log`, `first_playable`, `stage_archive`, `release_archive`). Arbitrary JavaScript is rejected.
+- **Routing**: [Defold 1.14](https://defold.com/2026/10/12/Defold-1-14-0/) shares one Lua state across game object, GUI and render scripts. ABI 1 assigns a client ID per handshake. Scripts requiring the same SDK share that ID. The SDK uses `msg.url()` to defer callbacks to active polling components. An inactive component's callback can still run in another poller's context.
 - **Safety & versioning**: `bridgeAbi` must match `support-matrix.json` exactly; per-platform block lists prevent Lua from calling crash-prone APIs (e.g., TikTok file system / storage enumeration / battery).
 
 ## Export transaction
