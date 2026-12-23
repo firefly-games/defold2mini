@@ -42,7 +42,7 @@ test("the engine mixer is suspended in the background and resumed in the foregro
   assert.deepEqual(plain(host.engine.audio.changes), ["running", "suspended", "running"], "the engine is told about each change");
 });
 
-test("audio interruption suspends the engine mixer even without onHide and coordinates with visibility", async (t) => {
+test("audio interruption suspends the engine mixer without latching against missed end events", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("wechat");
   const audio = host.state.audioContexts[0];
@@ -57,18 +57,16 @@ test("audio interruption suspends the engine mixer even without onHide and coord
   await host.settle(1);
   assert.equal(audio.state, "running");
 
-  // Returning to foreground while audio is still interrupted waits for audioInterruptEnd.
+  // If the host drops onAudioInterruptionEnd, returning to foreground via onShow still recovers audio.
   host.audioInterruptBegin();
   host.hide();
   await host.settle(1);
-  host.show();
-  await host.settle(1);
   assert.equal(audio.state, "suspended");
-  host.audioInterruptEnd();
+  host.show();
   await host.settle(1);
   assert.equal(audio.state, "running");
 
-  // Ending an interruption while hidden waits for onShow.
+  // Ending an interruption while hidden does not resume audio in the background; onShow resumes it.
   host.hide();
   host.audioInterruptBegin();
   await host.settle(1);

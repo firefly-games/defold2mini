@@ -35,7 +35,6 @@ class BrowserEnvironment {
     this._systemInfo = runtime.getSystemInfo();
     this._logger = createLogger("adapter");
     this._frameEndScheduled = false;
-    this._audioInterrupted = false;
 
     // The canvas, document, and window share one registry so DOM bubbling that
     // the engine relies on (e.g. canvas touchend reaching document listeners) works.
@@ -226,7 +225,7 @@ class BrowserEnvironment {
       this._api.onShow(() => {
         this.document.hidden = false;
         this.document.visibilityState = "visible";
-        if (!this._audioInterrupted) this.audio.resumeAll();
+        this.audio.resumeAll();
         this.events.emit("focus", baseEvent("focus"));
         this.events.emit("visibilitychange", baseEvent("visibilitychange"));
       });
@@ -234,13 +233,11 @@ class BrowserEnvironment {
 
     if (typeof this._api.onAudioInterruptionBegin === "function") {
       this._api.onAudioInterruptionBegin(() => {
-        this._audioInterrupted = true;
         this.audio.suspendAll();
       });
     }
     if (typeof this._api.onAudioInterruptionEnd === "function") {
       this._api.onAudioInterruptionEnd(() => {
-        this._audioInterrupted = false;
         if (!this.document.hidden) this.audio.resumeAll();
       });
     }
