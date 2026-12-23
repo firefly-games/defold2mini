@@ -19,6 +19,29 @@ function validate(target, config) {
     throw new Error("Invalid WASM path");
   }
   if (!Number.isFinite(config.startTimeoutMs) || config.startTimeoutMs <= 0) throw new Error("Invalid timeout");
+  const names = new Set(config.subpackages);
+  const archives = new Set();
+  if (!Array.isArray(config.subpackages) || names.size !== config.subpackages.length ||
+      !Array.isArray(config.contentArchives) || !Array.isArray(config.prefetchSubpackages) ||
+      (target !== "wechat" && (config.contentArchives.length || config.prefetchSubpackages.length))) {
+    throw new Error("Invalid content configuration");
+  }
+  const normalized = new Set();
+  for (const name of names) {
+    if (typeof name !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(name) ||
+        /^(engine|boot|assets|js)$/i.test(name) || normalized.has(name.toLowerCase())) {
+      throw new Error("Invalid package name");
+    }
+    normalized.add(name.toLowerCase());
+  }
+  for (const entry of config.contentArchives) {
+    if (!names.has(entry.name) || archives.has(entry.name) || entry.path !== entry.name + "/content.zip" ||
+        !Number.isSafeInteger(entry.size) || entry.size <= 0) throw new Error("Invalid content archive");
+    archives.add(entry.name);
+  }
+  for (const name of config.prefetchSubpackages) {
+    if (!names.has(name)) throw new Error("Unknown prefetch package");
+  }
   if (!config.archive.length) throw new Error("Missing archive");
   for (const file of config.archive) {
     if (!/^[\w.-]+$/.test(file.name) || file.name === "." || file.name === "..") throw new Error("Invalid file name");
@@ -67,7 +90,7 @@ export function preflight(target, config, scope, boot) {
     "createRewardedVideoAd", "createBannerAd", "createCustomAd", "createSplashAd", "createInterstitialAd",
     "createInnerAudioContext", "createGameClubButton", "createPageManager", "getGameClubData",
     "requestMidasPayment", "requestGamePayment", "pay", "checkSession", "createCanvas", "createImage", "getPerformance", "request", "connectSocket",
-    "getStorageSync", "setStorageSync", "removeStorageSync", "showLoading", "hideLoading", "loadSubpackage",
+    "getStorageSync", "setStorageSync", "removeStorageSync", "showLoading", "hideLoading", "loadSubpackage", "preDownloadSubpackage",
     "createWebAudioContext", "getAudioContext", "showKeyboard", "hideKeyboard", "updateKeyboard"]) {
     if (has(name)) api[name] = host[name].bind(host);
   }

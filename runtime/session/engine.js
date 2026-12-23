@@ -114,7 +114,7 @@ export class SessionEngine {
     }).catch(fail);
   }
 
-  run(files, runScript) {
+  run(files, runScript, content) {
     const { config, adapter, boot } = this;
 
     return new Promise((resolve, reject) => {
@@ -242,7 +242,17 @@ export class SessionEngine {
           startSession({ dm, files, config, trace: this.trace, finish, state });
         },
 
-        onGlueLoaded: () => {
+        onGlueLoaded: ({ FS }) => {
+          if (content && FS && typeof FS.mkdirTree === "function" &&
+              typeof FS.writeFile === "function" && typeof FS.unlink === "function") {
+            content.bindFiles({
+              write(path, bytes) {
+                FS.mkdirTree("/tmp/defold-minigame-content");
+                FS.writeFile(path, bytes, { canOwn: true });
+              },
+              remove: (path) => FS.unlink(path),
+            });
+          }
           logger.log("the engine glue is loaded; waiting for the runtime");
         },
       };

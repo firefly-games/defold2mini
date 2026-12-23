@@ -2,7 +2,7 @@
 
 Defold Mini Game has two halves: a Node.js **exporter** that runs on the developer's machine and a zero-dependency **runtime** shipped inside every exported mini-game package.
 
-> This document describes v0.4.0 and ABI 1. The [next framework design](FRAMEWORK_zh.md), [ABI 2](BRIDGE_ABI_2_zh.md) and [migration plan](MIGRATION_zh.md) were approved in `7ed2fe2`. See [M1](M1_zh.md), [M2](M2_zh.md) and [M3](M3_zh.md).
+> This document describes v0.4.0 and ABI 1. The [next framework design](FRAMEWORK_zh.md), [ABI 2](BRIDGE_ABI_2_zh.md) and [migration plan](MIGRATION_zh.md) were approved in `7ed2fe2`. See [M1](M1_zh.md), [M2](M2_zh.md), [M3](M3_zh.md) and [M4](M4_zh.md).
 
 ## Components
 

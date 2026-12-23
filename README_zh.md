@@ -146,7 +146,7 @@ https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.4.0.zip
 
 ## 开发与贡献
 
-下一代[框架方案](docs/FRAMEWORK_zh.md)、[ABI 2](docs/BRIDGE_ABI_2_zh.md) 和[迁移计划](docs/MIGRATION_zh.md)已通过审批，见 [M1](docs/M1_zh.md)、[M2](docs/M2_zh.md) 和 [M3 验收记录](docs/M3_zh.md)，当前发行版仍使用 ABI 1。配套文档包括[代码规范](docs/CODING_STANDARDS_zh.md)、[工程规范](docs/ENGINEERING_zh.md)和[复审记录](docs/FRAMEWORK_REVIEW_zh.md)。
+下一代[框架方案](docs/FRAMEWORK_zh.md)、[ABI 2](docs/BRIDGE_ABI_2_zh.md) 和[迁移计划](docs/MIGRATION_zh.md)已通过审批，见 [M1](docs/M1_zh.md)、[M2](docs/M2_zh.md)、[M3](docs/M3_zh.md) 和 [M4 验收记录](docs/M4_zh.md)，当前发行版仍使用 ABI 1。配套文档包括[代码规范](docs/CODING_STANDARDS_zh.md)、[工程规范](docs/ENGINEERING_zh.md)和[复审记录](docs/FRAMEWORK_REVIEW_zh.md)。
 
 使用 `bob.jar` 一步构建并导出根目录的 API 测试应用或 3D 演示游戏：
 

@@ -121,9 +121,10 @@ export class RuntimeContributor {
       tree.files.set(target, readFileSync(join(RUNTIME_ROOT, "common", source)));
     }
     if (session) {
+      tree.files.set("js/package_loader.js", readFileSync(join(RUNTIME_ROOT, "common", "js/packages.js")));
       for (const file of [
         "bootstrap", "engine", "host", "packages", "services", "transport",
-        "arguments", "business", "objects", "transactions", "project",
+        "arguments", "content", "business", "objects", "transactions", "project",
       ]) {
         tree.files.set("js/" + file + ".js", readFileSync(join(RUNTIME_ROOT, "session", file + ".js")));
       }

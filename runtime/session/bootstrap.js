@@ -1,3 +1,4 @@
+import { createContent } from "./content";
 import { createTransport, probe, identity } from "./transport";
 import { sessionMethods } from "./services";
 import { BrowserEnvironment } from "./environment";
@@ -26,6 +27,7 @@ async function launch(target, config, scope, boot) {
   };
   trace.now = Date.now;
   const loading = new StartupPackage(runtime, config, trace);
+  const content = config.subpackages.length ? createContent(runtime, config, trace) : null;
   let bridge;
   try {
     const backend = selectBackend(runtime, config);
@@ -41,6 +43,7 @@ async function launch(target, config, scope, boot) {
       if (playable) return;
       playable = true;
       trace("first_playable");
+      if (content) content.playable();
     }
     let probed = false;
     function runScript(text) {
@@ -50,12 +53,15 @@ async function launch(target, config, scope, boot) {
       }
       if (!bridge) {
         if (!probed) throw new Error("Expected ABI 2 probe");
-        bridge = createTransport(sessionMethods(runtime, adapter, database, markPlayable));
+        const methods = sessionMethods(runtime, adapter, database, markPlayable);
+        if (content) content.register(methods);
+        bridge = createTransport(methods);
       }
       return bridge.run(text);
     }
-    await new SessionEngine(runtime, config, adapter, boot, trace).run(files, runScript);
+    await new SessionEngine(runtime, config, adapter, boot, trace).run(files, runScript, content);
     trace("engine_running", { backend: backend.kind, durable: database.durable, ...database.health });
+    if (content) content.running();
     console.log("[DefoldMiniGame] 5/5 the engine is running");
     return Object.freeze({ state: "running", platform: target, get storage() { return database.health; } });
   } catch (error) {

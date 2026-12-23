@@ -7,6 +7,7 @@ const options = new Command()
   .requiredOption("--output-dir <dir>")
   .requiredOption("--platform <name>")
   .requiredOption("--app-id <id>")
+  .option("--package-config <file>")
   .option("--boot-layout <layout>")
   .option("--lib-version <version>")
   .parse().opts();

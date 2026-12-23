@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 
+import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { MiniGameExporter } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
@@ -426,4 +427,41 @@ test("ABI 2 Lua resource owners release listeners, queued tickets and pending ac
   assert.equal(destroyed, 1);
   assert.equal(host.state.lastGameClubButton.destroyed, true);
   assert.equal(host.state.lastBannerAd.destroyed, true);
+});
+
+test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retries", { skip }, async (t) => {
+  const ws = makeWorkspace(t, { glue: readFakeGlue().replace("fakeEngineMain(args);",
+    "__fake.files = FS; fakeEngineMain(args);") });
+  const packageConfig = join(ws.root, "packages.json");
+  writeFileSync(join(ws.root, "next.zip"), "fixture");
+  writeFileSync(packageConfig, JSON.stringify({ subpackages: { next: { archive: "next.zip" } } }));
+  new MiniGameExporter({ session: true }).export({
+    platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
+    bundleDir: ws.bundleDir, brotliQuality: 4, packageConfig, bootLayout: "main",
+  });
+  const host = ws.host("wechat");
+  await host.require("game.js").default;
+  const engine = host.gameGlobal.__sessionFixture;
+  const files = engine.files;
+  const path = "/tmp/defold-minigame-content/next.zip";
+  const unlink = files.unlink;
+  let retained = false;
+  let immediate = 0;
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_mount.lua",
+    onSignal(value) {
+      if (value === -1) files.unlink = () => { files.unlink = unlink; throw new Error("injected"); };
+      if (value === -3) {
+        try { files.readFile(path); } catch (_) { immediate++; }
+      }
+      if (value === -2) retained = Buffer.from(files.readFile(path)).toString() === "fixture";
+    },
+    answer: (text) => engine.luaRun(text),
+  });
+  assertAllPassed(results, 20);
+  assert.ok(retained);
+  assert.equal(immediate, 2);
+  assert.throws(() => files.readFile(path));
+  assert.equal(host.count("loadSubpackage"), 1);
+  assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 8);
 });

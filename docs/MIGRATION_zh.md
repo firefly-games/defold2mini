@@ -1,6 +1,6 @@
 # 从 v0.4.0 到新框架的迁移计划
 
-**已批准提交 `7ed2fe2`。** 实施分支 `feat/bridge-v2-m1` 从该提交创建。本轮按负责人调整仅做微信工具验收，其他两平台保留导出和模拟验证。见 [M1 记录](M1_zh.md)。M1 复核提交为 `4e668fe`，从该点创建 `feat/bridge-v2-m2`。候选实现、验证范围及待测项见 [M2 记录](M2_zh.md)。从复核提交 `e97e292` 创建 `feat/bridge-v2-m3`，见 [M3 服务与验收记录](M3_zh.md)。
+**已批准提交 `7ed2fe2`。** 实施分支 `feat/bridge-v2-m1` 从该提交创建。本轮按负责人调整仅做微信工具验收，其他两平台保留导出和模拟验证。见 [M1 记录](M1_zh.md)。M1 复核提交为 `4e668fe`，从该点创建 `feat/bridge-v2-m2`。候选实现、验证范围及待测项见 [M2 记录](M2_zh.md)。从复核提交 `e97e292` 创建 `feat/bridge-v2-m3`，见 [M3 服务与验收记录](M3_zh.md)。从 M3 复核点 `eacc50d` 创建 `feat/bridge-v2-m4`，见 [M4 微信按需内容](M4_zh.md)。
 
 ## 1. 迁移边界
 
@@ -70,7 +70,7 @@
 | `on / off`、对象事件 | `sdk.subscribe(self, method, args, callback)` 和 `sdk.stop(self, id)`。状态恢复优先读取快照 |
 | `create / invoke / get / set / destroy` | 使用服务专用包装，显式持有并释放。激励展示直接请求服务，不给每个调用者创建原生实例 |
 | `storage_clear`、无前缀业务键 | 删除全量清理。只迁移明确列出的旧键，按业务键逐项删除 |
-| `load_subpackage / load_content / unload_content` | 保留按包名操作的能力，区分加载和挂载完成。共享挂载由已有常驻脚本持有 |
+| `load_subpackage / load_content / unload_content` | request `package.load` 激活分包，`sdk.load_content(self, name, callback)` 等待共享挂载，场景卸载后调用 `sdk.unload_content(self, name)` |
 | `mark_first_playable` | `sdk.command("startup.first_playable", {})`。游戏决定何时可交互 |
 | 旧 Loader 调试全局 | 调试构建的只读摘要，探针同步调整。生产代码不读取诊断对象 |
 

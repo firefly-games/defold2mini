@@ -1,4 +1,5 @@
 -- ABI 2. One module per game, component identity stays local to Lua.
+local content = require "minigame.content_mount"
 local M = {}
 local ready, failure, pump
 local resources, next_ref = {}, 0
@@ -102,7 +103,7 @@ end
 -- Resource operations are internal. Never allow a guessed reference to bypass ownership.
 local function reserved(method)
     if type(method) ~= "string" then return false end
-    return method:match("^audio%.") or method:match("^club%.button%.") or method:match("^club%.page%.")
+    return method:match("^content%.") or method:match("^audio%.") or method:match("^club%.button%.") or method:match("^club%.page%.")
         or (method:match("^ads%.") and method ~= "ads.rewarded.show")
 end
 
@@ -124,7 +125,7 @@ function M.command(method, args)
     return command(method, args)
 end
 
-local function begin(self, op, method, args, callback)
+local function reserve(self, op, callback)
     if type(callback) ~= "function" then return nil, problem("INVALID_ARGUMENT") end
     if next_id >= max_id then return nil, problem("BUSY") end
     local n = 0
@@ -136,6 +137,12 @@ local function begin(self, op, method, args, callback)
     local id = next_id
     self.__minigame_instance = self.__minigame_instance or {}
     pending[id] = { owner = self.__minigame_instance, url = msg.url(), callback = callback, op = op }
+    return id
+end
+
+local function begin(self, op, method, args, callback)
+    local id, issue = reserve(self, op, callback)
+    if not id then return nil, issue end
     local _, err = send(op, id, method, args)
     if err then
         pending[id] = nil
@@ -164,10 +171,16 @@ local function drop(ticket)
 end
 
 local function stop(id)
-    local active = not pending[id].done
+    local entry = pending[id]
+    local active = not entry.done
     pending[id] = nil
     for ticket, record in pairs(tickets) do
         if record.item.id == id then drop(ticket) end
+    end
+    if entry.content then
+        local ok, code = content.release(entry.content, entry.owner)
+        if not ok then return false, problem(code) end
+        return true
     end
     if not active then return true end
     local _, err = send("stop", id)
@@ -180,6 +193,49 @@ function M.stop(self, id)
     if not pending[id] then return true end
     if pending[id].owner ~= self.__minigame_instance then return false, problem("FORBIDDEN") end
     return stop(id)
+end
+
+local function remove_archive(name)
+    return command("content.release", { name = name })
+end
+
+--- Acquires a declared ZIP for this component. Returns an id or nil and an error.
+-- The callback runs after mount verification. Unload after releasing dependent scenes.
+function M.load_content(self, name, callback)
+    if type(name) ~= "string" or type(callback) ~= "function" then return nil, problem("INVALID_ARGUMENT") end
+    for _, entry in pairs(pending) do
+        if entry.content == name and entry.owner == self.__minigame_instance then return nil, problem("BUSY") end
+    end
+    local info, err = send("query", nil, "content.info", { name = name })
+    if err then return nil, err end
+    if type(info) ~= "table" or info.uri ~= "zip:/tmp/defold-minigame-content/" .. name .. ".zip"
+        or type(info.timeoutMs) ~= "number" or info.timeoutMs <= 0 then
+        return broken("query")
+    end
+    local id, issue = reserve(self, "request", callback)
+    if not id then return nil, issue end
+    local code = content.acquire(name, pending[id].owner, id, info, tick, remove_archive)
+    if code then
+        pending[id] = nil
+        return nil, problem(code)
+    end
+    pending[id].content = name
+    return id
+end
+
+--- Releases this component's interest. Returns ok and an optional unmount or deletion error.
+function M.unload_content(self, name)
+    if type(name) ~= "string" or name == "" then return false, problem("INVALID_ARGUMENT") end
+    local owner = self.__minigame_instance
+    if not owner then return true end
+    for id, entry in pairs(pending) do
+        if entry.content == name and entry.owner == owner then
+            return stop(id)
+        end
+    end
+    local ok, code = content.release(name, owner)
+    if not ok then return false, problem(code) end
+    return true
 end
 
 local Object = {}
@@ -402,12 +458,18 @@ function M.detach(self)
     for id, entry in pairs(pending) do
         if entry.owner == self.__minigame_instance then stop(id) end
     end
+    content.detach(self.__minigame_instance)
     self.__minigame_instance = nil
 end
 
 local function notify(item, size)
     local entry = pending[item.id]
     if not entry then return end
+    if entry.stage then
+        pending[item.id] = nil
+        entry.callback(item.data, item.error, tick)
+        return
+    end
     if item.kind ~= "event" then entry.done = true end
     next_ticket = next_ticket + 1
     tickets[next_ticket] = { item = item, size = size, expires = tick + DELIVERY_SECONDS }
@@ -441,7 +503,7 @@ local function batch_sizes(items)
         if type(item) ~= "table" or type(item.id) ~= "number"
             or item.id < 1 or item.id % 1 ~= 0 or item.id > next_id or ended[item.id] then return false end
         local entry = pending[item.id]
-        if entry and (entry.done or (entry.op == "request") ~= (item.kind == "result")) then return false end
+        if entry and (entry.content or entry.done or (entry.op == "request") ~= (item.kind == "result")) then return false end
         if item.kind == "result" then
             if type(item.ok) ~= "boolean" or not fields(item, 4) then return false end
         elseif (item.kind ~= "end" and item.kind ~= "event") or not fields(item, 3) or item.ok ~= nil then
@@ -462,6 +524,25 @@ local function batch_sizes(items)
     return sizes
 end
 
+-- Staging is internal to the resident pump. No game callback runs here.
+local stage_owner = {}
+local function stage(name, complete)
+    local id, err = begin(stage_owner, "request", "content.stage", { name = name }, complete)
+    if id then
+        pending[id].stage = true
+    else
+        complete(nil, err, tick)
+    end
+end
+
+local function deliver_content(id, name, code)
+    if count >= DELIVERY_ITEMS or bytes + 192 > DELIVERY_BYTES then return false end
+    local item = { id = id, kind = "result", ok = not code }
+    if code then item.error = problem(code) else item.data = { name = name } end
+    notify(item, 192)
+    return true
+end
+
 function M._attach()
     assert(not pump, "Duplicate minigame pump")
     pump = msg.url()
@@ -476,9 +557,15 @@ function M._update(dt)
             stop(record.item.id)
         end
     end
+    content.update(tick, stage, deliver_content)
     if count > DELIVERY_ITEMS - BATCH_ITEMS or bytes > DELIVERY_BYTES - BATCH_BYTES then return end
     local active = false
-    for _, entry in pairs(pending) do if not entry.done then active = true break end end
+    for _, entry in pairs(pending) do
+        if not entry.done and not entry.content then
+            active = true
+            break
+        end
+    end
     if not active then return end
     local data = send("poll")
     local sizes = type(data) == "table" and fields(data, 1) and batch_sizes(data.items)
@@ -487,7 +574,7 @@ function M._update(dt)
         -- Bound failure notifications as well. Resume draining on the next update.
         for id, entry in pairs(pending) do
             if count >= DELIVERY_ITEMS or bytes + 128 > DELIVERY_BYTES then break end
-            if not entry.done then
+            if not entry.done and not entry.content then
                 local code = entry.op == "request" and "OUTCOME_UNKNOWN" or "PROTOCOL_ERROR"
                 notify({ kind = "end", id = id, error = problem(code) }, 128)
             end

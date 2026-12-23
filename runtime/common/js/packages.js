@@ -24,6 +24,10 @@ class PackageLoader {
     return major > 3 || (major === 3 && (minor > 4 || (minor === 4 && patch >= 9)));
   }
 
+  canPrefetch() {
+    return this._canPrefetch;
+  }
+
   isLoaded(name) {
     return this._loaded.has(name);
   }
@@ -38,6 +42,10 @@ class PackageLoader {
 
   prefetch(options) {
     return this._request("prefetch", options);
+  }
+
+  detach(options) {
+    for (const entry of this._pending.values()) entry.callbacks.delete(options);
   }
 
   startAutomatic() {
@@ -66,7 +74,7 @@ class PackageLoader {
   }
 
   _request(kind, options) {
-    const { name, success, fail } = options;
+    const { name, success } = options;
     if (!this._known.has(name)) throw new Error(`unknown subpackage '${name}'`);
     const prefetch = kind === "prefetch";
     const method = prefetch ? "preDownloadSubpackage" : "loadSubpackage";
@@ -81,17 +89,17 @@ class PackageLoader {
     }
     const existing = this._pending.get(key);
     if (existing) {
-      existing.callbacks.push({ success, fail });
+      existing.callbacks.add(options);
       return existing.task;
     }
     const loading = prefetch && this._pending.get(`load:${name}`);
     if (loading) {
       // An explicit load already provides the download this request needs.
-      loading.callbacks.push({ success, fail });
+      loading.callbacks.add(options);
       return loading.task;
     }
 
-    const callbacks = [{ success, fail }];
+    const callbacks = new Set([options]);
     const listeners = new Set();
     const task = {
       onProgressUpdate(handler) { listeners.add(handler); },
@@ -130,11 +138,13 @@ class PackageLoader {
         ...(!ok ? { error: String(value && (value.errMsg || value.message) || value) } : {}),
       });
       for (const callbacksForCall of callbacks) (ok ? callbacksForCall.success : callbacksForCall.fail)(value);
+      callbacks.clear();
       this._advanceQueue();
     };
-    const timer = setTimeout(() => finish(false, new Error(`${method}('${name}') timed out`)), this._timeout);
+    let timer;
     const startNative = () => {
       if (settled) return;
+      timer = setTimeout(() => finish(false, new Error(method + " timed out")), this._timeout);
       try {
         nativeTask = this._api[method]({
           name,
@@ -142,6 +152,9 @@ class PackageLoader {
           success: (value) => finish(true, value),
           fail: (error) => finish(false, error),
         });
+        if (nativeTask && typeof nativeTask.then === "function") {
+          nativeTask.then((value) => finish(true, value), (error) => finish(false, error));
+        }
         if (!settled && nativeTask && typeof nativeTask.onProgressUpdate === "function") {
           nativeTask.onProgressUpdate(onProgress);
         }
@@ -152,7 +165,7 @@ class PackageLoader {
     const downloading = !prefetch && this._pending.get(`prefetch:${name}`);
     if (downloading) {
       // The host still has to activate the package after a successful prefetch.
-      downloading.callbacks.push({ success: startNative, fail: startNative });
+      downloading.callbacks.add({ success: startNative, fail: startNative });
     } else {
       startNative();
     }

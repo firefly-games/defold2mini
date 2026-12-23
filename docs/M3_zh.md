@@ -2,6 +2,8 @@
 
 从 M2 复核提交 `e97e292` 创建 `feat/bridge-v2-m3`。候选导出仍使用 `scripts/export_session.mjs`。沿用 [M2 的单 VM、pump 和原组件投递](M2_zh.md)。[M1 对照表](M1_zh.md)中传统反射调用和清库接口已移除。微信内容与分包 API 留给 M4，公开入口和发行文档留给 M5。回退时恢复同版本的游戏与导出器，保留原业务键和引擎存档。
 
+复核提交 `eacc50d` 按监听注册身份隔离复用同一原生对象的旧广告回调，并对传入的抖音平台订单号防重。两项失败输入已固定，45 项相关回归通过。后续见 [M4](M4_zh.md)。
+
 ## 使用约定
 
 `local sdk = require "minigame.sdk"`。下表省略方法名两侧的引号。`query` 返回值与错误，`command` 返回布尔值与错误，`request` 和 `subscribe` 第一个参数为当前组件 self，末尾参数为 `function(self, data, err)`。立即拒绝返回 nil 和错误，后续不回调。异步组件必须转交消息并解绑，完整写法见 [GO](../test/fixtures/bridge_smoke/main.script) 和 [GUI](../test/fixtures/bridge_smoke/view.gui_script)。

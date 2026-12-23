@@ -61,7 +61,9 @@ if (process.env.LUAC51) {
   step("Defold Lua 5.1 syntax");
   const version = execaSync(compiler, ["-v"], { all: true }).all;
   if (!/^Lua 5\.1\./.test(version)) throw new Error(`Expected Lua 5.1, got ${version}`);
-  for (const root of ["minigame", "example", "demo", "test/fixtures/session_smoke", "test/fixtures/bridge_smoke"]) {
+  for (const root of [
+    "minigame", "example", "demo", "test/fixtures/session_smoke", "test/fixtures/bridge_smoke", "test/fixtures/content_smoke",
+  ]) {
     for (const file of listFiles(join(REPO_ROOT, root))) {
       if (/(^|\/)(build|\.internal|dist|node_modules)\//.test(file)) continue;
       if (/\.(lua|script|gui_script|render_script)$/.test(file)) run(compiler, ["-p", join(root, file)]);
