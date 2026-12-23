@@ -394,3 +394,36 @@ test("ABI 2 rejects undeclared error fields and stops sending after a broken rep
   assertAllPassed(results, 2);
   assert.equal(calls, 2);
 });
+
+test("ABI 2 Lua resource owners release listeners, queued tickets and pending actions on detach", { skip }, async (t) => {
+  const ws = makeWorkspace(t);
+  new MiniGameExporter({ session: true }).export({
+    platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
+    bundleDir: ws.bundleDir, brotliQuality: 4,
+  });
+  let listener;
+  let removed = 0;
+  let destroyed = 0;
+  const host = ws.host("wechat", { extendApi(api) {
+    api.createInnerAudioContext = () => ({
+      play() {}, pause() {}, stop() {}, seek() {},
+      onEnded(fn) { listener = fn; },
+      offEnded(fn) { assert.equal(fn, listener); removed++; },
+      destroy() { destroyed++; },
+    });
+  } });
+  await host.require("game.js").default;
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_resources.lua",
+    onSignal(value) {
+      if (value === -3) host.state.lastGameClubButton._tap();
+      else listener();
+    },
+    answer: (text) => host.gameGlobal.__sessionFixture.luaRun(text),
+  });
+  assertAllPassed(results, 15);
+  assert.equal(removed, 1);
+  assert.equal(destroyed, 1);
+  assert.equal(host.state.lastGameClubButton.destroyed, true);
+  assert.equal(host.state.lastBannerAd.destroyed, true);
+});

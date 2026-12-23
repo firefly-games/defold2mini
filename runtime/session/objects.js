@@ -1,0 +1,180 @@
+import { limits } from "./transport";
+import { matches, nonempty, text, flag, positive, record, scalar, INVALID } from "./arguments";
+
+const styleFields = {
+  left: Number.isFinite, top: Number.isFinite, width: Number.isFinite, height: Number.isFinite,
+  fixed: flag, color: text, backgroundColor: text, borderRadius: Number.isFinite, fontSize: Number.isFinite,
+};
+const style = (value) => record(value) && matches(value, {}, styleFields);
+const position = (value) => Number.isFinite(value) && value >= 0;
+const audioOptions = {
+  volume: (value) => position(value) && value <= 1, loop: flag, autoplay: flag, startTime: position,
+};
+const unit = { adUnitId: nonempty };
+
+function listen(entry, event, send) {
+  const object = entry.object;
+  const on = "on" + event;
+  const off = "off" + event;
+  let live = true;
+  function handler(result) {
+    if (!live) return;
+    const data = {};
+    for (const key of ["width", "height", "errCode", "isEnded"]) {
+      if (result && scalar(result[key])) data[key] = result[key];
+    }
+    send(data);
+  }
+  function remove(released = false) {
+    if (!live) return;
+    live = false;
+    entry.listeners.delete(remove);
+    if (released) send(null, "RELEASED");
+    if (object[off]) object[off](handler);
+  }
+  entry.listeners.add(remove);
+  try { object[on](handler); } catch (error) {
+    remove();
+    throw error;
+  }
+  return remove;
+}
+
+export function registerObjects(methods, { api, platform }) {
+  const objects = new Map();
+  let lastRef = 0;
+
+  function destroy(ref) {
+    const entry = objects.get(ref);
+    if (!entry) return;
+    objects.delete(ref);
+    for (const remove of entry.listeners) {
+      try { remove(true); } catch (_) { /* handler is already inactive */ }
+    }
+    entry.object.destroy();
+  }
+
+  function register(type, create, required, optional, actions, events) {
+    if (!create) return;
+    const name = type + ".";
+    methods.set(name + "create", {
+      op: "command",
+      check(args) {
+        if (!matches(args, { ref: positive, ...required }, optional) || args.ref <= lastRef) return INVALID;
+        if (objects.size >= limits.resources) return "BUSY";
+      },
+      call({ ref, ...options }) {
+        lastRef = ref;
+        const object = type === "audio" || type === "club.page" ? create() : create(options);
+        if (!object || typeof object.destroy !== "function") throw new Error("Missing resource");
+        for (const other of objects.values()) {
+          if (object === other.object) throw new Error("Native resource already owned");
+        }
+        objects.set(ref, { type, object, listeners: new Set() });
+        if (type === "audio") {
+          try {
+            for (const key of Object.keys(audioOptions)) if (key in options) object[key] = options[key];
+            object.src = options.src;
+          } catch (error) {
+            destroy(ref);
+            throw error;
+          }
+        }
+      },
+      dispose() {
+        for (const [ref, entry] of objects) {
+          if (entry.type !== type) continue;
+          try { destroy(ref); } catch (_) { /* continue unloading other native resources */ }
+        }
+      },
+    });
+
+    function supports(object, member) {
+      if (member === "style" || member === "get_style") return !!object.style;
+      if (member === "set_volume" || member === "set_loop") return true;
+      if (typeof object[member] !== "function") return false;
+      return !member.startsWith("on") || typeof object["off" + member.slice(2)] === "function";
+    }
+    function available(member) {
+      for (const entry of objects.values()) {
+        if (entry.type === type && supports(entry.object, member)) return true;
+      }
+      return false;
+    }
+    function check(args, fields, member) {
+      if (!matches(args, { ref: positive, ...fields })) return INVALID;
+      const entry = objects.get(args.ref);
+      if (!entry) return member === "destroy" ? null : "INVALID_ARGUMENT";
+      if (entry.type !== type) return "FORBIDDEN";
+      if (!supports(entry.object, member)) return "UNSUPPORTED";
+    }
+    methods.set(name + "release", {
+      op: "command", check: (args) => check(args, {}, "destroy"), call: ({ ref }) => destroy(ref),
+    });
+    for (const action of actions) {
+      const fields = {};
+      if (action === "style") fields.style = style;
+      if (action === "seek") fields.seconds = position;
+      if (action === "load" && type === "club.page") fields.openlink = nonempty;
+      if (action === "set_volume") fields.volume = audioOptions.volume;
+      if (action === "set_loop") fields.loop = flag;
+      const query = action === "get_style" || action === "isShow";
+      const async = action === "load" || (action === "show" && type !== "club.button") ||
+        (action === "hide" && type === "ads.custom");
+      methods.set(name + (action === "isShow" ? "is_show" : action), {
+        op: query ? "query" : async ? "request" : "command",
+        available: () => available(action),
+        check: (args) => check(args, fields, action),
+        call(args, send) {
+          const object = objects.get(args.ref).object;
+          if (action === "isShow") return object.isShow();
+          if (action === "get_style") {
+            const data = {};
+            for (const key of [...Object.keys(styleFields), "realWidth", "realHeight"]) {
+              if (scalar(object.style[key])) data[key] = object.style[key];
+            }
+            return data;
+          }
+          if (action === "set_loop") object.loop = args.loop;
+          else if (action === "set_volume") object.volume = args.volume;
+          else if (action === "style") {
+            for (const key of Object.keys(args.style)) object.style[key] = args.style[key];
+          } else if (action === "seek") object.seek(args.seconds);
+          else if (async) {
+            const task = args.openlink ? object.load({ openlink: args.openlink }) : object[action]();
+            if (!task || typeof task.then !== "function") {
+              send({});
+              return;
+            }
+            const timer = setTimeout(() => send(null, "TIMEOUT"), 30000);
+            task.then(() => send({}), () => send(null, "HOST_ERROR"));
+            return () => clearTimeout(timer);
+          } else object[action]();
+        },
+      });
+    }
+    for (const event of events) {
+      methods.set(name + "on_" + event.toLowerCase(), {
+        op: "subscribe", available: () => available("on" + event),
+        check: (args) => check(args, {}, "on" + event),
+        call: ({ ref }, send) => listen(objects.get(ref), event, send),
+      });
+    }
+  }
+
+  register("audio", api.createInnerAudioContext, { src: nonempty }, audioOptions,
+    ["play", "pause", "stop", "seek", "set_volume", "set_loop"], ["Play", "Pause", "Ended", "Error", "Canplay", "Stop"]);
+  register("ads.banner", api.createBannerAd, { ...unit, style }, { adIntervals: positive },
+    ["show", "hide", "style", "get_style"], ["Load", "Resize", "Error"]);
+  register("ads.custom", api.createCustomAd, { ...unit, style }, { adIntervals: positive },
+    ["show", "hide", "style", "get_style", "isShow"], ["Load", "Close", "Error", "Hide"]);
+  register("ads.interstitial", api.createInterstitialAd, unit, {},
+    ["load", "show"], ["Load", "Close", "Error"]);
+  register("ads.splash", api.createSplashAd, unit, {},
+    ["load", "show", "hide"], ["Load", "Close", "Error"]);
+  if (platform === "wechat") {
+    register("club.button", api.createGameClubButton, { type: (value) => value === "image" || value === "text", style },
+      { text, image: text, icon: text, openlink: text, hasRedDot: flag }, ["show", "hide", "style", "get_style"], ["Tap"]);
+    register("club.page", api.createPageManager, {}, {}, ["load", "show"], []);
+  }
+}

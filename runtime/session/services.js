@@ -1,3 +1,8 @@
+import { registerBusiness } from "./business";
+import { registerTransactions } from "./transactions";
+import { registerObjects } from "./objects";
+import { registerProject } from "./project";
+
 // Host launch options may contain null, undefined and non-JSON properties.
 // Only expose the small subset with portable semantics.
 function options(source) {
@@ -27,7 +32,13 @@ export function sessionMethods(runtime, adapter, database, markPlayable) {
   };
   const methods = new Map([
     ["runtime.info", { op: "query", call: (_, limits) => ({
-      platform: runtime.platform, capabilities: Array.from(methods.keys()), engineAudio: adapter.engineAudio,
+      platform: runtime.platform, engineAudio: adapter.engineAudio,
+      capabilities: Array.from(methods).filter(([, value]) => !value.available || value.available())
+        .map(([name]) => name),
+      sharing: {
+        menu: runtime.platform !== "tiktok" && !!api.onShareAppMessage,
+        copy: runtime.platform === "tiktok" && !!api.onCopyUrl, direct: !!api.shareAppMessage,
+      },
       storage: { backend: database.backendKind, durable: database.durable, ...database.health }, limits,
     }) }],
     ["startup.first_playable", { op: "command", call: markPlayable }],
@@ -53,5 +64,9 @@ export function sessionMethods(runtime, adapter, database, markPlayable) {
       return () => clearTimeout(timer);
     } });
   }
+  registerBusiness(methods, runtime);
+  registerTransactions(methods, runtime);
+  registerObjects(methods, runtime);
+  registerProject(methods, runtime.platform);
   return methods;
 }

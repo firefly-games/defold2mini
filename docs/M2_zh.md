@@ -2,6 +2,8 @@
 
 从 M1 复核提交 `4e668fe` 创建 `feat/bridge-v2-m2`。候选导出入口仍为 `scripts/export_session.mjs`。公开 CLI、现有示例及 0.4.0 SDK 沿用 ABI 1。回退时使用同版本导出器与游戏整包，避免混搭。
 
+复核提交 `e97e292` 修正超大结果在队列压力下误报 BUSY 的问题，并拒绝错误对象中未声明的字段。两项回归修复前均可复现，复核相关 48 项测试通过。[M3](M3_zh.md) 在此基础上扩展服务和资源配额。
+
 ## 接入
 
 将 [SDK、pump 及脚本](../minigame/sdk.lua) 放在 Defold 项目的 `minigame/` 下，随 Bob 一起构建。同步使用只需 require。异步使用在常驻集合放一个 `/minigame/pump.go`，每个发起组件在 `on_message` 转交消息，在 `final` 调用 `sdk.detach(self)`。参照 [GO](../test/fixtures/bridge_smoke/main.script)、[GUI](../test/fixtures/bridge_smoke/view.gui_script) 和 [ABI 2](BRIDGE_ABI_2_zh.md)。组件地址与实例标识只保留在 Lua。不得修改 `self.__minigame_instance`。

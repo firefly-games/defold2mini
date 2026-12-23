@@ -1,6 +1,7 @@
 -- ABI 2. One module per game, component identity stays local to Lua.
 local M = {}
 local ready, failure, pump
+local resources, next_ref = {}, 0
 local pending, tickets = {}, {}
 local MAX_REQUESTS, MAX_SUBSCRIPTIONS = 32, 8
 local BATCH_ITEMS, BATCH_BYTES = 16, 16384
@@ -98,14 +99,29 @@ local function send(op, id, method, args)
     return reply.data, nil, #raw
 end
 
+-- Resource operations are internal. Never allow a guessed reference to bypass ownership.
+local function reserved(method)
+    if type(method) ~= "string" then return false end
+    return method:match("^audio%.") or method:match("^club%.button%.") or method:match("^club%.page%.")
+        or (method:match("^ads%.") and method ~= "ads.rewarded.show")
+end
+
+local function command(method, args)
+    local _, err = send("command", nil, method, args)
+    return err == nil, err
+end
+
+--- Reads synchronously. Returns the value or nil and an error.
 function M.query(method, args)
+    if reserved(method) then return nil, problem("FORBIDDEN") end
     local data, err = send("query", nil, method, args)
     return data, err
 end
 
+--- Executes a synchronous action. Returns ok and an optional error.
 function M.command(method, args)
-    local _, err = send("command", nil, method, args)
-    return err == nil, err
+    if reserved(method) then return false, problem("FORBIDDEN") end
+    return command(method, args)
 end
 
 local function begin(self, op, method, args, callback)
@@ -128,11 +144,15 @@ local function begin(self, op, method, args, callback)
     return id
 end
 
+--- Requests a single result in this component. Returns an id or nil and an error.
 function M.request(self, method, args, callback)
+    if reserved(method) then return nil, problem("FORBIDDEN") end
     return begin(self, "request", method, args, callback)
 end
 
+--- Registers repeated events for this component until stop or detach. Returns an id or nil and an error.
 function M.subscribe(self, method, args, callback)
+    if reserved(method) then return nil, problem("FORBIDDEN") end
     return begin(self, "subscribe", method, args, callback)
 end
 
@@ -154,6 +174,7 @@ local function stop(id)
     return err == nil, err
 end
 
+--- Stops the owning component's local delivery. Returns ok and an optional error.
 function M.stop(self, id)
     if type(id) ~= "number" or id < 1 or id % 1 ~= 0 then return false, problem("INVALID_ARGUMENT") end
     if not pending[id] then return true end
@@ -161,7 +182,223 @@ function M.stop(self, id)
     return stop(id)
 end
 
+local Object = {}
+Object.__index = Object
+
+local function owns(object, self)
+    return resources[object.ref] == object and self.__minigame_instance == object.owner and msg.url() == object.url
+end
+
+local function release(object)
+    resources[object.ref] = nil
+    for id, entry in pairs(pending) do
+        if entry.resource == object then stop(id) end
+    end
+    return command(object.name .. ".release", { ref = object.ref })
+end
+
+local function create(self, name, options)
+    if type(options) ~= "table" or options.ref ~= nil then return nil, problem("INVALID_ARGUMENT") end
+    if next_ref >= max_id then return nil, problem("BUSY") end
+    next_ref = next_ref + 1
+    self.__minigame_instance = self.__minigame_instance or {}
+    local object = setmetatable({
+        owner = self.__minigame_instance, url = msg.url(), name = name, ref = next_ref,
+    }, Object)
+    local args = { ref = object.ref }
+    for key, value in pairs(options) do args[key] = value end
+    resources[object.ref] = object
+    local ok, err = command(name .. ".create", args)
+    if not ok then
+        resources[object.ref] = nil
+        if err.code == "OUTCOME_UNKNOWN" then command(name .. ".release", { ref = object.ref }) end
+        return nil, err
+    end
+    return object
+end
+
+local function control(object, self, action, args)
+    if not owns(object, self) then return false, problem("FORBIDDEN") end
+    args.ref = object.ref
+    return command(object.name .. "." .. action, args)
+end
+
+local function listen(object, self, op, action, args, callback)
+    if not owns(object, self) then return nil, problem("FORBIDDEN") end
+    args.ref = object.ref
+    local id, err = begin(self, op, object.name .. "." .. action, args, callback)
+    if id then pending[id].resource = object end
+    return id, err
+end
+
+--- Releases this instance's native resource and stops its callbacks. Repeated calls are safe.
+function Object:destroy(owner)
+    if not resources[self.ref] then return true end
+    if not owns(self, owner) then return false, problem("FORBIDDEN") end
+    return release(self)
+end
+
+--- Creates audio for this component. Returns a handle or nil and an error. Destroy or detach in final.
+function M.create_audio(self, options)
+    return create(self, "audio", options)
+end
+
+--- Creates ads.banner for this component. Returns a handle or nil and an error. Destroy or detach in final.
+function M.create_banner(self, options)
+    return create(self, "ads.banner", options)
+end
+
+--- Creates ads.custom for this component. Returns a handle or nil and an error. Destroy or detach in final.
+function M.create_custom_ad(self, options)
+    return create(self, "ads.custom", options)
+end
+
+--- Creates ads.interstitial for this component. Returns a handle or nil and an error. Destroy or detach in final.
+function M.create_interstitial(self, options)
+    return create(self, "ads.interstitial", options)
+end
+
+--- Creates ads.splash for this component. Returns a handle or nil and an error. Destroy or detach in final.
+function M.create_splash(self, options)
+    return create(self, "ads.splash", options)
+end
+
+--- Creates club.button for this component. Returns a handle or nil and an error. Destroy or detach in final.
+function M.create_club_button(self, options)
+    return create(self, "club.button", options)
+end
+
+--- Creates club.page for this component. Returns a handle or nil and an error. Destroy or detach in final.
+function M.create_club_page(self, options)
+    return create(self, "club.page", options or {})
+end
+
+--- Synchronous play on a live resource. Returns ok and an optional error.
+function Object:play(owner)
+    return control(self, owner, "play", {})
+end
+
+--- Synchronous pause on a live resource. Returns ok and an optional error.
+function Object:pause(owner)
+    return control(self, owner, "pause", {})
+end
+
+--- Synchronous stop on a live resource. Returns ok and an optional error.
+function Object:stop(owner)
+    return control(self, owner, "stop", {})
+end
+
+--- Synchronous seek on a live resource. Returns ok and an optional error.
+function Object:seek(owner, seconds)
+    return control(self, owner, "seek", { seconds = seconds })
+end
+
+--- Sets audio gain from zero to one. Returns ok and an optional error.
+function Object:set_volume(owner, volume)
+    return control(self, owner, "set_volume", { volume = volume })
+end
+
+--- Sets audio looping. Returns ok and an optional error.
+function Object:set_loop(owner, loop)
+    return control(self, owner, "set_loop", { loop = loop })
+end
+
+--- Reads current native layout. Returns a snapshot or nil and an error.
+function Object:get_style(owner)
+    if not owns(self, owner) then return nil, problem("FORBIDDEN") end
+    local data, err = send("query", nil, self.name .. ".get_style", { ref = self.ref })
+    return data, err
+end
+
+--- Reads custom ad visibility. Returns a boolean or nil and an error.
+function Object:is_show(owner)
+    if not owns(self, owner) then return nil, problem("FORBIDDEN") end
+    local data, err = send("query", nil, self.name .. ".is_show", { ref = self.ref })
+    return data, err
+end
+
+--- Subscribes to custom ad hide events. Returns an id or nil and an error.
+function Object:on_hide(owner, callback)
+    return listen(self, owner, "subscribe", "on_hide", {}, callback)
+end
+
+--- Hides a custom ad asynchronously, or a banner or button synchronously.
+function Object:hide(owner, callback)
+    if self.name == "ads.custom" then return listen(self, owner, "request", "hide", {}, callback) end
+    return control(self, owner, "hide", {})
+end
+
+--- Synchronous style on a live resource. Returns ok and an optional error.
+function Object:style(owner, style)
+    return control(self, owner, "style", { style = style })
+end
+
+--- Shows a club button synchronously or requests ad/page display and returns a request id.
+function Object:show(owner, callback)
+    if self.name == "club.button" then return control(self, owner, "show", {}) end
+    return listen(self, owner, "request", "show", {}, callback)
+end
+
+--- Requests page or ad loading. Only pages require an openlink. Returns an id or nil and an error.
+function Object:load(owner, openlink, callback)
+    return listen(self, owner, "request", "load", { openlink = openlink }, callback)
+end
+
+--- Subscribes to play until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_play(owner, callback)
+    return listen(self, owner, "subscribe", "on_play", {}, callback)
+end
+
+--- Subscribes to pause until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_pause(owner, callback)
+    return listen(self, owner, "subscribe", "on_pause", {}, callback)
+end
+
+--- Subscribes to ended until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_ended(owner, callback)
+    return listen(self, owner, "subscribe", "on_ended", {}, callback)
+end
+
+--- Subscribes to error until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_error(owner, callback)
+    return listen(self, owner, "subscribe", "on_error", {}, callback)
+end
+
+--- Subscribes to canplay until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_canplay(owner, callback)
+    return listen(self, owner, "subscribe", "on_canplay", {}, callback)
+end
+
+--- Subscribes to stop until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_stop(owner, callback)
+    return listen(self, owner, "subscribe", "on_stop", {}, callback)
+end
+
+--- Subscribes to load until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_load(owner, callback)
+    return listen(self, owner, "subscribe", "on_load", {}, callback)
+end
+
+--- Subscribes to resize until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_resize(owner, callback)
+    return listen(self, owner, "subscribe", "on_resize", {}, callback)
+end
+
+--- Subscribes to close until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_close(owner, callback)
+    return listen(self, owner, "subscribe", "on_close", {}, callback)
+end
+
+--- Subscribes to tap until stop, destroy or detach. Returns an id or nil and an error.
+function Object:on_tap(owner, callback)
+    return listen(self, owner, "subscribe", "on_tap", {}, callback)
+end
+
+--- Releases pending work and resources for this component. Call from final.
 function M.detach(self)
+    for _, object in pairs(resources) do
+        if object.owner == self.__minigame_instance then release(object) end
+    end
     for id, entry in pairs(pending) do
         if entry.owner == self.__minigame_instance then stop(id) end
     end
@@ -180,6 +417,7 @@ local function notify(item, size)
     if not ok then stop(item.id) end
 end
 
+--- Forwards a pump message to the owning component. Returns true for SDK messages.
 function M.on_message(self, message_id, message, sender)
     if message_id ~= message_name then return false end
     local record = tickets[message.ticket]
@@ -262,6 +500,7 @@ end
 function M._shutdown()
     if pump ~= msg.url() then return end
     for id in pairs(pending) do stop(id) end
+    for _, object in pairs(resources) do release(object) end
     pump = nil
 end
 

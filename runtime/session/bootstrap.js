@@ -1,4 +1,4 @@
-import { createTransport } from "./transport";
+import { createTransport, probe, identity } from "./transport";
 import { sessionMethods } from "./services";
 import { BrowserEnvironment } from "./environment";
 import { StartupPackage } from "./packages";
@@ -42,9 +42,14 @@ async function launch(target, config, scope, boot) {
       playable = true;
       trace("first_playable");
     }
+    let probed = false;
     function runScript(text) {
+      if (text === probe) {
+        probed = true;
+        return identity;
+      }
       if (!bridge) {
-        if (text !== '"defold-minigame:probe"') throw new Error("Expected ABI 2 probe");
+        if (!probed) throw new Error("Expected ABI 2 probe");
         bridge = createTransport(sessionMethods(runtime, adapter, database, markPlayable));
       }
       return bridge.run(text);

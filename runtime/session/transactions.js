@@ -1,0 +1,116 @@
+import { matches, positive, nonempty, record, INVALID, invoke } from "./arguments";
+
+function registerPayment(methods, api, platform) {
+  const pay = platform === "wechat" ? api.requestMidasPayment : platform === "douyin" ? api.requestGamePayment : api.pay;
+  if (!pay) return;
+  const submitted = new Set();
+  const trades = new Set();
+  function validOptions(options) {
+    if (!record(options)) return false;
+    if (platform === "tiktok") return matches(options, { trade_order_id: nonempty });
+    const required = { mode: (value) => value === "game", buyQuantity: positive };
+    const optional = { currencyType: nonempty, platform: nonempty, zoneId: nonempty };
+    if (platform === "wechat") {
+      required.offerId = nonempty;
+      optional.env = (value) => value === 0 || value === 1;
+    } else {
+      optional.orderId = nonempty;
+      optional.extraInfo = nonempty;
+    }
+    return matches(options, required, optional);
+  }
+  methods.set("payment.request", {
+    op: "request",
+    check(args) {
+      if (!matches(args, { orderId: (id) => nonempty(id) && id.length <= 128, options: validOptions })) return INVALID;
+      if (submitted.has(args.orderId) || (platform === "tiktok" && trades.has(args.options.trade_order_id))) {
+        return "OUTCOME_UNKNOWN";
+      }
+      if (submitted.size >= 256) return "BUSY";
+    },
+    call({ orderId, options }, send) {
+      // Never evict a submitted order to make room for another attempt.
+      submitted.add(orderId);
+      if (platform === "tiktok") trades.add(options.trade_order_id);
+      return invoke(pay, options, send, () => ({ orderId, requiresVerification: true }), "OUTCOME_UNKNOWN", 120000);
+    },
+  });
+}
+
+export function registerTransactions(methods, { api, platform }) {
+  registerPayment(methods, api, platform);
+  if (!api.createRewardedVideoAd) return;
+  let ad;
+  let unit;
+  let active;
+  let onClose;
+  let onError;
+  let settling = false;
+
+  function finish(attempt, data, code) {
+    if (!attempt || attempt !== active) return;
+    active = null;
+    clearTimeout(attempt.timer);
+    // A synchronous duplicate close cannot settle another show in the same turn.
+    settling = true;
+    setTimeout(() => { settling = false; }, 0);
+    if (attempt.send) attempt.send(data, code);
+  }
+  function dispose() {
+    if (active) clearTimeout(active.timer);
+    active = null;
+    if (!ad) return;
+    const previous = ad;
+    ad = null;
+    if (previous.offClose) previous.offClose(onClose);
+    if (previous.offError) previous.offError(onError);
+    if (previous.destroy) previous.destroy();
+  }
+  methods.set("ads.rewarded.show", {
+    op: "request",
+    check(args) {
+      if (!matches(args, { adUnitId: nonempty })) return INVALID;
+      if (active || settling) return "BUSY";
+      if (ad && unit !== args.adUnitId && platform === "douyin") return "UNSUPPORTED";
+      if (ad && unit !== args.adUnitId && !ad.offClose) return "BUSY";
+    },
+    call({ adUnitId }, send) {
+      if (ad && unit !== adUnitId) dispose();
+      if (!ad) {
+        ad = api.createRewardedVideoAd({ adUnitId });
+        unit = adUnitId;
+        try {
+          if (!ad || !ad.show || !ad.onClose) throw new Error("Missing rewarded API");
+          const source = ad;
+          onClose = (result) => {
+            if (ad === source) finish(active, { completed: !!result && result.isEnded === true });
+          };
+          onError = () => {
+            // An error alone does not prove native presentation has ended.
+            if (ad === source && active && active.send) active.send(null, "HOST_ERROR");
+          };
+          ad.onClose(onClose);
+          if (ad.onError) ad.onError(onError);
+        } catch (error) {
+          dispose();
+          throw error;
+        }
+      }
+      const attempt = { send };
+      active = attempt;
+      attempt.timer = setTimeout(() => {
+        if (active === attempt && attempt.send) attempt.send(null, "TIMEOUT");
+      }, 120000);
+      const failed = () => finish(attempt, null, "HOST_ERROR");
+      try {
+        const task = ad.show();
+        if (task && typeof task.then === "function") task.then(undefined, failed);
+      } catch (_) { failed(); }
+      return () => {
+        clearTimeout(attempt.timer);
+        attempt.send = null;
+      };
+    },
+    dispose,
+  });
+}

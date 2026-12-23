@@ -60,7 +60,13 @@ export function preflight(target, config, scope, boot) {
   const api = { env: host.env, getFileSystemManager: () => fs };
   const cleanup = [];
   let active = true;
-  for (const name of ["checkSession", "createCanvas", "createImage", "getPerformance", "request", "connectSocket",
+  for (const name of [
+    "login", "shareAppMessage", "onShareAppMessage", "offShareAppMessage", "onCopyUrl", "offCopyUrl",
+    "showToast", "hideToast", "showModal", "vibrateLong", "vibrateShort", "setClipboardData", "getClipboardData",
+    "setKeepScreenOn", "getMenuButtonBoundingClientRect", "exitMiniProgram", "restartMiniProgram",
+    "createRewardedVideoAd", "createBannerAd", "createCustomAd", "createSplashAd", "createInterstitialAd",
+    "createInnerAudioContext", "createGameClubButton", "createPageManager", "getGameClubData",
+    "requestMidasPayment", "requestGamePayment", "pay", "checkSession", "createCanvas", "createImage", "getPerformance", "request", "connectSocket",
     "getStorageSync", "setStorageSync", "removeStorageSync", "showLoading", "hideLoading", "loadSubpackage",
     "createWebAudioContext", "getAudioContext", "showKeyboard", "hideKeyboard", "updateKeyboard"]) {
     if (has(name)) api[name] = host[name].bind(host);

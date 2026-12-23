@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+
+import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
+import { readLuaApi } from "../scripts/lib/lua_api.mjs";
+
+function project(t, platform, persistence = "storage", custom = false) {
+  const ws = makeWorkspace(t);
+  const outputDir = ws.outputDir(platform);
+  new MiniGameExporter({ session: true }).export({
+    platform, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, persistence, brotliQuality: 4,
+  });
+  if (custom) {
+    // Install a reviewed project fixture before loading the isolated test realm.
+    const file = join(outputDir, "js/project.js");
+    writeFileSync(file, readFileSync(file, "utf8")
+      .replace("Object.freeze({})", 'Object.freeze({ score: "old_score", bad: "defold-minigame:idb:x:index" })')
+      .replace("const entries = []", `const entries = [{
+        name: "ext.level", op: "query", platforms: ["wechat"],
+        check: (args) => Object.keys(args).length && "INVALID_ARGUMENT", call: () => ({ level: 4 }),
+      }]`));
+  }
+  return async (extendApi, storage) => {
+    const host = ws.host(platform, { extendApi, storage });
+    await host.require("game.js").default;
+    const engine = host.gameGlobal.__sessionFixture;
+    const run = (message) => JSON.parse(engine.luaRun(JSON.stringify(message)));
+    assert.equal(run("defold-minigame:probe").abi, 2);
+    let id = 0;
+    const operation = (op) => (method, args = {}) => run({
+      v: 2, op, method, args, id: op === "request" || op === "subscribe" ? ++id : undefined,
+    });
+    return {
+      engine, host, query: operation("query"), command: operation("command"),
+      request: operation("request"), subscribe: operation("subscribe"),
+      stop: (value) => run({ v: 2, op: "stop", id: value }), poll: () => run({ v: 2, op: "poll" }).data.items,
+    };
+  };
+}
+
+for (const platform of PLATFORMS) {
+  for (const backend of platform === "tiktok" ? ["storage"] : ["storage", "fs"]) {
+    test(`services: ${platform} ${backend} isolates KV, migrates once and restores engine saves`, async (t) => {
+      const boot = project(t, platform, backend, true);
+      const first = await boot();
+      const { storage } = first.host;
+      assert.equal(first.query("runtime.info").data.storage.backend, backend);
+      storage.set("old_score", "42");
+      assert.equal(first.command("storage.migrate", { key: "bad" }).error.code, "FORBIDDEN");
+      assert.ok(first.command("storage.migrate", { key: "score" }).ok);
+      assert.equal(first.query("storage.get", { key: "score" }).data.value, "42");
+      for (const value of ["", 0, false]) {
+        assert.ok(first.command("storage.set", { key: "flag", value }).ok);
+        assert.deepEqual(first.query("storage.get", { key: "flag" }).data, { found: true, value });
+      }
+      first.engine.save("save.txt", "preserved");
+      await first.host.settle(12);
+      const second = await boot(undefined, storage);
+      assert.equal(second.engine.loadedSave, "preserved");
+      assert.equal(second.query("storage.get", { key: "flag" }).data.value, false);
+      assert.ok(second.command("storage.remove", { key: "score" }).ok);
+      assert.ok(second.command("storage.migrate", { key: "score" }).ok);
+      assert.equal(second.query("storage.get", { key: "score" }).data.found, false);
+      assert.equal(storage.get("old_score"), "42");
+      assert.equal(second.command("storage.remove", { key: "defold-minigame:idb:x:index" }).ok, false);
+      for (const name of ["storage.clear", "ext.clearStorageSync", "ext.readFileSync"]) {
+        assert.equal(second.command(name).error.code, "UNSUPPORTED");
+      }
+      assert.equal(second.query("ext.level").ok, platform === "wechat");
+      assert.equal((await boot(undefined, storage)).engine.loadedSave, "preserved");
+    });
+  }
+
+  test(`services: ${platform} explicit login, synchronous share, resume without frames`, async (t) => {
+    let bound = 0;
+    let provide;
+    const options = [];
+    const client = await project(t, platform)((api) => {
+      api.login = (args) => {
+        options.push(args.force);
+        args.success(options.length === 1 ? { anonymousCode: "not-login" } : { code: "valid" });
+      };
+      api[platform === "tiktok" ? "onCopyUrl" : "onShareAppMessage"] = (fn) => { provide = fn; bound++; };
+    });
+    assert.equal(bound, 0);
+    assert.equal(client.request("account.login").ok, false);
+    assert.ok(client.request("account.login", { mode: "silent" }).ok);
+    assert.deepEqual(client.poll()[0].data, { loggedIn: false });
+    assert.equal(options[0], platform === "douyin" ? false : undefined);
+    assert.equal(client.request("account.login", { mode: "interactive" }).ok, platform === "douyin");
+    if (platform === "douyin") {
+      assert.equal(options[1], true);
+      assert.equal(client.poll()[0].data.code, "valid");
+    } else assert.equal(options.length, 1);
+    for (const query of ["one", "two"]) assert.ok(client.command("share.configure", { query }).ok);
+    assert.equal(bound, 1);
+    client.host.hide();
+    assert.equal(provide().query, "two");
+    client.host.show();
+    assert.equal(client.query("lifecycle.current").data.latest.scene, 1001);
+    assert.ok(client.command("share.direct", { query: "direct" }).ok);
+    assert.equal(client.host.count("shareAppMessage"), 1);
+  });
+}
+
+test("services: a stopped singleton stays locked through late close and never rewards on show", async (t) => {
+  const closes = [];
+  let shows = 0;
+  const client = await project(t, "douyin")((api) => {
+    const ad = {
+      onClose(fn) { closes.push(fn); },
+      show() { shows++; return Promise.resolve(); },
+    };
+    api.createRewardedVideoAd = () => ad;
+  });
+  const show = () => client.request("ads.rewarded.show", { adUnitId: "unit" });
+  assert.ok(show().ok);
+  await client.host.settle();
+  assert.deepEqual(client.poll(), []);
+  assert.equal(show().error.code, "BUSY");
+  client.stop(1);
+  assert.equal(show().error.code, "BUSY");
+  closes[0]({ isEnded: true });
+  closes[0]({ isEnded: true });
+  assert.deepEqual(client.poll(), []);
+  await client.host.settle();
+  assert.ok(show().ok);
+  closes[0]();
+  assert.deepEqual(client.poll().map((item) => item.data.completed), [false]);
+  await client.host.settle();
+  assert.ok(show().ok);
+  closes[0]({ isEnded: true });
+  closes[0]({ isEnded: true });
+  assert.deepEqual(client.poll().map((item) => item.data.completed), [true]);
+  assert.equal(shows, 3);
+  assert.equal(closes.length, 1);
+});
+
+test("services: payment failure or cancellation cannot retry an order, success requires verification", async (t) => {
+  for (const platform of PLATFORMS) {
+    let calls = 0;
+    const client = await project(t, platform)((api) => {
+      const name = { wechat: "requestMidasPayment", douyin: "requestGamePayment", tiktok: "pay" }[platform];
+      api[name] = (args) => {
+        calls++;
+        if (calls === 1) throw new Error("unknown");
+        args.success({ paid: true });
+        args.fail({});
+      };
+    });
+    const options = platform === "tiktok" ? { trade_order_id: "fake" } : { mode: "game", buyQuantity: 1 };
+    if (platform === "wechat") options.offerId = "test";
+    const pay = (orderId) => client.request("payment.request", { orderId, options: platform === "tiktok"
+      ? { trade_order_id: "trade-" + orderId } : options });
+    assert.ok(pay("a").ok);
+    assert.equal(client.poll()[0].error.code, "OUTCOME_UNKNOWN");
+    assert.equal(pay("a").error.code, "OUTCOME_UNKNOWN");
+    if (platform === "tiktok") {
+      assert.equal(client.request("payment.request", {
+        orderId: "different", options: { trade_order_id: "trade-a" },
+      }).error.code, "OUTCOME_UNKNOWN");
+    }
+    assert.ok(pay("b").ok);
+    assert.deepEqual(client.poll()[0].data, { orderId: "b", requiresVerification: true });
+    assert.equal(calls, 2);
+  }
+});
+
+test("candidate Lua methods remain discoverable by the repository documentation reader", () => {
+  const api = readLuaApi("minigame/sdk.lua");
+  assert.ok(api.count >= 14);
+  assert.ok(api.methods.length >= 18);
+});
+
+test("services: platform UI, system and club calls only use declared arguments", async (t) => {
+  const seen = [];
+  const client = await project(t, "wechat")((api) => {
+    for (const name of ["showToast", "hideToast", "showLoading", "hideLoading", "vibrateShort", "vibrateLong",
+      "setKeepScreenOn", "exitMiniProgram", "restartMiniProgram"]) {
+      api[name] = function (args) {
+        if (this !== api) throw new Error("lost receiver");
+        seen.push(name);
+        args.success({});
+      };
+    }
+  });
+  seen.length = 0; // Ignore engine loading UI during startup.
+  assert.ok(client.query("system.info").ok);
+  assert.ok(client.query("system.menu_rect").data.width > 0);
+  assert.equal(client.request("ui.show_toast", { title: "x", success: 1 }).ok, false);
+  assert.equal(seen.length, 0);
+  for (const [name, args] of [
+    ["ui.show_toast", { title: "ok" }], ["ui.hide_toast"], ["ui.show_loading", { title: "wait" }],
+    ["ui.hide_loading"], ["ui.vibrate_short"], ["ui.vibrate_long"], ["ui.keep_screen_on", { keepScreenOn: false }],
+    ["system.exit"], ["system.restart"],
+  ]) assert.ok(client.request(name, args).ok);
+  assert.equal(seen.length, 9);
+  assert.equal(client.poll().filter((item) => item.ok).length, 9);
+  assert.ok(client.request("ui.show_modal", { content: "hello" }).ok);
+  assert.ok(client.request("club.data", { dataTypeList: [{ type: 1, subKey: "level" }] }).ok);
+  assert.ok(client.request("ui.set_clipboard", { data: "text" }).ok);
+  await client.host.settle();
+  const results = client.poll();
+  assert.ok(results.some((item) => item.data.confirm));
+  assert.ok(results.some((item) => item.data.encryptedData));
+  assert.ok(client.request("ui.get_clipboard").ok);
+  await client.host.settle();
+  assert.equal(client.poll()[0].data.data, "text");
+});
+
+test("services: resource actions match live types and native methods, limits recover on release", async (t) => {
+  let destroyed = 0;
+  let removed = 0;
+  let late;
+  const client = await project(t, "wechat")((api) => {
+    api.createSplashAd = api.createInterstitialAd = () => ({
+      destroy() { destroyed++; },
+      load() { return Promise.resolve(); },
+      show() { return Promise.resolve(); },
+      onClose(fn) { late = fn; },
+      offClose(fn) { assert.equal(fn, late); removed++; },
+    });
+  });
+  const { command, query, request, subscribe, poll, host } = client;
+  assert.ok(command("club.page.create", { ref: 1 }).ok);
+  assert.ok(request("club.page.load", { ref: 1, openlink: "test" }).ok);
+  assert.ok(request("club.page.show", { ref: 1 }).ok);
+  assert.equal(command("ads.banner.release", { ref: 1 }).error.code, "FORBIDDEN");
+  assert.equal(command("club.page.release", { ref: 1 }).ok, true);
+  assert.ok(host.state.lastPageManager.destroyed);
+  assert.ok(command("ads.custom.create", { ref: 2, adUnitId: "test", style: { left: 1 } }).ok);
+  assert.ok(request("ads.custom.show", { ref: 2 }).ok);
+  assert.ok(query("ads.custom.is_show", { ref: 2 }).data);
+  assert.ok(command("ads.custom.style", { ref: 2, style: { left: 3 } }).ok);
+  assert.equal(query("ads.custom.get_style", { ref: 2 }).data.left, 3);
+  assert.ok(request("ads.custom.hide", { ref: 2 }).ok);
+  assert.ok(command("ads.custom.release", { ref: 2 }).ok);
+  for (let ref = 3; ref <= 18; ref++) {
+    const type = ref === 3 ? "splash" : "interstitial";
+    assert.ok(command("ads." + type + ".create", { ref, adUnitId: "test" }).ok);
+  }
+  assert.equal(command("ads.splash.create", { ref: 19, adUnitId: "test" }).error.code, "BUSY");
+  assert.equal(command("ads.splash.hide", { ref: 3 }).error.code, "UNSUPPORTED");
+  assert.ok(!query("runtime.info").data.capabilities.includes("ads.splash.hide"));
+  assert.ok(request("ads.interstitial.load", { ref: 4 }).ok);
+  assert.ok(request("ads.splash.show", { ref: 3 }).ok);
+  assert.ok(subscribe("ads.splash.on_close", { ref: 3 }).ok);
+  await host.settle();
+  assert.equal(poll().filter((item) => item.ok).length, 6);
+  assert.ok(command("ads.splash.release", { ref: 3 }).ok);
+  late({});
+  assert.equal(removed, 1);
+  assert.equal(destroyed, 1);
+  assert.ok(command("ads.splash.create", { ref: 19, adUnitId: "test" }).ok);
+  assert.deepEqual(poll().map((item) => item.kind), ["end"]);
+});
+
+test("services: failed creation and unsupported login do not leave live resources", async (t) => {
+  let destroyed = 0;
+  const client = await project(t, "wechat")((api) => {
+    delete api.login;
+    delete api.onShareAppMessage;
+    api.createInnerAudioContext = () => ({
+      set src(value) { throw new Error("unavailable"); },
+      destroy() { destroyed++; },
+    });
+  });
+  assert.equal(client.request("account.login", { mode: "silent" }).error.code, "UNSUPPORTED");
+  assert.equal(client.command("share.configure", {}).error.code, "UNSUPPORTED");
+  assert.equal(client.command("audio.create", { ref: 1, src: "local" }).error.code, "OUTCOME_UNKNOWN");
+  assert.ok(client.command("audio.release", { ref: 1 }).ok);
+  assert.equal(destroyed, 1);
+  assert.equal(client.command("audio.play", { ref: 1 }).ok, false);
+});
+
+test("services: timeout stops delivery but cannot unlock a native ad or authorize another payment", async (t) => {
+  let close;
+  let settle;
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => ({ onClose(fn) { close = fn; }, show() {} });
+    api.requestMidasPayment = (args) => { settle = args.success; };
+  });
+  const pending = [];
+  client.host.global.setTimeout = (fn, ms) => ms === 120000 ? pending.push(fn) : setTimeout(fn, ms);
+  const show = () => client.request("ads.rewarded.show", { adUnitId: "a" });
+  const pay = () => client.request("payment.request", {
+    orderId: "business", options: { mode: "game", offerId: "fake", buyQuantity: 1 },
+  });
+  assert.ok(show().ok);
+  assert.ok(pay().ok);
+  assert.equal(pending.length, 2);
+  for (const timeout of pending) timeout();
+  assert.deepEqual(client.poll().map((item) => item.error.code), ["TIMEOUT", "OUTCOME_UNKNOWN"]);
+  assert.equal(show().error.code, "BUSY");
+  assert.equal(pay().error.code, "OUTCOME_UNKNOWN");
+  close({ isEnded: true });
+  settle({});
+  assert.deepEqual(client.poll(), []);
+});
+
+test("services: old native callbacks cannot complete a replacement ad", async (t) => {
+  const old = [];
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => ({
+      onClose(fn) { old.push(fn); }, offClose() {}, show() {}, destroy() {},
+    });
+  });
+  assert.ok(client.request("ads.rewarded.show", { adUnitId: "first" }).ok);
+  old[0]({ isEnded: false });
+  client.poll();
+  await client.host.settle();
+  assert.ok(client.request("ads.rewarded.show", { adUnitId: "second" }).ok);
+  old[0]({ isEnded: true });
+  old[1]({ isEnded: false });
+  assert.deepEqual(client.poll().map((item) => item.data.completed), [false]);
+});

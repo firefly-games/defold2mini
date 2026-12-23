@@ -4,7 +4,7 @@ local sdk = require "minigame.sdk"
 local function refresh(self)
     local text = (self.go or "GO ...") .. " / " .. (self.gui or "GUI ...") .. "\n" .. self.state
     text = text .. "\n" .. status.proxy .. (self.saw_hide and " / HIDE" or "")
-    gui.set_text(self.label, text)
+    gui.set_text(self.label, text .. "\n" .. (status.business or "M3 ..."))
 end
 
 function init(self)

@@ -1,9 +1,11 @@
 // ABI 2 owns only transport state. Host actions live in services.js.
-const limits = Object.freeze({
-  requests: 32, subscriptions: 8, resources: 0, requestBytes: 4096, resultBytes: 4096,
+export const limits = Object.freeze({
+  requests: 32, subscriptions: 8, resources: 16, requestBytes: 4096, resultBytes: 4096,
   queueItems: 64, queueBytes: 65536, batchItems: 16, batchBytes: 16384,
   deliveryItems: 64, deliveryBytes: 65536, deliveryMs: 5000, depth: 12,
 });
+export const probe = '"defold-minigame:probe"';
+export const identity = '{"brand":"defold-minigame","abi":2}';
 const terminalBytes = 192;
 const shapes = new Map([
   ["query", ["method", "args"]], ["command", ["method", "args"]],
@@ -97,7 +99,7 @@ export function createTransport(methods) {
 
   function run(text) {
     if (closed) return failure("UNAVAILABLE");
-    if (text === '"defold-minigame:probe"') return '{"brand":"defold-minigame","abi":2}';
+    if (text === probe) return identity;
     if (typeof text !== "string" || text[0] !== "{") throw new Error("Arbitrary scripts are disabled");
     if (text.length > limits.requestBytes || bytes(text) > limits.requestBytes) return failure("TOO_LARGE");
     let msg;
@@ -113,9 +115,11 @@ export function createTransport(methods) {
     if (!object(args) || typeof method !== "string") return failure("INVALID_ARGUMENT");
     const service = methods.get(method);
     if (!service) return failure("UNSUPPORTED");
-    if (service.op !== op || Object.keys(args).length) {
-      return failure("INVALID_ARGUMENT");
-    }
+    if (service.op !== op) return failure("INVALID_ARGUMENT");
+    try {
+      const issue = service.check ? service.check(args) : Object.keys(args).length && "INVALID_ARGUMENT";
+      if (issue) return failure(issue);
+    } catch (_) { return failure("INVALID_ARGUMENT"); }
     if (op === "query" || op === "command") {
       try {
         const data = service.call(args, limits);
@@ -149,8 +153,14 @@ export function createTransport(methods) {
   return {
     run,
     close() {
+      if (closed) return;
       closed = true;
       for (const id of pending.keys()) remove(id);
+      for (const service of methods.values()) {
+        if (service.dispose) {
+          try { service.dispose(); } catch (_) { /* continue releasing independent services */ }
+        }
+      }
       queue = [];
       used = 0;
     },

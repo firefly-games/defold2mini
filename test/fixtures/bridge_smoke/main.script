@@ -14,6 +14,32 @@ function init(self)
     local info, err = sdk.query("runtime.info", {})
     assert(info, err and err.code)
     assert(info.platform == "wechat" or info.platform == "douyin" or info.platform == "tiktok")
+    local key = "abi2_smoke_m3"
+    local previous = assert(sdk.query("storage.get", { key = key }))
+    for _, value in ipairs({ false, 0, "", "你好" }) do
+        assert(sdk.command("storage.set", { key = key, value = value }))
+        local item = assert(sdk.query("storage.get", { key = key }))
+        assert(item.found and item.value == value)
+    end
+    assert(sdk.command("storage.remove", { key = key }))
+    assert(not assert(sdk.query("storage.get", { key = key })).found)
+    if not previous.found then
+        assert(sdk.command("storage.set", { key = key, value = "restart" }))
+    end
+    assert(sdk.query("system.info", {}))
+    local page_checked = false
+    for _, method in ipairs(info.capabilities) do
+        if method == "share.configure" then
+            assert(sdk.command(method, { query = "test=m3" }))
+        elseif method == "club.page.create" then
+            local page = assert(sdk.create_club_page(self))
+            assert(page:destroy(self))
+            assert(page:destroy(self))
+            page_checked = true
+        end
+    end
+    status.business = previous.value == "restart" and "M3 RESTORE OK" or "M3 KV OK"
+    if page_checked then status.business = status.business .. " / PAGE" end
     assert(sdk.command("startup.first_playable", {}))
     assert(sdk.command("startup.first_playable", {}))
     local mixed = json.decode(json.encode({ empty = {}, list = {}, flag = false, word = "你好" }))
