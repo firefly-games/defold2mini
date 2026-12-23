@@ -42,6 +42,44 @@ test("the engine mixer is suspended in the background and resumed in the foregro
   assert.deepEqual(plain(host.engine.audio.changes), ["running", "suspended", "running"], "the engine is told about each change");
 });
 
+test("audio interruption suspends the engine mixer even without onHide and coordinates with visibility", async (t) => {
+  const workspace = makeWorkspace(t);
+  const host = await workspace.run("wechat");
+  const audio = host.state.audioContexts[0];
+  await host.engine.audioContext.resume();
+  assert.equal(audio.state, "running");
+
+  // Android interactive rewarded video ads may fire audio interruption without onHide.
+  host.audioInterruptBegin();
+  await host.settle(1);
+  assert.equal(audio.state, "suspended");
+  host.audioInterruptEnd();
+  await host.settle(1);
+  assert.equal(audio.state, "running");
+
+  // Returning to foreground while audio is still interrupted waits for audioInterruptEnd.
+  host.audioInterruptBegin();
+  host.hide();
+  await host.settle(1);
+  host.show();
+  await host.settle(1);
+  assert.equal(audio.state, "suspended");
+  host.audioInterruptEnd();
+  await host.settle(1);
+  assert.equal(audio.state, "running");
+
+  // Ending an interruption while hidden waits for onShow.
+  host.hide();
+  host.audioInterruptBegin();
+  await host.settle(1);
+  host.audioInterruptEnd();
+  await host.settle(1);
+  assert.equal(audio.state, "suspended");
+  host.show();
+  await host.settle(1);
+  assert.equal(audio.state, "running");
+});
+
 test("on TikTok the engine mixer stays off by default, even though the host has Web Audio", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("tiktok");

@@ -160,6 +160,7 @@ export function createHost(options) {
     now: 0,
     touchHandlers: { start: [], move: [], end: [], cancel: [] },
     showHandlers: [], hideHandlers: [], resizeHandlers: [],
+    audioInterruptBeginHandlers: [], audioInterruptEndHandlers: [],
     keyboard: { visible: false, input: [], confirm: [], complete: [], shown: [] },
     requestHandler: null,
     audioContexts: [],
@@ -446,6 +447,8 @@ export function createHost(options) {
     offShow(handler) { state.showHandlers = state.showHandlers.filter((entry) => entry !== handler); },
     offHide(handler) { state.hideHandlers = state.hideHandlers.filter((entry) => entry !== handler); },
     onWindowResize(handler) { state.resizeHandlers.push(handler); },
+    onAudioInterruptionBegin(handler) { state.audioInterruptBeginHandlers.push(handler); },
+    onAudioInterruptionEnd(handler) { state.audioInterruptEndHandlers.push(handler); },
     loadSubpackage(opts) {
       record("loadSubpackage", [opts.name]);
       const progressHandlers = [];
@@ -819,6 +822,8 @@ export function createHost(options) {
     },
     hide() { for (const handler of state.hideHandlers.slice()) handler({}); },
     show() { for (const handler of state.showHandlers.slice()) handler({ scene: 1001 }); },
+    audioInterruptBegin() { for (const handler of state.audioInterruptBeginHandlers.slice()) handler({}); },
+    audioInterruptEnd() { for (const handler of state.audioInterruptEndHandlers.slice()) handler({}); },
     resize(windowWidth, windowHeight) {
       system.windowWidth = windowWidth;
       system.windowHeight = windowHeight;
