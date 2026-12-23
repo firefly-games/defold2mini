@@ -141,7 +141,10 @@ export class ProjectConfigContributor {
     for (const name of PROJECT_FILES) {
       if (name === "project.private.config.json" && !platform.hasPrivateConfig) continue;
       const rendered = renderJsonTemplate(join(platformRoot, `${name}.template`), templateValues);
-      tree.files.set(name, this.#mergeExisting(name, rendered, config, tree.warnings));
+      const effective = name === "project.config.json" && config.libVersion !== null
+        ? `${JSON.stringify({ ...JSON.parse(rendered), libVersion: config.libVersion }, null, 2)}\n`
+        : rendered;
+      tree.files.set(name, this.#mergeExisting(name, effective, config, tree.warnings));
     }
   }
 
@@ -163,6 +166,17 @@ export class ProjectConfigContributor {
     const merged = defu(existing, fresh);
     merged.appid = fresh.appid;
     if ("compileType" in fresh) merged.compileType = fresh.compileType;
+    if (config.libVersion !== null) {
+      if ("libVersion" in fresh) {
+        merged.libVersion = fresh.libVersion;
+      } else if (name === "project.private.config.json" && typeof existing.libVersion === "string"
+        && existing.libVersion !== config.libVersion) {
+        warnings.push(
+          `project.private.config.json sets libVersion '${existing.libVersion}', which overrides `
+          + `'${config.libVersion}' in WeChat DevTools`,
+        );
+      }
+    }
     if (config.name) {
       merged.projectname = fresh.projectname;
       if (fresh.description) merged.description = fresh.description;

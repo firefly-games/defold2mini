@@ -26,6 +26,7 @@ const RESERVED_NAMES = new Set([
 const ORIENTATIONS = new Set(["portrait", "landscape", "auto"]);
 const ENGINE_AUDIO = new Set(["auto", "on", "off"]);
 const PERSISTENCE = new Set(["auto", "fs", "storage", "off"]);
+const LIB_VERSION = /^(?:latest|\d+\.\d+\.\d+)$/;
 
 const mainEntrySchema = z.strictObject({
   from: z.string().min(1),
@@ -212,6 +213,16 @@ export class ExportConfig {
     if (bootLayout !== "engine-subpackage" && (bootLayout !== "main" || platform.name !== "wechat")) {
       throw new ExportError("boot layout must be engine-subpackage, or main on WeChat");
     }
+    let libVersion = null;
+    if (options.libVersion !== undefined && options.libVersion !== null) {
+      if (platform.name !== "wechat") {
+        throw new ExportError("--lib-version is supported on WeChat only");
+      }
+      libVersion = String(options.libVersion).trim();
+      if (!LIB_VERSION.test(libVersion)) {
+        throw new ExportError("the base library version must be 'latest' or a semantic version like 3.5.1");
+      }
+    }
     const packageConfig = parsePackageConfig(options.packageConfig, outputDir);
     if (options.subpackages != null && !Array.isArray(options.subpackages)) {
       throw new ExportError("subpackages must be a list of { name, dir }");
@@ -235,6 +246,7 @@ export class ExportConfig {
       appId,
       orientation,
       name: options.name ? String(options.name) : null,
+      libVersion,
       engineAudio,
       persistence,
       pixelRatio,

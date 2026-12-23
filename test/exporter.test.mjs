@@ -463,6 +463,41 @@ test("WeChat's private project file is the developer tool's as well", (t) => {
   assert.equal(kept.appid, APP_ID);
 });
 
+test("--lib-version sets WeChat project.config.json libVersion and warns on private overrides", (t) => {
+  const workspace = makeWorkspace(t);
+  const output = workspace.outputDir("wechat");
+  const first = workspace.export("wechat", { libVersion: "3.5.1" });
+  const projectPath = join(output, "project.config.json");
+  const raw = readFileSync(projectPath);
+  const project = JSON.parse(raw.toString("utf8"));
+  assert.equal(project.libVersion, "3.5.1");
+  const entry = first.manifest.artifacts.find((item) => item.path === "project.config.json");
+  assert.equal(entry.size, raw.length);
+  assert.equal(entry.sha256, sha256(raw));
+
+  // Repeat export without --lib-version keeps the tool's edit.
+  writeFileSync(projectPath, JSON.stringify({ ...project, libVersion: "3.7.0", setting: { ...project.setting, urlCheck: true } }, null, 2));
+  workspace.export("wechat");
+  assert.equal(JSON.parse(readFileSync(projectPath, "utf8")).libVersion, "3.7.0");
+
+  // Explicit --lib-version overrides project.config.json while preserving other tool settings.
+  const privatePath = join(output, "project.private.config.json");
+  const privateJson = JSON.parse(readFileSync(privatePath, "utf8"));
+  writeFileSync(privatePath, JSON.stringify({ ...privateJson, libVersion: "3.9.0" }, null, 2));
+  const updated = workspace.export("wechat", { libVersion: "3.8.0" });
+  const updatedProject = JSON.parse(readFileSync(projectPath, "utf8"));
+  assert.equal(updatedProject.libVersion, "3.8.0");
+  assert.equal(updatedProject.setting.urlCheck, true);
+  assert.equal(JSON.parse(readFileSync(privatePath, "utf8")).libVersion, "3.9.0");
+  assert.ok(updated.warnings.some((warning) => /project\.private\.config\.json sets libVersion '3\.9\.0'/.test(warning)));
+
+  // Reject non-WeChat hosts and malformed values.
+  assert.throws(() => workspace.export("douyin", { libVersion: "3.5.1" }), /WeChat only/);
+  assert.throws(() => workspace.export("tiktok", { libVersion: "3.5.1" }), /WeChat only/);
+  assert.throws(() => workspace.export("wechat", { libVersion: "" }), /semantic version/);
+  assert.throws(() => workspace.export("wechat", { libVersion: "invalid" }), /semantic version/);
+});
+
 for (const platform of PLATFORMS) {
   test(`--subpackage turns a folder into a subpackage the game loads when it wants it (${platform})`, (t) => {
     const workspace = makeWorkspace(t);

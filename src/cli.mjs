@@ -59,6 +59,7 @@ function createProgram() {
     .option("--appid <id>", "App ID from the platform console (TikTok: the Client Key)")
     .option("--output <dir>", "Destination folder: empty, or one this tool exported before")
     .option("--name <text>", "Project name shown in the developer tool")
+    .option("--lib-version <ver>", "(export, build) WeChat base library version in project.config.json")
     .option("--orientation <mode>", "portrait | landscape | auto (default: auto)")
     .option("--heap-size <MB>", "Initial WebAssembly heap in MB")
     .option("--pixel-ratio <auto|n>", "Canvas backing scale; auto follows display.high_dpi")
@@ -131,6 +132,7 @@ function toExportOptions(parsed, bundleDir) {
     appId: parsed.appid,
     outputDir: parsed.output,
     name: parsed.name,
+    libVersion: parsed.libVersion,
     orientation: parsed.orientation,
     heapSizeMb: parsed.heapSize,
     pixelRatio: pixelRatio === undefined || pixelRatio === "auto" ? pixelRatio : Number(pixelRatio),

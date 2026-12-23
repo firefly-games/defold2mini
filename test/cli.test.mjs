@@ -238,11 +238,13 @@ test("the build command goes from a project folder to an exported package", (t) 
 
   const result = run(["build", "--project", project, "--bob", jar, "--java", fakeJava, "--platform", "wechat",
     "--appid", APP_ID, "--output", workspace.outputDir("wechat"), "--brotli-quality", "4",
-    "--settings", settings, "--all-packages"], io);
+    "--settings", settings, "--all-packages", "--lib-version", "3.5.1"], io);
   assert.equal(result.code, 0, result.err);
   assert.match(result.err, /running: .*fake-java\.(?:sh|exe) -Djava\.awt\.headless=true -cp .* com\.dynamo\.bob\.Bob/);
   assert.ok(result.err.includes(`--settings ${settings} --all-packages`));
   assert.match(result.out, /Exported HelloMiniGame/);
-  assert.equal(JSON.parse(readFileSync(join(workspace.outputDir("wechat"), "project.config.json"), "utf8")).appid, APP_ID);
+  const projectConfig = JSON.parse(readFileSync(join(workspace.outputDir("wechat"), "project.config.json"), "utf8"));
+  assert.equal(projectConfig.appid, APP_ID);
+  assert.equal(projectConfig.libVersion, "3.5.1");
   assert.ok(prepared.directory);
 });
