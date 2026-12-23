@@ -21,9 +21,11 @@ export class BobBuilder {
   /** Arguments for a single-threaded release HTML5 bundle. */
   buildArguments({ bobJar, projectDir, bundleOutput, variant = "release", extraArguments = [] }) {
     return [
-      "-jar", bobJar,
+      "-Djava.awt.headless=true",
+      // Explicit main class supports both standalone bob.jar and Defold Editor's defold-<sha>.jar.
+      "-cp", bobJar,
+      "com.dynamo.bob.Bob",
       "--root", projectDir,
-      "--archive",
       "--platform", "wasm-web",
       // Only the single-threaded engine: mini-game hosts have no WebAssembly threads.
       "--architectures", "wasm-web",
@@ -59,8 +61,8 @@ export class BobBuilder {
     const bobJar = resolve(String(options.bobJar || ""));
     if (!isFile(bobJar)) {
       throw new ExportError(
-        `bob.jar was not found at ${bobJar}`,
-        { hint: "Download bob.jar for your Defold version from https://github.com/defold/defold/releases and pass --bob." },
+        `bob jar was not found at ${bobJar}`,
+        { hint: "Pass standalone bob.jar or the Defold editor's packages/defold-<sha>.jar via --bob." },
       );
     }
     const bundleOutput = resolve(String(options.bundleOutput));
@@ -90,7 +92,7 @@ export class BobBuilder {
       );
     }
     if (status !== 0) {
-      throw new ExportError(`bob.jar exited with status ${status}`);
+      throw new ExportError(`Bob exited with status ${status}`);
     }
     return this.locateBundle(bundleOutput);
   }

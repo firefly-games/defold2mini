@@ -52,7 +52,7 @@ function createProgram() {
     .option("-v, --version", "Print the tool version")
     .option("--bundle <dir>", "(export, inspect) Folder that contains dmloader.js")
     .option("--project <dir>", "(build) Folder that contains game.project")
-    .option("--bob <path>", "(build) bob.jar matching your Defold version")
+    .option("--bob <path>", "(build) bob.jar or Defold editor's packages/defold-<sha>.jar")
     .option("--java <path>", "(build) java executable to run bob.jar with (default: java)")
     .option("--variant <name>", "(build) release | debug (default: release)")
     .option("--platform <name>", `Target platform: ${PLATFORM_NAMES.join(" | ")}`)
@@ -90,7 +90,7 @@ function createProgram() {
       "",
       "Examples:",
       "  defold-minigame export  --bundle <dir> --platform <name> --appid <id> --output <dir>",
-      "  defold-minigame build   --project <dir> --bob <bob.jar> --platform <name> --appid <id> --output <dir>",
+      "  defold-minigame build   --project <dir> --bob <bob.jar|defold-<sha>.jar> --platform <name> --appid <id> --output <dir>",
       "  defold-minigame inspect --bundle <dir>",
     ].join("\n"))
     .exitOverride()
@@ -234,7 +234,7 @@ export class CliRunner {
         let bundleDir = options.bundle;
         if (command === "build") {
           if (!options.project) throw new UsageError("build needs --project <dir>");
-          if (!options.bob) throw new UsageError("build needs --bob <path to bob.jar>");
+          if (!options.bob) throw new UsageError("build needs --bob <path to bob.jar or defold-<sha>.jar>");
           temporary = mkdtempSync(join(tmpdir(), "defold-minigame-bundle-"));
           bundleDir = this.#bobBuilder.build({
             projectDir: options.project,

@@ -152,7 +152,7 @@ test("the executable entry point works as a process", () => {
 
 test("bob arguments request a single-threaded release HTML5 bundle", () => {
   const args = bob.buildArguments({ bobJar: "/x/bob.jar", projectDir: "/p", bundleOutput: "/o", extraArguments: ["--verbose"] });
-  assert.deepEqual(args, ["-jar", "/x/bob.jar", "--root", "/p", "--archive", "--platform", "wasm-web",
+  assert.deepEqual(args, ["-Djava.awt.headless=true", "-cp", "/x/bob.jar", "com.dynamo.bob.Bob", "--root", "/p", "--platform", "wasm-web",
     "--architectures", "wasm-web", "--variant", "release", "--bundle-output", "/o", "--verbose", "resolve", "build", "bundle"]);
 });
 
@@ -189,10 +189,10 @@ test("build reports a missing project, a missing jar, and a failing bob", (t) =>
   const output = join(workspace.root, "bob-out");
   assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output }), /no game\.project/);
   writeFileSync(join(project, "game.project"), "[project]\n");
-  assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output }), /bob\.jar was not found/);
+  assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output }), /bob jar was not found/);
   writeFileSync(jar, "");
   assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ status: 3 }) }),
-    /bob\.jar exited with status 3/);
+    /Bob exited with status 3/);
   assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ error: new Error("ENOENT") }) }),
     /could not start java/);
   assert.throws(() => bob.build({ projectDir: project, bobJar: jar, bundleOutput: output, spawn: () => ({ status: 0 }) }),
@@ -240,7 +240,7 @@ test("the build command goes from a project folder to an exported package", (t) 
     "--appid", APP_ID, "--output", workspace.outputDir("wechat"), "--brotli-quality", "4",
     "--settings", settings, "--all-packages"], io);
   assert.equal(result.code, 0, result.err);
-  assert.match(result.err, /running: .*fake-java\.(?:sh|exe) -jar/);
+  assert.match(result.err, /running: .*fake-java\.(?:sh|exe) -Djava\.awt\.headless=true -cp .* com\.dynamo\.bob\.Bob/);
   assert.ok(result.err.includes(`--settings ${settings} --all-packages`));
   assert.match(result.out, /Exported HelloMiniGame/);
   assert.equal(JSON.parse(readFileSync(join(workspace.outputDir("wechat"), "project.config.json"), "utf8")).appid, APP_ID);
