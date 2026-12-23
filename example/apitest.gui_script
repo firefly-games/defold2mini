@@ -337,7 +337,18 @@ function init(self)
     build(self)
     self.ready_frames = 0
 
-    if minigame.storage_get("apitest.autorun", "") == "1" then
+    local autorun_ids = minigame.storage_get("apitest.autorun_ids", "")
+    if autorun_ids ~= "" then
+        local wanted = {}
+        for id in autorun_ids:gmatch("[^,]+") do wanted[id] = true end
+        timer.delay(0.5, false, function()
+            self.queue = {}
+            for _, entry in ipairs(self.entries) do
+                if wanted[entry.test.id] then self.queue[#self.queue + 1] = entry end
+            end
+            advance(self)
+        end)
+    elseif minigame.storage_get("apitest.autorun", "") == "1" then
         timer.delay(0.5, false, function()
             run_all(self)
         end)

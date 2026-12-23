@@ -419,25 +419,177 @@ M.sections = {
                     done("info", "not created: " .. tostring(err))
                     return
                 end
+                local closed = false
+                ad:on_error(function(event)
+                    done("info", "onError: " .. brief(event.errMsg or event.errCode))
+                end)
+                ad:on_close(function()
+                    closed = true
+                    ad:destroy()
+                    done("pass", "shown and closed by player")
+                end)
+                ad:show(function(shown, show_err)
+                    if shown then
+                        if not closed then
+                            done("pass", "shown; close ad to trigger on_close")
+                        end
+                    else
+                        ad:destroy()
+                        done("info", "the host answered: " .. brief(show_err))
+                    end
+                end)
+            end },
+            { id = "create_banner_ad", label = "banner", run = function(done, env)
+                if not requires("createBannerAd", done) then return end
+                local banner, err = minigame.create_banner_ad(M.PLACEHOLDER_AD_UNIT, { left = 0, top = 0, width = 300 }, { adIntervals = 30 })
+                if not banner then
+                    done("info", "not created: " .. tostring(err))
+                    return
+                end
+                local set_ok, set_err = banner:set_style({ left = 12, top = 420 })
+                local style, style_err = banner:get_style()
+                if not set_ok then
+                    banner:destroy()
+                    done("fail", "set_style failed: " .. tostring(set_err))
+                    return
+                end
+                if type(style) ~= "table" then
+                    banner:destroy()
+                    done("fail", "get_style failed: " .. tostring(style_err))
+                    return
+                end
+                local style_note = ("style %sx%s@%s,%s"):format(
+                    tostring(style.width), tostring(style.height), tostring(style.left), tostring(style.top))
+                banner:on_resize(function(res)
+                    local sys_info = minigame.get_system_info()
+                    local w = tonumber(sys_info.windowWidth) or 360
+                    local h = tonumber(sys_info.windowHeight) or 640
+                    if tonumber(res.width) and tonumber(res.height) then
+                        banner:set_style({ left = math.floor((w - res.width) / 2), top = math.floor(h - res.height) })
+                    end
+                end)
+                banner:on_error(function(event)
+                    done("info", style_note .. "; onError: " .. brief(event.errMsg or event.errCode))
+                end)
+                banner:show(function(shown, show_err)
+                    done(shown and "pass" or "info",
+                        style_note .. "; " .. (shown and "shown for five seconds" or ("host: " .. brief(show_err))))
+                    env.delay(5, function()
+                        banner:hide()
+                        banner:destroy()
+                    end)
+                end)
+            end },
+            { id = "create_custom_ad", label = "custom ad", run = function(done, env)
+                if not requires("createCustomAd", done) then return end
+                local sys_info = minigame.get_system_info()
+                local w = math.floor(tonumber(sys_info.windowWidth) or 360)
+                local h = math.floor(tonumber(sys_info.windowHeight) or 640)
+                local ad, err = minigame.create_custom_ad(M.PLACEHOLDER_AD_UNIT, {
+                    left = 0, top = math.max(80, h - 160), width = w, fixed = true,
+                }, { adIntervals = 30 })
+                if not ad then
+                    done("info", "not created: " .. tostring(err))
+                    return
+                end
+                local finished = false
+                local function cleanup()
+                    if finished then return end
+                    finished = true
+                    ad:hide()
+                    ad:destroy()
+                end
+                ad:on_error(function(event)
+                    done("info", "onError: " .. brief(event.errMsg or event.errCode))
+                end)
+                ad:on_close(function()
+                    cleanup()
+                    done("pass", "shown and closed by player")
+                end)
+                ad:show(function(shown, show_err)
+                    if shown then
+                        local visible = ad:is_show()
+                        done("pass", ("shown (is_show=%s) for 8s"):format(tostring(visible)))
+                        env.delay(8, cleanup)
+                    else
+                        cleanup()
+                        done("info", "the host answered: " .. brief(show_err))
+                    end
+                end)
+            end },
+            { id = "create_splash_ad", label = "splash ad", auto = true, run = function(done)
+                if not minigame.has("createSplashAd") then
+                    local _, err = minigame.create_splash_ad(M.PLACEHOLDER_AD_UNIT)
+                    done("skip", tostring(err or "the host has no createSplashAd"))
+                    return
+                end
+                local ad, err = minigame.create_splash_ad(M.PLACEHOLDER_AD_UNIT)
+                if not ad then
+                    done("info", "not created: " .. tostring(err))
+                    return
+                end
                 ad:show(function(shown, show_err)
                     ad:destroy()
                     done(shown and "pass" or "info", shown and "shown" or ("the host answered: " .. brief(show_err)))
                 end)
             end },
-            { id = "create_banner_ad", label = "banner", run = function(done, env)
-                if not requires("createBannerAd", done) then return end
-                local banner, err = minigame.create_banner_ad(M.PLACEHOLDER_AD_UNIT, { left = 0, top = 0, width = 300 })
-                if not banner then
-                    done("info", "not created: " .. tostring(err))
+        },
+    },
+    {
+        title = "Game Club",
+        hint = "WeChat Game Club button, data, and open page manager",
+        tests = {
+            { id = "create_game_club_button", label = "club button", auto = true, run = function(done, env)
+                if not requires("createGameClubButton", done) then return end
+                local button, err = minigame.create_game_club_button({
+                    type = "image",
+                    icon = "green",
+                    style = { left = 10, top = 76, width = 40, height = 40 },
+                })
+                if not button then
+                    done("fail", err)
                     return
                 end
-                banner:show(function(shown, show_err)
-                    done(shown and "pass" or "info", shown and "shown for two seconds" or ("the host answered: " .. brief(show_err)))
-                    env.delay(2, function()
-                        banner:hide()
-                        banner:destroy()
-                    end)
+                button:on_tap(function()
+                    done("pass", "game club button tapped")
                 end)
+                button:show()
+                local set_ok, set_err = button:set_style({ left = 24, top = 96 })
+                local style = button:get_style()
+                if not set_ok then
+                    button:hide()
+                    button:destroy()
+                    done("fail", "set_style failed: " .. tostring(set_err))
+                    return
+                end
+                done("pass", ("shown at (%s,%s) for 6s; tap to test"):format(
+                    tostring(style and style.left), tostring(style and style.top)))
+                env.delay(6, function()
+                    button:hide()
+                    button:destroy()
+                end)
+            end },
+            { id = "get_game_club_data", label = "club data", run = function(done)
+                if not requires("getGameClubData", done) then return end
+                minigame.get_game_club_data({ { type = 1 }, { type = 4 } }, function(result, err)
+                    if err then
+                        done("info", "the host answered: " .. brief(err))
+                    elseif type(result) == "table" and (result.encryptedData or result.cloudID) then
+                        done("pass", "received encrypted game club data")
+                    else
+                        done("info", brief(result))
+                    end
+                end)
+            end },
+            { id = "create_page_manager", label = "page manager", auto = true, run = function(done)
+                if not requires("createPageManager", done) then return end
+                local pm, err = minigame.create_page_manager()
+                if not pm then
+                    done("fail", err)
+                    return
+                end
+                pm:destroy()
+                done("pass", "created and destroyed")
             end },
         },
     },
