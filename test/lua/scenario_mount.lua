@@ -37,6 +37,7 @@ return function()
             assert(key == name)
             removes = removes + 1
             if mode == "locked" then return -1 end
+            if mode == "still_visible" then return 0 end
             mounted = false
             return 0
         end,
@@ -112,15 +113,22 @@ return function()
     events = {}
     assert(release("a"))
     check_equal("first release preserves mount", removes, 0)
+    mounted = false
+    local missing, missing_err = acquire("a")
+    check("stale ready cache never grants a missing mount", not missing and missing_err.code == "MOUNT_UNKNOWN")
+    mounted = true
     mode = "locked"
     local ok, err = release("b")
     check("failed unmount retained", not ok and mounted and err.code == "UNMOUNT_FAILED")
+    mode = "still_visible"
+    local removed, removal = release("b")
+    check("visible mount protects its ZIP", not removed and removal.code == "UNMOUNT_FAILED")
     mode = nil
     sleep(-1)
     ok, err = release("b")
     check("failed unlink retained", not ok and not mounted and err.code == "DELETE_FAILED")
     assert(release("b"))
-    check_equal("unlink retry did not unmount twice", removes, 2)
+    check_equal("unlink retry did not unmount twice", removes, 3)
 
     assert(acquire("a"))
     wait_submit()

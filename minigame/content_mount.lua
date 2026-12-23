@@ -21,7 +21,9 @@ local function cleanup(record)
         if mounted == nil then return false, "MOUNT_UNKNOWN" end
         if mounted then
             local ok, result = pcall(liveupdate.remove_mount, record.mount)
-            if not ok or result ~= (liveupdate.LIVEUPDATE_OK or 0) then return false, "UNMOUNT_FAILED" end
+            if not ok or result ~= (liveupdate.LIVEUPDATE_OK or 0) or lookup(record) ~= false then
+                return false, "UNMOUNT_FAILED"
+            end
         end
         record.state = "deleting"
     end
@@ -78,6 +80,7 @@ function M.acquire(name, owner, id, info, now, remove)
         if not ok then return code end
         record = nil
     end
+    if record and record.state == "ready" and not lookup(record) then return "MOUNT_UNKNOWN" end
     if not record then
         record = {
             name = name, mount = hash("defold_minigame_" .. name), uri = info.uri,
