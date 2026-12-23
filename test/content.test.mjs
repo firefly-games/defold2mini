@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { MiniGameExporter } from "../src/exporter/exporter.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
-import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
+import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 
 const bytes = Buffer.from([0x50, 0x4b, 0, 1, 255]);
 const path = "/tmp/defold-minigame-content/next.zip";
@@ -184,3 +184,48 @@ test("M4 read timeout drops late ZIP data and a fresh read succeeds", async (t) 
   reads[1].success({ data: bytes });
   assert.ok(poll()[0].ok);
 });
+
+for (const platform of PLATFORMS) {
+  test(platform + " coalesces normal package retries without exposing ZIP operations", async (t) => {
+    const ws = makeWorkspace(t);
+    const dir = join(ws.root, "episode");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "note.txt"), "ready");
+    let attempts = 0;
+    let denied;
+    const host = await ws.run(platform, {
+      exportOptions: { subpackages: [{ name: "episode", dir }] },
+      hostOptions: { extendApi(api) {
+        const load = api.loadSubpackage;
+        api.loadSubpackage = function (args) {
+          if (args.name === "episode" && ++attempts === 1) {
+            denied = args;
+            return {};
+          }
+          return load.call(this, args);
+        };
+      } },
+    });
+    const { capabilities } = host.info();
+    assert.ok(capabilities.includes("package.load"));
+    assert.ok(!capabilities.some((method) => method.startsWith("content.")));
+    if (platform !== "wechat") assert.ok(!capabilities.includes("package.prefetch"));
+    const request = (id) => host.lua({ v: 2, op: "request", id, method: "package.load",
+      args: { name: "episode" } });
+    const poll = () => host.lua({ v: 2, op: "poll" }).data.items;
+    assert.ok(request(1).ok);
+    assert.ok(request(2).ok);
+    assert.equal(attempts, 1);
+    denied.fail({ errMsg: "permission denied" });
+    await host.settle();
+    assert.deepEqual(poll().map((item) => [item.id, item.error.code]), [[1, "HOST_ERROR"], [2, "HOST_ERROR"]]);
+    assert.ok(request(3).ok);
+    denied.success({});
+    await host.settle(10);
+    assert.ok(request(4).ok);
+    await host.settle();
+    assert.deepEqual(poll().map((item) => [item.id, item.data.name]), [[3, "episode"], [4, "episode"]]);
+    assert.equal(attempts, 2);
+    assert.ok(host.state.loadedSubpackages.has("episode"));
+  });
+}
