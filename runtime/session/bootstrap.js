@@ -1,3 +1,5 @@
+import { createTransport } from "./transport";
+import { sessionMethods } from "./services";
 import { BrowserEnvironment } from "./environment";
 import { StartupPackage } from "./packages";
 import { SessionEngine } from "./engine";
@@ -24,6 +26,7 @@ async function launch(target, config, scope, boot) {
   };
   trace.now = Date.now;
   const loading = new StartupPackage(runtime, config, trace);
+  let bridge;
   try {
     const backend = selectBackend(runtime, config);
     const adapter = new BrowserEnvironment(runtime, config).toAdapter();
@@ -33,11 +36,25 @@ async function launch(target, config, scope, boot) {
     if (!backend.durable) console.warn("[session] volatile storage");
     const database = createIndexedDB(backend);
     adapter.setIndexedDB(database);
-    await new SessionEngine(runtime, config, adapter, boot, trace).run(files);
+    let playable = false;
+    function markPlayable() {
+      if (playable) return;
+      playable = true;
+      trace("first_playable");
+    }
+    function runScript(text) {
+      if (!bridge) {
+        if (text !== '"defold-minigame:probe"') throw new Error("Expected ABI 2 probe");
+        bridge = createTransport(sessionMethods(runtime, adapter, database, markPlayable));
+      }
+      return bridge.run(text);
+    }
+    await new SessionEngine(runtime, config, adapter, boot, trace).run(files, runScript);
     trace("engine_running", { backend: backend.kind, durable: database.durable, ...database.health });
     console.log("[DefoldMiniGame] 5/5 the engine is running");
     return Object.freeze({ state: "running", platform: target, get storage() { return database.health; } });
   } catch (error) {
+    if (bridge) bridge.close();
     runtime.dispose();
     trace("startup_failed");
     throw error;

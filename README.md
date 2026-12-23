@@ -146,7 +146,7 @@ See the [usage guide](docs/USAGE.md#14-compatibility) for the full compatibility
 
 ## Development & contributing
 
-The [next framework design](docs/FRAMEWORK_zh.md), [ABI 2](docs/BRIDGE_ABI_2_zh.md) and [migration plan](docs/MIGRATION_zh.md) were approved in `7ed2fe2`. See the [M1 validation record](docs/M1_zh.md). The current release uses ABI 1. The [coding standards](docs/CODING_STANDARDS_zh.md) and [engineering guidelines](docs/ENGINEERING_zh.md) are in Chinese.
+The [next framework design](docs/FRAMEWORK_zh.md), [ABI 2](docs/BRIDGE_ABI_2_zh.md) and [migration plan](docs/MIGRATION_zh.md) were approved in `7ed2fe2`. See the [M1](docs/M1_zh.md) and [M2 validation records](docs/M2_zh.md). The current release uses ABI 1. The [coding standards](docs/CODING_STANDARDS_zh.md) and [engineering guidelines](docs/ENGINEERING_zh.md) are in Chinese.
 
 Build and export the root API test app or 3D demo in one step with `bob.jar`:
 

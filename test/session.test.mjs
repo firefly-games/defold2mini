@@ -241,3 +241,37 @@ test("session: damaged storage is protected from writes", async (t) => {
     assert.deepEqual([...storage], before);
   }
 });
+
+for (const platform of PLATFORMS) {
+  test(`ABI 2: ${platform} lifecycle, absent session API and early playable signal`, async (t) => {
+    const client = candidate(t, platform).host({ extendApi(api) {
+      delete api.checkSession;
+      api.getLaunchOptionsSync = () => ({
+        scene: 1001, path: "test", referrerInfo: null, query: { name: "你好", missing: undefined, disabled: false },
+      });
+    } });
+    const game = await launch(client);
+    assert.equal(JSON.parse(game.luaRun('"defold-minigame:probe"')).abi, 2);
+    const call = (op, method, id) => JSON.parse(game.luaRun(JSON.stringify({
+      v: 2, op, method, id, args: method ? {} : undefined,
+    })));
+    const info = call("query", "runtime.info").data;
+    assert.equal(info.platform, platform);
+    assert.equal(info.capabilities.includes("account.check_session"), false);
+    assert.equal(call("request", "account.check_session", 1).error.code, "UNSUPPORTED");
+    assert.ok(call("command", "startup.first_playable").ok);
+    assert.ok(call("command", "startup.first_playable").ok);
+    assert.equal(client.logs.filter(({ line }) => line.includes("first_playable")).length, 1);
+    assert.ok(call("subscribe", "lifecycle.changed", 2).ok);
+    client.hide();
+    client.show();
+    assert.deepEqual(call("poll").data.items.map((i) => i.data.visible), [false, true]);
+    const snapshot = call("query", "lifecycle.current").data;
+    assert.equal(snapshot.visible, true);
+    assert.equal(snapshot.version, 2);
+    assert.deepEqual(snapshot.launch.query, { name: "你好", disabled: false });
+    assert.ok(call("stop", undefined, 2).ok);
+    client.hide();
+    assert.deepEqual(call("poll").data.items, []);
+  });
+}

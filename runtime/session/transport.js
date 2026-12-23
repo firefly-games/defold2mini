@@ -1,0 +1,158 @@
+// ABI 2 owns only transport state. Host actions live in services.js.
+const limits = Object.freeze({
+  requests: 32, subscriptions: 8, resources: 0, requestBytes: 4096, resultBytes: 4096,
+  queueItems: 64, queueBytes: 65536, batchItems: 16, batchBytes: 16384,
+  deliveryItems: 64, deliveryBytes: 65536, deliveryMs: 5000, depth: 12,
+});
+const terminalBytes = 192;
+const shapes = new Map([
+  ["query", ["method", "args"]], ["command", ["method", "args"]],
+  ["request", ["method", "args", "id"]], ["subscribe", ["method", "args", "id"]],
+  ["stop", ["id"]], ["poll", []],
+]);
+const error = (code) => ({ code, message: code });
+const failure = (code) => JSON.stringify({ ok: false, error: error(code) });
+const success = (data) => JSON.stringify({ ok: true, data });
+const accepted = success({});
+const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function bytes(text) {
+  let count = 0;
+  for (const c of text) {
+    const code = c.codePointAt(0);
+    count += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+  }
+  return count;
+}
+
+function valid(value, depth = 0) {
+  if (depth > limits.depth || value == null) return false;
+  if (typeof value === "number") return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
+  if (typeof value === "object") return Object.values(value).every((child) => valid(child, depth + 1));
+  return typeof value === "boolean" || typeof value === "string";
+}
+
+export function createTransport(methods) {
+  const pending = new Map();
+  let lastId = 0;
+  let queue = [];
+  let used = 0;
+  let closed = false;
+
+  function remove(id) {
+    const entry = pending.get(id);
+    pending.delete(id);
+    if (entry && entry.cleanup) {
+      try { entry.cleanup(); } catch (_) { /* all further notifications are inert */ }
+    }
+  }
+
+  function stop(id) {
+    remove(id);
+    queue = queue.filter((item) => {
+      if (item.id !== id) return true;
+      used -= item.size;
+      return false;
+    });
+  }
+
+  function deliver(id, data, code) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    const stream = entry.op === "subscribe";
+    const failed = (reason) => stream
+      ? { kind: "end", id, error: error(reason) }
+      : { kind: "result", id, ok: false, error: error(reason) };
+    let text;
+    try {
+      if (!code && !valid(data, 4)) code = "HOST_ERROR";
+      text = JSON.stringify(code ? failed(code) : stream
+        ? { kind: "event", id, data } : { kind: "result", id, ok: true, data });
+      const size = bytes(text);
+      if (size > limits.resultBytes) code = "TOO_LARGE";
+      if (queue.length + pending.size + Number(stream) > limits.queueItems ||
+          used + size + (pending.size - Number(!stream)) * terminalBytes > limits.queueBytes) {
+        code = "BUSY";
+      }
+    } catch (_) { code = "HOST_ERROR"; }
+    if (code) text = JSON.stringify(failed(code));
+    const size = bytes(text);
+    queue.push({ id, text, size });
+    used += size;
+    if (code || !stream) remove(id);
+  }
+
+  function poll() {
+    let size = 32;
+    const items = [];
+    for (const item of queue) {
+      if (items.length >= limits.batchItems || size + item.size + 1 > limits.batchBytes) break;
+      items.push(item.text);
+      size += item.size + 1;
+    }
+    const result = '{"ok":true,"data":{"items":[' + items.join(",") + ']}}';
+    for (const item of queue.splice(0, items.length)) used -= item.size;
+    return result;
+  }
+
+  function run(text) {
+    if (closed) return failure("UNAVAILABLE");
+    if (text === '"defold-minigame:probe"') return '{"brand":"defold-minigame","abi":2}';
+    if (typeof text !== "string" || text[0] !== "{") throw new Error("Arbitrary scripts are disabled");
+    if (text.length > limits.requestBytes || bytes(text) > limits.requestBytes) return failure("TOO_LARGE");
+    let msg;
+    try { msg = JSON.parse(text); } catch (_) { return failure("INVALID_ARGUMENT"); }
+    if (msg.v !== 2) return failure("ABI_MISMATCH");
+    const { op, method, args, id } = msg;
+    const fields = shapes.get(op);
+    if (!fields || !valid(msg) || Object.keys(msg).length !== fields.length + 2 ||
+        fields.some((key) => !Object.prototype.hasOwnProperty.call(msg, key)) ||
+        (fields.includes("id") && (!Number.isSafeInteger(id) || id < 1))) return failure("INVALID_ARGUMENT");
+    if (op === "poll") return poll();
+    if (op === "stop") { stop(id); return accepted; }
+    if (!object(args) || typeof method !== "string") return failure("INVALID_ARGUMENT");
+    const service = methods.get(method);
+    if (!service) return failure("UNSUPPORTED");
+    if (service.op !== op || Object.keys(args).length) {
+      return failure("INVALID_ARGUMENT");
+    }
+    if (op === "query" || op === "command") {
+      try {
+        const data = service.call(args, limits);
+        if (op === "command") return accepted;
+        if (!valid(data, 1)) return failure("HOST_ERROR");
+        const result = success(data);
+        return bytes(result) <= limits.resultBytes ? result : failure("TOO_LARGE");
+      } catch (_) { return failure(op === "command" ? "OUTCOME_UNKNOWN" : "HOST_ERROR"); }
+    }
+    if (id <= lastId) return failure("INVALID_ARGUMENT");
+    const max = op === "request" ? limits.requests : limits.subscriptions;
+    if (Array.from(pending.values()).filter((entry) => entry.op === op).length >= max ||
+        queue.length + pending.size >= limits.queueItems ||
+        used + (pending.size + 1) * terminalBytes > limits.queueBytes) return failure("BUSY");
+    lastId = id;
+    const entry = { op };
+    pending.set(id, entry);
+    try {
+      const cleanup = service.call(args, (data, code) => deliver(id, data, code));
+      if (typeof cleanup === "function") {
+        if (pending.has(id)) entry.cleanup = cleanup;
+        else cleanup();
+      }
+    } catch (_) {
+      if (op === "subscribe") { stop(id); return failure("HOST_ERROR"); }
+      deliver(id, null, "HOST_ERROR");
+    }
+    return accepted;
+  }
+
+  return {
+    run,
+    close() {
+      closed = true;
+      for (const id of pending.keys()) remove(id);
+      queue = [];
+      used = 0;
+    },
+  };
+}

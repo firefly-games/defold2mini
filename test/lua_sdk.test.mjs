@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 
+import { MiniGameExporter } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
@@ -37,7 +38,7 @@ function runLua({ mode, scenario, answer, onSignal, env = {} }) {
         }
       } else if (line.startsWith("~")) {
         const millis = Number(line.slice(1));
-        if (millis < 0) { onSignal(); reply("done"); } else setTimeout(() => reply("done"), millis);
+        if (millis < 0) { onSignal(millis); reply("done"); } else setTimeout(() => reply("done"), millis);
       } else if (line.startsWith("# ")) {
         logs.push(line.slice(2));
       } else if (line.startsWith("DONE ")) {
@@ -325,4 +326,57 @@ test("the Lua module and the runtime agree on the handshake and the ABI", async 
   assert.ok(lua.includes(`local HANDSHAKE = "${HANDSHAKE_EXPRESSION}"`));
   assert.ok(lua.includes(`local BRAND = "${BRIDGE_BRAND}"`));
   assert.match(lua, new RegExp(`\\nM\\.ABI = ${BRIDGE_ABI_VERSION}\\n`));
+});
+
+test("ABI 2: shared GO/GUI transport through the actual session export", { skip }, async (t) => {
+  const ws = makeWorkspace(t);
+  new MiniGameExporter({ session: true }).export({
+    platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
+    bundleDir: ws.bundleDir, brotliQuality: 4,
+  });
+  let checks = 0;
+  const host = ws.host("wechat", { extendApi(api) {
+    api.checkSession = ({ success, fail }) => {
+      checks++;
+      fail({ errMsg: "session expired" });
+      success();
+      return Promise.reject(new Error("late"));
+    };
+  } });
+  await host.require("game.js").default;
+  let broken = false;
+  let polls = 0;
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_abi2.lua",
+    onSignal(n) {
+      if (n === -1) { host.hide(); host.show(); }
+      else broken = true;
+    },
+    answer(text) {
+      if (text.includes('"op":"poll"')) {
+        polls++;
+        if (broken) return '{"ok":true,"data":{"items":[{"kind":"bad"}]}}';
+      }
+      return host.gameGlobal.__sessionFixture.luaRun(text);
+    },
+  });
+  assertAllPassed(results, 17);
+  assert.equal(polls, 8);
+  assert.equal(checks, 37);
+});
+
+test("ABI 2 caches probe failures and sends no operations to an incompatible host", { skip }, async () => {
+  for (const [mode, response, expected] of [
+    ["native", "", "UNAVAILABLE"],
+    ["bridge", "defold-minigame:probe", "UNAVAILABLE"],
+    ["bridge", '{"brand":"defold-minigame","abi":1}', "ABI_MISMATCH"],
+  ]) {
+    const calls = [];
+    const { results } = await runLua({
+      mode, scenario: "scenario_abi2_probe.lua", env: { EXPECTED: expected },
+      answer(text) { calls.push(text); return response; },
+    });
+    assertAllPassed(results, 2);
+    assert.deepEqual(calls, mode === "native" ? [] : ['"defold-minigame:probe"']);
+  }
 });

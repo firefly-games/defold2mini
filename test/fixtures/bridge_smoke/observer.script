@@ -1,0 +1,21 @@
+local status = require "status"
+local sdk = require "minigame.sdk"
+
+function init(self)
+    status.proxy = "INIT"
+    self.subscription = assert(sdk.subscribe(self, "lifecycle.changed", {}, function(owner, event, err)
+        assert(owner == self and not err)
+        if not event.visible then
+            status.proxy = status.paused and "PAUSED OK" or "RESUME OK"
+            sdk.detach(self)
+        end
+    end))
+end
+
+function on_message(self, id, data, sender)
+    sdk.on_message(self, id, data, sender)
+end
+
+function final(self)
+    sdk.detach(self)
+end

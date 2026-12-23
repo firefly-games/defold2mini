@@ -1,0 +1,14 @@
+local sdk = require "minigame.sdk"
+
+function init(self)
+    sdk._attach()
+    self.registered = true
+end
+
+function update(self, dt)
+    if self.registered then sdk._update(dt) end
+end
+
+function final(self)
+    if self.registered then sdk._shutdown() end
+end

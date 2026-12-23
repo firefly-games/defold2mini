@@ -114,7 +114,7 @@ export class SessionEngine {
     }).catch(fail);
   }
 
-  run(files) {
+  run(files, runScript) {
     const { config, adapter, boot } = this;
 
     return new Promise((resolve, reject) => {
@@ -167,7 +167,7 @@ export class SessionEngine {
           }
         }),
         cancelAnimationFrame: adapter.cancelAnimationFrame,
-        runScript() { throw new Error("Script execution is disabled in session exports"); },
+        runScript,
 
         configure: (dm) => {
           if (dm.generation !== "session") throw new Error("Expected session loader");

@@ -216,6 +216,7 @@ class BrowserEnvironment {
         if (snapshot) {
           snapshot.visible = false;
           snapshot.version += 1;
+          if (snapshot.notify) snapshot.notify();
         }
         this.touchInput.cancelAll();
         this.document.hidden = true;
@@ -230,6 +231,7 @@ class BrowserEnvironment {
           snapshot.visible = true;
           snapshot.latest = options || {};
           snapshot.version += 1;
+          if (snapshot.notify) snapshot.notify();
         }
         this.document.hidden = false;
         this.document.visibilityState = "visible";

@@ -1,0 +1,10 @@
+[project]
+title = BridgeSmoke
+version = 1.0
+
+[bootstrap]
+main_collection = /main.collectionc
+
+[display]
+width = 540
+height = 960

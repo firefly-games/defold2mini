@@ -1,0 +1,3 @@
+script: "/view.gui_script"
+fonts { name: "default" font: "/builtins/fonts/default.font" }
+material: "/builtins/materials/gui.material"
