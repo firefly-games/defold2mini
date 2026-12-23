@@ -5,7 +5,7 @@
 Complete reference for CLI options, platform differences, runtime behavior (saves, audio, input, display, network, subpackages), and troubleshooting. For a first export, see the [quick start](quick-start.md).
 
 > [!WARNING]
-> **v0.2.0 is experimental.** Start-up, rendering, touch, saves, subpackages, and the Lua SDK ran on all three platforms (WeChat/Douyin DevTools and iOS/Android devices across WeChat, Douyin, and TikTok; sound on WeChat and Douyin) using this repository's test app. Verify features marked untested in [Compatibility](#14-compatibility) with your own game.
+> **v0.3.0 is experimental.** Start-up, rendering, touch, saves, subpackages, and the Lua SDK ran on all three platforms (WeChat/Douyin DevTools and iOS/Android devices across WeChat, Douyin, and TikTok; sound on WeChat and Douyin) using this repository's test app. Verify features marked untested in [Compatibility](#14-compatibility) with your own game.
 
 ## 1. Requirements
 
@@ -139,7 +139,7 @@ TikTok is not a Douyin alias: its entry, config, and namespace differ, and the h
 1. Add the matching release URL to `game.project` **Dependencies** and run **Project > Fetch Libraries**:
 
    ```text
-   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
+   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.3.0.zip
    ```
 
 2. Place `/minigame/minigame.go` in your bootstrap collection (or call `minigame.update()` every frame yourself).

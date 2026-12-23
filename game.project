@@ -1,6 +1,6 @@
 [project]
 title = Defold Mini Game API Tests
-version = 0.2.0
+version = 0.3.0
 
 [bootstrap]
 main_collection = /example/main.collectionc

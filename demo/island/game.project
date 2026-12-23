@@ -1,7 +1,7 @@
 [project]
 title = PinchAnIsland
 version = 0.1.0
-dependencies#0 = https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.2.0.zip
+dependencies#0 = https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.3.0.zip
 
 [bootstrap]
 main_collection = /main/main.collectionc
