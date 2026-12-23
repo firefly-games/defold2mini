@@ -145,7 +145,8 @@ test("the skill's platform table says what the matrix says", () => {
 test("the Claude Code plugin is this repository, with the skill in it", () => {
   const plugin = JSON.parse(read(".claude-plugin/plugin.json"));
   const marketplace = JSON.parse(read(".claude-plugin/marketplace.json"));
-  assert.equal(plugin.name, pkg.name);
+  // The npm package is scoped (@firefly-games/defold2mini); the plugin and skill name match the folder.
+  assert.equal(plugin.name, basename(SKILL_DIR));
   assert.equal(plugin.version, matrix.toolVersion, "a release moves the plugin's version, which is what gives its users the update");
   assert.equal(plugin.license, pkg.license);
   assert.equal(plugin.repository, repository);

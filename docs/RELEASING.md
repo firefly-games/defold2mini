@@ -191,8 +191,19 @@ under `hostRuns` with its channel and does not verify a released version.
 ```bash
 git tag v<version>
 git push origin v<version>
-gh release create v<version> --title "v<version>" --notes-file <notes>
 ```
+
+Pushing a `v*` tag triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which:
+
+1. Runs `npm ci`, `REQUIRE_LUA=1 ./scripts/test.sh`, and `npm pack --dry-run`.
+2. Creates the GitHub Release with generated notes using the built-in `GITHUB_TOKEN` (if it does not already exist).
+3. Publishes `@firefly-games/defold2mini` to npm **only once configured** (skipped cleanly until then).
+
+### Enabling npm publishing (`@firefly-games/defold2mini`)
+
+1. Register an account on [npmjs.com](https://www.npmjs.com/) and create the `firefly-games` organization (or scope matching `@firefly-games/defold2mini`).
+2. Either configure **Trusted Publishing** (OIDC) on npmjs.com pointing at `firefly-games/defold2mini` / workflow `release.yml` and set repository variable `ENABLE_NPM_PUBLISH=true`, **or** add an automation token as repository secret `NPM_TOKEN`.
+3. Once published, users can run `npx --yes @firefly-games/defold2mini@<version> export ...` (the CLI binary name remains `defold-minigame`).
 
 Tag the commit CI passed on. GitHub builds the source archive of a tag by
 itself, and that archive is what a Defold project depends on, so there is no

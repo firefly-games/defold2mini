@@ -1,8 +1,11 @@
 {
-  "name": "defold-minigame",
+  "name": "@firefly-games/defold2mini",
   "version": "0.3.0",
   "description": "Export Defold HTML5 bundles as WeChat, Douyin, and TikTok mini games.",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/firefly-games/defold2mini.git"
