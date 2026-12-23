@@ -5,6 +5,7 @@ function registerPayment(methods, api, platform) {
   if (!pay) return;
   const submitted = new Set();
   const trades = new Set();
+  const tradeId = (options) => platform === "tiktok" ? options.trade_order_id : options.orderId;
   function validOptions(options) {
     if (!record(options)) return false;
     if (platform === "tiktok") return matches(options, { trade_order_id: nonempty });
@@ -23,7 +24,7 @@ function registerPayment(methods, api, platform) {
     op: "request",
     check(args) {
       if (!matches(args, { orderId: (id) => nonempty(id) && id.length <= 128, options: validOptions })) return INVALID;
-      if (submitted.has(args.orderId) || (platform === "tiktok" && trades.has(args.options.trade_order_id))) {
+      if (submitted.has(args.orderId) || trades.has(tradeId(args.options))) {
         return "OUTCOME_UNKNOWN";
       }
       if (submitted.size >= 256) return "BUSY";
@@ -31,7 +32,7 @@ function registerPayment(methods, api, platform) {
     call({ orderId, options }, send) {
       // Never evict a submitted order to make room for another attempt.
       submitted.add(orderId);
-      if (platform === "tiktok") trades.add(options.trade_order_id);
+      if (tradeId(options)) trades.add(tradeId(options));
       return invoke(pay, options, send, () => ({ orderId, requiresVerification: true }), "OUTCOME_UNKNOWN", 120000);
     },
   });
@@ -81,13 +82,14 @@ export function registerTransactions(methods, { api, platform }) {
         unit = adUnitId;
         try {
           if (!ad || !ad.show || !ad.onClose) throw new Error("Missing rewarded API");
-          const source = ad;
-          onClose = (result) => {
-            if (ad === source) finish(active, { completed: !!result && result.isEnded === true });
+          // Hosts may recycle the very same native object for a new registration.
+          const close = (result) => {
+            if (ad && close === onClose) finish(active, { completed: !!result && result.isEnded === true });
           };
+          onClose = close;
           onError = () => {
             // An error alone does not prove native presentation has ended.
-            if (ad === source && active && active.send) active.send(null, "HOST_ERROR");
+            if (ad && close === onClose && active && active.send) active.send(null, "HOST_ERROR");
           };
           ad.onClose(onClose);
           if (ad.onError) ad.onError(onError);

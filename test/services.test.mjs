@@ -317,3 +317,28 @@ test("services: old native callbacks cannot complete a replacement ad", async (t
   old[1]({ isEnded: false });
   assert.deepEqual(client.poll().map((item) => item.data.completed), [false]);
 });
+
+test("services: a recycled native object cannot route an old close into a new placement", async (t) => {
+  const callbacks = [];
+  const ad = { show() {}, onClose(fn) { callbacks.push(fn); }, offClose() {}, destroy() {} };
+  const client = await project(t, "wechat")((api) => { api.createRewardedVideoAd = () => ad; });
+  assert.ok(client.request("ads.rewarded.show", { adUnitId: "a" }).ok);
+  callbacks[0]({ isEnded: false });
+  client.poll();
+  await client.host.settle();
+  assert.ok(client.request("ads.rewarded.show", { adUnitId: "b" }).ok);
+  callbacks[0]({ isEnded: true });
+  callbacks[1]({ isEnded: false });
+  assert.deepEqual(client.poll().map((item) => item.data.completed), [false]);
+});
+
+test("services: changing a local order id cannot resubmit a Douyin platform order", async (t) => {
+  let submitted = 0;
+  const client = await project(t, "douyin")((api) => {
+    api.requestGamePayment = () => { submitted++; throw new Error("unknown"); };
+  });
+  const options = { mode: "game", buyQuantity: 1, orderId: "same" };
+  assert.ok(client.request("payment.request", { orderId: "a", options }).ok);
+  assert.equal(client.request("payment.request", { orderId: "b", options }).ok, false);
+  assert.equal(submitted, 1);
+});
