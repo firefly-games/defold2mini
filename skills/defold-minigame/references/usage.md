@@ -197,6 +197,8 @@ minigame.get_game_club_data({ { type = 1 }, { type = 4 } }, function(res, err) .
 
 For WeChat ads: newly created WeChat Banner ad slots are upgraded to Native Template Ads (`create_custom_ad()`), while `create_banner_ad()` remains for legacy WeChat Banner units and Douyin. Standard WeChat mini games enable Cover Ads ("封面广告", splash ads) in the MP console with no frontend JS API; use `create_custom_ad()` or `create_interstitial_ad()` for in-game launch ads, or `create_splash_ad()` on hosts that expose `createSplashAd`.
 
+Ad layering notes: host ads and `create_game_club_button()` render in the client's native overlay layer above the game's WebGL canvas (independent of Defold's draw order). Keep `BannerAd` and `CustomAd` clear of interactive buttons using `get_system_info()` / `safeArea` / `on_resize`. Before calling `show()` on a full-screen ad (`create_rewarded_video_ad()` or `create_interstitial_ad()`), hide visible partial overlays (`BannerAd`, `CustomAd`, `GameClubButton`), dismiss the trigger popup, and cover the canvas with an opaque black mask (on Android, interactive/playable rewarded video ads can briefly expose the canvas through a transparent middle container); remove the mask and resume gameplay in the close/error callback.
+
 ### Payment
 
 ```lua

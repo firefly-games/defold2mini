@@ -195,6 +195,8 @@ minigame.get_game_club_data({ { type = 1 }, { type = 4 } }, function(res, err) .
 
 微信广告说明：微信后台新建的 Banner 广告位已自动升级为原生模板广告，请使用 `create_custom_ad()`（`create_banner_ad()` 保留用于存量微信 Banner 位及抖音）；微信“封面广告”（开屏广告）在公众平台后台一键开通、无前端 API，游戏内自控启动广告可使用 `create_custom_ad()` 或 `create_interstitial_ad()`，若宿主提供 `createSplashAd` 可直接调用 `create_splash_ad()`。
 
+广告层级与防穿帮建议：宿主广告与 `create_game_club_button()` 位于客户端原生覆盖层，层级始终高于游戏主 WebGL 画布（与 Defold 内部 `order` 无关）。放置 `BannerAd` / `CustomAd` 时应结合 `get_system_info()`、`safeArea` 与 `on_resize` 避开交互按钮；拉起全屏激励视频或插屏广告前，建议先隐藏在屏的 `BannerAd` / `CustomAd` / `GameClubButton`，同时关闭触发弹窗并叠加一层不透明纯黑遮罩（避免 Android 互动/拼图类激励视频中间容器加载或合成异常时透出游戏按钮），待广告关闭或失败回调后再撤去遮罩继续游戏。
+
 ### 支付
 
 ```lua
