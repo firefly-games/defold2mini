@@ -237,3 +237,29 @@ test("releasing a handle unsubscribes its host event listeners", (t) => {
   for (const fn of listeners) fn({ n: 2 });
   assert.deepEqual(poll(), []);
 });
+
+test("nested property get/set mutates sub-objects like ad.style and rejects prototype paths", (t) => {
+  const { send, host } = setup(t);
+  let lastTop = 0;
+  host.api.createStyled = () => ({
+    style: {
+      left: 10,
+      get top() { return lastTop; },
+      set top(value) { lastTop = value; },
+      get realWidth() { return 320; },
+      get realHeight() { return 100; },
+    },
+  });
+
+  assert.equal(send({ op: "new", api: "createStyled", handle: "s1" }).ok, true);
+  assert.deepEqual(send({ op: "get", handle: "s1", prop: "style.left" }), { ok: true, data: 10 });
+  assert.deepEqual(send({ op: "get", handle: "s1", prop: "style.realWidth" }), { ok: true, data: 320 });
+  assert.deepEqual(send({ op: "set", handle: "s1", prop: "style.top", value: 480 }), { ok: true });
+  assert.equal(lastTop, 480);
+  assert.deepEqual(send({ op: "get", handle: "s1", prop: "style.top" }), { ok: true, data: 480 });
+
+  for (const bad of ["", "__proto__.polluted", "style.constructor", "constructor", "missing.top"]) {
+    assert.equal(send({ op: "set", handle: "s1", prop: bad, value: 1 }).ok, false, `must reject set '${bad}'`);
+    assert.equal(send({ op: "get", handle: "s1", prop: bad }).ok, false, `must reject get '${bad}'`);
+  }
+});

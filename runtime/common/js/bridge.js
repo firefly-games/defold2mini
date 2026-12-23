@@ -41,6 +41,29 @@ const BLOCKED_APIS = {
   },
 };
 
+const FORBIDDEN_PROPS = new Set(["__proto__", "constructor", "prototype"]);
+
+function resolvePropertyOwner(target, prop) {
+  if (typeof prop !== "string" || prop === "") return { error: "a property name is required" };
+  if (!prop.includes(".")) {
+    if (FORBIDDEN_PROPS.has(prop)) return { error: `property '${prop}' cannot be accessed` };
+    return { owner: target, key: prop };
+  }
+  const parts = prop.split(".");
+  let owner = target;
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    const segment = parts[index];
+    if (!segment || FORBIDDEN_PROPS.has(segment)) return { error: `property '${prop}' cannot be accessed` };
+    owner = owner[segment];
+    if (owner == null || (typeof owner !== "object" && typeof owner !== "function")) {
+      return { error: `property '${parts.slice(0, index + 1).join(".")}' is not an object` };
+    }
+  }
+  const key = parts[parts.length - 1];
+  if (!key || FORBIDDEN_PROPS.has(key)) return { error: `property '${prop}' cannot be accessed` };
+  return { owner, key };
+}
+
 function formatError(error) {
   if (error == null) return "unknown error";
   if (typeof error === "string") return error;
@@ -365,8 +388,10 @@ class MiniGameBridge {
       get(command) {
         const resolved = self._resolveHandle(command.handle);
         if (resolved.error) return self._fail(resolved.error);
+        const path = resolvePropertyOwner(resolved.target, command.prop);
+        if (path.error) return self._fail(path.error);
         try {
-          return self._ok(resolved.target[command.prop]);
+          return self._ok(path.owner[path.key]);
         } catch (error) {
           return self._fail(formatError(error));
         }
@@ -375,8 +400,10 @@ class MiniGameBridge {
       set(command) {
         const resolved = self._resolveHandle(command.handle);
         if (resolved.error) return self._fail(resolved.error);
+        const path = resolvePropertyOwner(resolved.target, command.prop);
+        if (path.error) return self._fail(path.error);
         try {
-          resolved.target[command.prop] = fromWire(command.value);
+          path.owner[path.key] = fromWire(command.value);
         } catch (error) {
           return self._fail(formatError(error));
         }
