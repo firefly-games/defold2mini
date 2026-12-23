@@ -380,3 +380,17 @@ test("ABI 2 caches probe failures and sends no operations to an incompatible hos
     assert.deepEqual(calls, mode === "native" ? [] : ['"defold-minigame:probe"']);
   }
 });
+
+test("ABI 2 rejects undeclared error fields and stops sending after a broken reply", { skip }, async () => {
+  let calls = 0;
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_abi2_probe.lua", env: { EXPECTED: "PROTOCOL_ERROR" },
+    answer() {
+      calls++;
+      return calls === 1 ? '{"brand":"defold-minigame","abi":2}'
+        : '{"ok":false,"error":{"code":"BUSY","message":"busy","unexpected":true}}';
+    },
+  });
+  assertAllPassed(results, 2);
+  assert.equal(calls, 2);
+});

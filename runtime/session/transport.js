@@ -70,7 +70,7 @@ export function createTransport(methods) {
         ? { kind: "event", id, data } : { kind: "result", id, ok: true, data });
       const size = bytes(text);
       if (size > limits.resultBytes) code = "TOO_LARGE";
-      if (queue.length + pending.size + Number(stream) > limits.queueItems ||
+      else if (queue.length + pending.size + Number(stream) > limits.queueItems ||
           used + size + (pending.size - Number(!stream)) * terminalBytes > limits.queueBytes) {
         code = "BUSY";
       }

@@ -61,7 +61,10 @@ local function fields(value, expected)
 end
 
 local function is_error(err)
-    return type(err) == "table" and type(err.code) == "string" and type(err.message) == "string"
+    if type(err) ~= "table" or type(err.code) ~= "string" or err.code == ""
+        or type(err.message) ~= "string" then return false end
+    if err.hostCode == nil then return fields(err, 2) end
+    return fields(err, 3) and (type(err.hostCode) == "string" or type(err.hostCode) == "number")
 end
 
 local function broken(op)

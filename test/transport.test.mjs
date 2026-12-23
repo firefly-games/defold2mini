@@ -116,3 +116,13 @@ test("wire limits count the envelope, UTF-8 bytes, nesting and active subscripti
   assert.equal(stream[1].error.code, "HOST_ERROR");
   assert.ok(call(subscribe(12)).ok);
 });
+
+test("an oversized completion keeps its reserved TOO_LARGE error under byte pressure", () => {
+  const { call, callbacks, poll } = setup();
+  assert.ok(call(request(1)).ok);
+  assert.ok(call(subscribe(2)).ok);
+  for (let i = 0; i < 16; i++) callbacks[1]("a".repeat(3900));
+  callbacks[0]("界".repeat(1500));
+  const items = Array.from({ length: 6 }, poll).flat();
+  assert.equal(items.find((item) => item.id === 1).error.code, "TOO_LARGE");
+});
