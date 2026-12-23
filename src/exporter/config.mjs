@@ -165,6 +165,10 @@ export class ExportConfig {
     const persistence = String(options.persistence || "auto");
     if (!PERSISTENCE.has(persistence)) throw new ExportError(`unknown persistence mode '${persistence}'`);
 
+    if (platform.name === "tiktok" && persistence === "fs") {
+      throw new ExportError("TikTok forbids --persistence fs. Use storage, auto or off.");
+    }
+
     let pixelRatio = options.pixelRatio === undefined ? "auto" : options.pixelRatio;
     if (pixelRatio !== "auto") {
       pixelRatio = Number(pixelRatio);

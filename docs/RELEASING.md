@@ -79,6 +79,8 @@ node scripts/devtools_probe.mjs collect --label apitest --out <evidence folder> 
 node scripts/devtools_probe.mjs remove --project <project>
 ```
 
+Use a distinct label and an empty evidence folder per launch. Wait for the finished marker. Keep the first run and the restart separate. Leave existing or edited scripts intact.
+
 Confirm engine_running, a visible frame, GO and GUI delivery, and increasing KV and SAVE counters. Record account status separately. Test content with demo/startup and the content_smoke overlay in separate builds.
 
 - A project path the tool has not seen opens in tourist mode, where

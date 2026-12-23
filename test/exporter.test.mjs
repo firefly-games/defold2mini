@@ -447,11 +447,11 @@ test("the developer tool's project files keep what the tool wrote into them", (t
   workspace.export("douyin", { force: true });
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), written);
 
-  // A file that is no longer JSON cannot be kept; the export says that it replaced it.
+  // A partial developer-tool write must survive re-export.
   writeFileSync(file, "{ broken");
-  const replaced = workspace.export("douyin");
-  assert.ok(replaced.warnings.some((warning) => /project\.config\.json was not valid JSON and was written anew/.test(warning)), replaced.warnings.join("; "));
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), written);
+  assert.throws(() => workspace.export("douyin"), /invalid project.config.json/);
+  assert.equal(readFileSync(file, "utf8"), "{ broken");
+  writeFileSync(file, JSON.stringify(written));
 
   // The rest of the export is still guarded.
   writeFileSync(join(output, "game.json"), "{}");
@@ -648,4 +648,33 @@ test("OS metadata files (macOS and Windows) do not block fresh or repeat exports
   writeFileSync(join(out, "js", "Thumbs.db"), "");
   writeFileSync(join(out, "js", "desktop.ini"), "");
   workspace.export("wechat");
+});
+
+test("TikTok rejects unsafe persistence before publishing", (t) => {
+  const ws = makeWorkspace(t);
+  assert.throws(() => ws.export("tiktok", { persistence: "fs" }), /TikTok/);
+  assert.ok(!existsSync(ws.outputDir("tiktok")));
+});
+
+for (const platform of ["douyin", "tiktok"]) {
+  test(platform + " counts retained main-package files", (t) => {
+    const ws = makeWorkspace(t);
+    const first = ws.export(platform);
+    const file = join(ws.outputDir(platform), "extra.bin");
+    writeFileSync(file, Buffer.alloc(first.sizes.limits.main));
+    assert.throws(() => ws.export(platform), /main package/);
+    assert.equal(readFileSync(file).length, first.sizes.limits.main);
+  });
+}
+
+test("an inconsistent manifest cannot claim user folders even with force", (t) => {
+  const ws = makeWorkspace(t);
+  const { manifest, outputDir } = ws.export("wechat");
+  const dir = join(outputDir, "notes");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "keep.txt"), "mine");
+  manifest.managed.push("notes");
+  writeFileSync(join(outputDir, MANIFEST_NAME), JSON.stringify(manifest));
+  assert.throws(() => ws.export("wechat", { force: true }), /manifest/);
+  assert.equal(readFileSync(join(dir, "keep.txt"), "utf8"), "mine");
 });

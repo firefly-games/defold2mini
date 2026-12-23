@@ -62,7 +62,7 @@ Exit codes: `0` success, `1` export refused (reason + hint), `2` CLI usage error
 | `--pixel-ratio <auto\|n>` | `auto` | Canvas pixel ratio (`auto` uses device ratio when `display.high_dpi` is set, else `1`) |
 | `--max-pixel-ratio <n>` | project `html5.max_pixel_ratio`, else `2` | Cap for automatic pixel ratio |
 | `--engine-audio <auto\|on\|off>` | `auto` | Engine Web Audio mixer (`auto` disables on TikTok) |
-| `--persistence <auto\|fs\|storage\|off>` | `auto` | Save backend (`auto` uses `storage` on TikTok, `fs` elsewhere) |
+| `--persistence <auto\|fs\|storage\|off>` | `auto` | Save backend (`auto` uses `storage` on TikTok, `fs` elsewhere. TikTok rejects explicit `fs`) |
 | `--assets <dir>` | none | Copy loose files into `assets/` (counts toward main package) |
 | `--subpackage <name>=<dir>` | none | Ship a folder as a loadable subpackage (repeatable; see [section 12](#12-package-size-and-subpackages)) |
 | `--boot-layout <layout>` | `engine-subpackage` | WeChat also supports `main` (places WASM + Base archive in main package `boot/`) |
@@ -212,6 +212,8 @@ The exporter intentionally does not hardcode engine trimming because it triggers
 
 
 ## 13. Exporting again
+
+All targets count retained files against package limits. Repair invalid project JSON before exporting. A manifest with inconsistent ownership is refused even with `--force`.
 
 Re-exporting into the same folder is transactional:
 

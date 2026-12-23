@@ -150,7 +150,7 @@ export class MiniGameExporter {
       files: tree.files,
       force: config.force,
       shared: PROJECT_FILES,
-      checkSidecars: platform.name === "wechat" ? (bytes) => {
+      checkSidecars: (bytes) => {
         this.#sizeGuard.enforce(sizes, config, bytes);
         if (bytes > 0) {
           sizes.sidecars = bytes;
@@ -159,7 +159,7 @@ export class MiniGameExporter {
           sizes.total += bytes;
           warnings.push(`package size estimates include ${formatBytes(bytes)} of retained files outside declared subpackages`);
         }
-      } : undefined,
+      },
       manifest: {
         toolVersion: matrix.toolVersion,
         bridgeAbi: matrix.bridgeAbi,

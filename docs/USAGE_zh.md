@@ -60,7 +60,7 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 | `--pixel-ratio <auto\|数值>` | `auto` | 画布像素比（`auto` 在开 `display.high_dpi` 时取设备像素比，否则 `1`） |
 | `--max-pixel-ratio <数值>` | 工程 `html5.max_pixel_ratio`，默认 `2` | `auto` 模式像素比上限 |
 | `--engine-audio <auto\|on\|off>` | `auto` | 引擎 Web Audio 混音器（`auto` 在 TikTok 关闭） |
-| `--persistence <auto\|fs\|storage\|off>` | `auto` | 存档后端（`auto` 在 TikTok 用 `storage`，其余用 `fs`） |
+| `--persistence <auto\|fs\|storage\|off>` | `auto` | 存档后端（`auto` 在 TikTok 用 `storage`，其余用 `fs`，TikTok 禁止显式选择 `fs`） |
 | `--assets <目录>` | 无 | 将散文件复制到 `assets/`（计入主包） |
 | `--subpackage <名字>=<目录>` | 无 | 将目录打包为可按需加载的分包（可重复，见[第 12 节](#12-包体与分包)） |
 | `--boot-layout <布局>` | `engine-subpackage` | 微信还支持 `main`（WASM + Base 归档放主包 `boot/`） |
@@ -210,6 +210,8 @@ node bin/defold-minigame.mjs export ... \
 
 
 ## 13. 重复导出
+
+三平台都计入保留文件大小。共享项目配置 JSON 损坏时先修复再导出。清单所有权与产物列表不一致时，即使传入 `--force` 也停止。
 
 向同一目录重复导出具备事务保障：
 

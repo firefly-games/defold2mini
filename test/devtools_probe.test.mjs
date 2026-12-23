@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { inflateSync } from "node:zlib";
@@ -204,4 +204,42 @@ test("frames are written as valid PNG files and described by how much was drawn"
 test("collecting says clearly when there is nothing to collect", (t) => {
   const workspace = makeWorkspace(t);
   assert.throws(() => collect({ storage: workspace.userDataDir, out: join(workspace.root, "evidence") }), /has the probed project run/);
+});
+
+test("probe never takes over a user script or a hand-edited injection", (t) => {
+  const ws = makeWorkspace(t);
+  const { outputDir: project } = ws.export("wechat");
+  const file = join(project, "dmg-probe.js");
+  writeFileSync(file, "my script");
+  assert.throws(() => inject({ project }), /probe/);
+  assert.throws(() => remove({ project }), /probe/);
+  assert.equal(readFileSync(file, "utf8"), "my script");
+});
+
+test("collect requires an exact label and never mixes evidence from different launches", (t) => {
+  const { root: storage } = makeWorkspace(t);
+  const out = join(storage, "proof");
+  const run = (name) => {
+    const dir = join(storage, "dmg-probe", name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "summary.json"), JSON.stringify({ finished: true }));
+  };
+  run("sample-other-3");
+  assert.throws(() => collect({ storage, out, label: "sample" }), /no run/);
+  run("sample-1");
+  collect({ storage, out, label: "sample" });
+  run("sample-2");
+  assert.throws(() => collect({ storage, out, label: "sample" }), /empty/);
+});
+
+test("edited probe remains intact on reinjection or removal", (t) => {
+  const ws = makeWorkspace(t);
+  const { outputDir: project } = ws.export("wechat");
+  inject({ project });
+  const file = join(project, "dmg-probe.js");
+  const changed = readFileSync(file, "utf8") + "// user edit";
+  writeFileSync(file, changed);
+  assert.throws(() => inject({ project }), /edited probe/);
+  assert.throws(() => remove({ project }), /edited probe/);
+  assert.equal(readFileSync(file, "utf8"), changed);
 });

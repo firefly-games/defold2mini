@@ -167,8 +167,7 @@ export class ProjectConfigContributor {
       existing = null;
     }
     if (!existing || typeof existing !== "object" || Array.isArray(existing)) {
-      warnings.push(`${name} was not valid JSON and was written anew`);
-      return rendered;
+      throw new ExportError(`invalid ${name}. Repair the project file before re-exporting.`);
     }
     const fresh = JSON.parse(rendered);
     const merged = defu(existing, fresh);

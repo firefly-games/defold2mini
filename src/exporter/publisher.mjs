@@ -36,7 +36,24 @@ export class DestinationGuard {
     }
     const valid = manifest && manifest.generator === GENERATOR && manifest.schema === MANIFEST_SCHEMA
       && Array.isArray(manifest.managed) && Array.isArray(manifest.artifacts);
-    return valid ? manifest : { invalid: true };
+    if (!valid) return { invalid: true };
+
+    // Never move a top-level path based on the managed list alone, even with --force.
+    const roots = new Set([MANIFEST_NAME]);
+    const paths = new Set();
+    for (const artifact of manifest.artifacts) {
+      const file = artifact?.path;
+      if (typeof file !== "string" || /[\\:\0]/.test(file) || paths.has(file)
+        || file.split("/").some((part) => !part || part === "." || part === "..")) {
+        throw new ExportError("invalid artifact path in export manifest");
+      }
+      paths.add(file);
+      roots.add(file.split("/")[0]);
+    }
+    if (manifest.managed.length !== roots.size || !manifest.managed.every((name) => roots.delete(name))) {
+      throw new ExportError("export manifest ownership does not match its artifacts");
+    }
+    return manifest;
   }
 
   leftoverSiblings(outputDir) {

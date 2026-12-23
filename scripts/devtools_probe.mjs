@@ -38,7 +38,7 @@ import { Command } from "commander";
 import { PNG } from "pngjs";
 
 import { logger } from "../src/core/logger.mjs";
-import { isMainModule } from "../src/core/meta.mjs";
+import { isMainModule, sha256 } from "../src/core/meta.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MARKER = 'import "./dmg-probe";';
@@ -67,7 +67,23 @@ export function parseStorage(text) {
   return [text.slice(0, split), text.slice(split + 1)];
 }
 
+function checkProbe(project, source) {
+  const path = join(project, "dmg-probe.js");
+  const injected = source.startsWith(MARKER + "\n");
+  if (!existsSync(path)) {
+    if (source.includes(MARKER)) throw new Error("probe entry and script do not match");
+    return false;
+  }
+  const script = readFileSync(path, "utf8");
+  const body = script.slice(script.indexOf("\n") + 1);
+  if (!injected || script !== "// dmg-probe " + sha256(body) + "\n" + body) {
+    throw new Error("refusing to replace or remove an unrecognized or edited probe script");
+  }
+  return true;
+}
+
 export function inject({ project, label = "run", captures, captureFrames = null, touches = [], finishAt, mute = true, lifecycle = false, storage = {}, captureSize = 720 }) {
+  if (!/^[A-Za-z0-9_-]+$/.test(label)) throw new Error("invalid probe label");
   const directory = resolve(project);
   const entry = join(directory, "game.js");
   if (!existsSync(entry) || !existsSync(join(directory, ".defold-mini-game-export.json"))) {
@@ -93,10 +109,12 @@ export function inject({ project, label = "run", captures, captureFrames = null,
   const probe = readFileSync(join(HERE, "devtools", "probe.js"), "utf8");
   const placeholder = /\/\*CONFIG\*\/\{[^\n]*\};/;
   if (!placeholder.test(probe)) throw new Error("scripts/devtools/probe.js has no CONFIG placeholder");
-  writeFileSync(join(directory, "dmg-probe.js"), probe.replace(placeholder, () => `${JSON.stringify(config)};`));
-
   const source = readFileSync(entry, "utf8");
-  if (!source.includes(MARKER)) writeFileSync(entry, `${MARKER}\n${source}`);
+  const injected = checkProbe(directory, source);
+  const body = probe.replace(placeholder, () => JSON.stringify(config) + ";");
+  writeFileSync(join(directory, "dmg-probe.js"), "// dmg-probe " + sha256(body) + "\n" + body,
+    { flag: injected ? "w" : "wx" });
+  if (!injected) writeFileSync(entry, `${MARKER}\n${source}`);
   return config;
 }
 
@@ -106,7 +124,8 @@ export function remove({ project }) {
   const entry = join(directory, "game.js");
   if (!existsSync(entry)) throw new Error(`${directory} has no game.js`);
   const source = readFileSync(entry, "utf8");
-  if (source.startsWith(`${MARKER}\n`)) writeFileSync(entry, source.slice(MARKER.length + 1));
+  if (!checkProbe(directory, source)) return;
+  writeFileSync(entry, source.slice(MARKER.length + 1));
   rmSync(join(directory, "dmg-probe.js"), { force: true });
 }
 
@@ -140,12 +159,16 @@ export function collect({ storage, out, label = "run" }) {
   const root = join(resolve(storage), "dmg-probe");
   if (!existsSync(root)) throw new Error(`${root} does not exist; has the probed project run in the simulator?`);
   const runs = readdirSync(root)
-    .filter((name) => name.startsWith(`${label}-`) && statSync(join(root, name)).isDirectory())
+    .filter((name) => name.startsWith(`${label}-`) && /^\d+$/.test(name.slice(label.length + 1))
+      && statSync(join(root, name)).isDirectory())
     .sort((a, b) => Number(a.slice(label.length + 1)) - Number(b.slice(label.length + 1)));
   if (runs.length === 0) throw new Error(`no run labelled "${label}" in ${root}`);
   const run = runs[runs.length - 1];
   const directory = join(root, run);
   const target = resolve(out);
+  if (existsSync(target) && readdirSync(target).length) {
+    throw new Error("collect requires an empty evidence directory for each launch");
+  }
   mkdirSync(target, { recursive: true });
 
   const result = { run, directory, log: "", summary: null, frames: [] };
