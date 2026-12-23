@@ -175,6 +175,8 @@ test("session: wrong schema and traversal fail before acquiring any canvas", asy
   const { host } = candidate(t, "wechat");
   for (const mutate of [
     (config) => { config.schema = 1; },
+    (config) => { config.persistence = "invalid"; },
+    (config) => { config.wasm.size = 0; },
     (config) => { config.archive[0].pieces[0].path = "engine/archive/../private.bin"; },
     (config) => { config.archive[0].pieces[0].offset = 1; },
   ]) {
@@ -221,13 +223,15 @@ test("session: v0.4.0 storage fixture survives upgrade and a second launch", asy
 test("session: damaged storage is protected from writes", async (t) => {
   const { host } = candidate(t, "tiktok");
   const old = JSON.parse(readFileSync(new URL("./fixtures/session_save_v040.json", import.meta.url)));
-  for (const damage of ["schema", "nextBlobId", "blob"]) {
+  for (const damage of ["schema", "nextBlobId", "blob", "badEncoding", "missingStore"]) {
     const storage = new Map(Object.entries(old));
     const [indexKey, blobKey] = storage.keys();
     if (damage === "blob") storage.delete(blobKey);
+    else if (damage === "badEncoding") storage.set(blobKey, "b2!xk");
     else {
       const index = JSON.parse(storage.get(indexKey));
-      index[damage] = damage === "schema" ? 999 : 1;
+      if (damage === "missingStore") index.stores = {};
+      else index[damage] = damage === "schema" ? 999 : 1;
       storage.set(indexKey, JSON.stringify(index));
     }
     const before = [...storage];

@@ -4,6 +4,10 @@ function validate(target, config) {
     throw new Error("Incompatible session configuration");
   }
   if (target === "tiktok" && config.persistence === "fs") throw new Error("Unsafe TikTok storage mode");
+  if (!["off", "storage", "fs"].includes(config.persistence)) throw new Error("Invalid storage mode");
+  for (const size of [config.wasm.size, config.wasm.packagedSize]) {
+    if (!Number.isSafeInteger(size) || size < 1) throw new Error("Invalid WASM length");
+  }
   const main = config.bootLayout === "main";
   if (main ? target !== "wechat" || config.engineSubpackage !== null
     : config.bootLayout !== "engine-subpackage" || config.engineSubpackage !== "engine") {

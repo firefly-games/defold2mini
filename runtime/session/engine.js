@@ -97,6 +97,7 @@ export class SessionEngine {
         return Promise.reject(new Error(`no host API can load ${path}`));
       }
       const bytes = BinaryCodec.requireBytes(this.runtime.fs.readFileSync(path));
+      if (bytes.length !== this.config.wasm.size) throw new Error("Incorrect WASM length");
       return standard.instantiate(bytes, imports);
     };
 

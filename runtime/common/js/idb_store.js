@@ -64,6 +64,8 @@ function validateIndex(index) {
   if (!dictionary(index) || index.schema !== INDEX_SCHEMA || !dictionary(index.stores) ||
       !Number.isSafeInteger(index.version) || index.version < 1 ||
       !Number.isSafeInteger(index.nextBlobId) || index.nextBlobId < 1) throw new Error("Invalid database index");
+  if (index.version === 21 && (!index.stores.FILE_DATA || !Array.isArray(index.stores.FILE_DATA.indexes)
+      || !index.stores.FILE_DATA.indexes.includes("timestamp"))) throw new Error("Incomplete IDBFS index");
   const ids = new Set();
   for (const store of Object.values(index.stores)) {
     if (!dictionary(store.entries) || !Array.isArray(store.indexes)) throw new Error("Invalid store");
@@ -176,7 +178,9 @@ function createStorageBackend(api, prefix) {
     readBlob(dbKey, id) {
       const text = api.getStorageSync(blobKey(dbKey, id));
       if (typeof text !== "string") return null;
-      return BinaryCodec.decodeBase64(text);
+      const bytes = BinaryCodec.decodeBase64(text);
+      if (BinaryCodec.encodeBase64(bytes) !== text) throw new Error("Invalid stored blob encoding");
+      return bytes;
     },
     writeBlob(dbKey, id, bytes) {
       if (bytes.length > STORAGE_BLOB_WARN_BYTES) {
