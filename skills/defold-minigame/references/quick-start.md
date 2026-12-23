@@ -123,5 +123,5 @@ Start-up failures show a dialog and log `[DefoldMiniGame]` stages to the console
 ## Next
 
 - [Usage guide](usage.md): all CLI options, platform differences, saves, audio, subpackages, FAQ.
-- [Lua SDK reference](api.md): all 49 functions.
+- [Lua SDK reference](api.md): all 54 functions.
 - [Architecture](https://github.com/firefly-games/defold2mini/blob/main/docs/ARCHITECTURE.md): exporter and runtime internals.

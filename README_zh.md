@@ -26,7 +26,7 @@
   <tr>
     <td align="center" width="25%"><h3>官方引擎直出</h3><sub>直接使用 Defold 官方 HTML5 引擎，无需 Emscripten 或自编引擎</sub></td>
     <td align="center" width="25%"><h3>3 个平台</h3><sub>同一份 HTML5 包导出微信、抖音与 TikTok Native</sub></td>
-    <td align="center" width="25%"><h3>49 个 SDK 函数</h3><sub><code>minigame</code> Lua 模块，另可透传宿主任意接口</sub></td>
+    <td align="center" width="25%"><h3>54 个 SDK 函数</h3><sub><code>minigame</code> Lua 模块，另可透传宿主任意接口</sub></td>
     <td align="center" width="25%"><h3>运行时零依赖</h3><sub>导出的小游戏运行时无外部依赖；命令行工具需 Node.js 22+</sub></td>
   </tr>
 </table>

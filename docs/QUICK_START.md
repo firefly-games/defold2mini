@@ -121,5 +121,5 @@ Start-up failures show a dialog and log `[DefoldMiniGame]` stages to the console
 ## Next
 
 - [Usage guide](USAGE.md): all CLI options, platform differences, saves, audio, subpackages, FAQ.
-- [Lua SDK reference](API.md): all 49 functions.
+- [Lua SDK reference](API.md): all 54 functions.
 - [Architecture](ARCHITECTURE.md): exporter and runtime internals.

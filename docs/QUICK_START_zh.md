@@ -121,5 +121,5 @@ ttmg dev
 ## 下一步
 
 - [使用指南](USAGE_zh.md)：全部选项、平台差异、存档、音频、分包与 FAQ。
-- [Lua SDK 参考](API_zh.md)：全部 49 个函数说明。
+- [Lua SDK 参考](API_zh.md)：全部 54 个函数说明。
 - [架构](ARCHITECTURE.md)：导出器与运行时内部设计。

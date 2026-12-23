@@ -26,7 +26,7 @@
   <tr>
     <td align="center" width="25%"><h3>Stock engine</h3><sub>Uses Defold's official HTML5 engine; no Emscripten or custom build</sub></td>
     <td align="center" width="25%"><h3>3 platforms</h3><sub>WeChat, Douyin, and TikTok Native from one HTML5 bundle</sub></td>
-    <td align="center" width="25%"><h3>49 SDK functions</h3><sub><code>minigame</code> Lua module plus pass-through to any host API</sub></td>
+    <td align="center" width="25%"><h3>54 SDK functions</h3><sub><code>minigame</code> Lua module plus pass-through to any host API</sub></td>
     <td align="center" width="25%"><h3>0 runtime deps</h3><sub>Exported mini-game runtime has no external dependencies; CLI needs Node.js 22+</sub></td>
   </tr>
 </table>

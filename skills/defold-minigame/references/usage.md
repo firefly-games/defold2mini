@@ -172,14 +172,30 @@ local safe = minigame.get_safe_area()
 local capsule = minigame.get_menu_button_rect()
 ```
 
-### Rewarded video
+### Ads & Game Club
 
 ```lua
+-- Rewarded video
 local ad = minigame.create_rewarded_video_ad("adunit-xxxxxxxx")
 ad:show(function(ended, err)
     if ended then give_reward() end
 end)
+
+-- Banner ad with auto-refresh and bottom-center alignment
+local banner = minigame.create_banner_ad("adunit-banner", { left = 0, top = 0, width = 300 }, { adIntervals = 30 })
+banner:on_resize(function(res)
+    local info = minigame.get_system_info()
+    banner:set_style({ left = (info.windowWidth - res.width) / 2, top = info.windowHeight - res.height })
+end)
+banner:show()
+
+-- WeChat native template ad (custom ad) & Game Club
+local custom = minigame.create_custom_ad("adunit-custom", { left = 0, top = 80, fixed = true })
+local club = minigame.create_game_club_button({ type = "image", icon = "green", style = { left = 10, top = 76, width = 40, height = 40 } })
+minigame.get_game_club_data({ { type = 1 }, { type = 4 } }, function(res, err) ... end)
 ```
+
+For WeChat ads: newly created WeChat Banner ad slots are upgraded to Native Template Ads (`create_custom_ad()`), while `create_banner_ad()` remains for legacy WeChat Banner units and Douyin. Standard WeChat mini games enable Cover Ads ("封面广告", splash ads) in the MP console with no frontend JS API; use `create_custom_ad()` or `create_interstitial_ad()` for in-game launch ads, or `create_splash_ad()` on hosts that expose `createSplashAd`.
 
 ### Payment
 
@@ -217,7 +233,7 @@ In the editor, desktop, or plain HTML5 builds, `minigame.is_available()` returns
 
 Hosts disable `eval`. The exporter redirects the engine's single `eval` site to the Lua bridge, accepting only `minigame` commands; any other string raises a Lua error.
 
-See the [Lua SDK reference](api.md) for all 49 functions.
+See the [Lua SDK reference](api.md) for all 54 functions.
 
 ## 7. Saves
 

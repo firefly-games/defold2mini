@@ -2,7 +2,7 @@
 
 <!-- 本文件由 scripts/generate_api_docs.mjs 根据 minigame/minigame.lua 的注释生成，不要手工修改。 -->
 
-`minigame` 模块共有 49 个函数。回调约定：第一个参数是结果（失败时为 nil），最后一个参数是错误信息（成功时为 nil）。不在小游戏里时，取值函数返回默认值，回调立即收到 `"not running in a mini game"`。
+`minigame` 模块共有 54 个函数。回调约定：第一个参数是结果（失败时为 nil），最后一个参数是错误信息（成功时为 nil）。不在小游戏里时，取值函数返回默认值，回调立即收到 `"not running in a mini game"`。
 
 ```lua
 local minigame = require "minigame.minigame"
@@ -188,11 +188,33 @@ local minigame = require "minigame.minigame"
 
 ### `minigame.create_interstitial_ad(ad_unit_id)`
 
-插屏广告。ad:show(function(shown, err) ... end)。
+插屏广告。方法：ad:load(cb)、ad:show(cb)、ad:on_load(fn)、ad:on_error(fn)、ad:on_close(fn)、ad:destroy()。
 
-### `minigame.create_banner_ad(ad_unit_id, style)`
+### `minigame.create_banner_ad(ad_unit_id, style, options)`
 
-Banner 广告。style：left、top、width（逻辑像素）。banner:show()、banner:hide()、banner:destroy()。
+Banner 广告。style：left、top、width（逻辑像素）；options：adIntervals（自动刷新间隔，>=30 秒）。方法：banner:show(cb)、banner:hide()、banner:set_style(style)、banner:get_style()、banner:on_load(fn)、banner:on_error(fn)、banner:on_resize(fn)、banner:destroy()。
+
+### `minigame.create_custom_ad(ad_unit_id, style, options)`
+
+原生模板广告（微信 wx.createCustomAd）。style：left、top、width、fixed；options：adIntervals。方法：ad:show(cb)、ad:hide(cb)、ad:is_show()、ad:on_load(fn)、ad:on_error(fn)、ad:on_close(fn)、ad:on_hide(fn)、ad:destroy()。
+
+### `minigame.create_splash_ad(ad_unit_id, options)`
+
+开屏广告（宿主提供 createSplashAd 时调用）。微信标准小游戏的封面广告在公众平台后台一键开通、无前端 API；游戏内启动自控广告请改用 create_custom_ad() 或 create_interstitial_ad()。方法：ad:load(cb)、ad:show(cb)、ad:on_load(fn)、ad:on_error(fn)、ad:on_close(fn)、ad:destroy()。
+
+## 游戏圈（微信）
+
+### `minigame.create_game_club_button(options)`
+
+创建微信游戏圈按钮（wx.createGameClubButton）。options：type（"image"|"text"）、icon（"green"|"white"|"dark"|"light"）、text、image、style、openlink、hasRedDot。方法：button:show()、button:hide()、button:on_tap(fn)、button:set_style(style)、button:get_style()、button:destroy()。
+
+### `minigame.get_game_club_data(data_type_list, callback)`
+
+获取微信游戏圈加密活跃数据（wx.getGameClubData，基础库 2.25.4+）。data_type_list 为 { type = 数值, subKey = 可选字符串 } 数组；callback(result, err) 返回 signature、encryptedData、iv、cloudID。
+
+### `minigame.create_page_manager()`
+
+创建微信开放页面管理器（wx.createPageManager，基础库 3.6.7+），用于按 openlink 打开游戏圈帖子、话题或活动页。方法：pm:load(openlink, cb)、pm:show(cb)、pm:destroy()。
 
 ## 支付
 

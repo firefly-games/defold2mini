@@ -170,14 +170,30 @@ local safe = minigame.get_safe_area()
 local capsule = minigame.get_menu_button_rect()
 ```
 
-### 激励视频
+### 广告与游戏圈
 
 ```lua
+-- 激励视频
 local ad = minigame.create_rewarded_video_ad("adunit-xxxxxxxx")
 ad:show(function(ended, err)
     if ended then give_reward() end
 end)
+
+-- Banner 广告（自动刷新 + 底部居中对齐）
+local banner = minigame.create_banner_ad("adunit-banner", { left = 0, top = 0, width = 300 }, { adIntervals = 30 })
+banner:on_resize(function(res)
+    local info = minigame.get_system_info()
+    banner:set_style({ left = (info.windowWidth - res.width) / 2, top = info.windowHeight - res.height })
+end)
+banner:show()
+
+-- 微信原生模板广告与游戏圈
+local custom = minigame.create_custom_ad("adunit-custom", { left = 0, top = 80, fixed = true })
+local club = minigame.create_game_club_button({ type = "image", icon = "green", style = { left = 10, top = 76, width = 40, height = 40 } })
+minigame.get_game_club_data({ { type = 1 }, { type = 4 } }, function(res, err) ... end)
 ```
+
+微信广告说明：微信后台新建的 Banner 广告位已自动升级为原生模板广告，请使用 `create_custom_ad()`（`create_banner_ad()` 保留用于存量微信 Banner 位及抖音）；微信“封面广告”（开屏广告）在公众平台后台一键开通、无前端 API，游戏内自控启动广告可使用 `create_custom_ad()` 或 `create_interstitial_ad()`，若宿主提供 `createSplashAd` 可直接调用 `create_splash_ad()`。
 
 ### 支付
 
@@ -215,7 +231,7 @@ banner:destroy()
 
 小游戏禁用 `eval`。导出器将引擎唯一一处 `eval` 重定向到 Lua 桥，仅接受 `minigame` 指令，传入其它字符串将抛出 Lua 错误。
 
-全部 49 个函数详见 [Lua SDK 参考](API_zh.md)。
+全部 54 个函数详见 [Lua SDK 参考](API_zh.md)。
 
 ## 7. 存档
 
