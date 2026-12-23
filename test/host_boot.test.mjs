@@ -1,47 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { truncateSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { DEFOLD_RELEASES, DEFOLD_VERSIONS, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
+import { DEFOLD_VERSION, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 
 const sum = (data) => data.reduce((total, byte) => (total + byte) >>> 0, 0);
-
-test("WeChat main layout starts from the main package, then prefetches and stages declared content", async (t) => {
-  const workspace = makeWorkspace(t);
-  const archive = Buffer.from("ZIP boundary fixture");
-  writeFileSync(join(workspace.root, "next.zip"), archive);
-  const config = join(workspace.root, "packages.json");
-  writeFileSync(config, JSON.stringify({
-    subpackages: { next: { archive: "next.zip", prefetch: "after-first-playable" } },
-  }));
-  const host = await workspace.run("wechat", { exportOptions: { bootLayout: "main", packageConfig: config } });
-  assert.equal(host.loader.state, "running");
-  assert.equal(host.count("loadSubpackage"), 0);
-  assert.equal(host.count("preDownloadSubpackage"), 0);
-  assert.deepEqual(host.calls.get("wasm.instantiate"), [["boot/dmengine.wasm.br"]]);
-  const command = (message) => host.lua(message) || [];
-  const waitFor = async (id) => {
-    await host.settle(12);
-    return command({ op: "poll", client: "c1" }).find((event) => event.id === id);
-  };
-  assert.equal(command({ op: "first_playable" }).ok, true);
-  assert.equal(command({ op: "first_playable" }).ok, true);
-  await host.settle(12);
-  assert.equal(host.count("preDownloadSubpackage"), 1);
-  assert.equal(host.count("loadSubpackage"), 0);
-  assert.equal(command({ op: "stage_archive", name: "next", id: "c1:1" }).ok, true);
-  assert.equal((await waitFor("c1:1")).ok, false);
-  command({ op: "call", api: "loadSubpackage", args: { name: "next" }, id: "c1:2" });
-  command({ op: "call", api: "loadSubpackage", args: { name: "next" }, id: "c1:3" });
-  const result = await waitFor("c1:2");
-  assert.equal(result.ok, true);
-  assert.equal(host.count("loadSubpackage"), 1);
-  command({ op: "stage_archive", name: "next", id: "c1:4" });
-  const staged = await waitFor("c1:4");
-  assert.equal(staged.ok, true);
-  assert.deepEqual(Buffer.from(host.loader.engineFS.readFile(staged.data)), archive);
-});
 
 test("a subpackage that never calls back stops with a timeout and clears loading", async (t) => {
   const workspace = makeWorkspace(t);
@@ -49,67 +13,8 @@ test("a subpackage that never calls back stops with a timeout and clears loading
   const host = workspace.host("wechat", { extendApi(api) { api.loadSubpackage = () => ({}); } });
   await assert.rejects(host.start(), /loadSubpackage\('engine'\) failed: timed out/);
   assert.equal(host.state.loading.at(-1).shown, false);
-  assert.equal(host.loader.state, "failed");
+  assert.equal(host.loader, undefined);
 });
-
-test("WeChat versions with worker-only pre-download still load normal packages on demand", async (t) => {
-  const workspace = makeWorkspace(t);
-  const directory = join(workspace.root, "extras");
-  const config = join(workspace.root, "packages.json");
-  mkdirSync(directory);
-  writeFileSync(join(directory, "note.txt"), "on demand");
-  writeFileSync(config, JSON.stringify({
-    subpackages: { extra: { from: "extras", prefetch: "after-first-playable" } },
-  }));
-  const host = await workspace.run("wechat", {
-    exportOptions: { bootLayout: "main", packageConfig: config },
-    hostOptions: { system: { SDKVersion: "3.4.8" } },
-  });
-  host.lua({ op: "first_playable" });
-  host.lua({ op: "call", api: "preDownloadSubpackage", args: { name: "extra", packageType: "normal" }, id: "c1:1" });
-  await host.settle(10);
-  assert.equal(host.count("preDownloadSubpackage"), 0);
-  assert.equal(host.count("loadSubpackage"), 0);
-  host.lua({ op: "call", api: "loadSubpackage", args: { name: "extra" }, id: "c1:2" });
-  await host.settle(10);
-  assert.equal(host.lua({ op: "poll", client: "c1" }).find((entry) => entry.id === "c1:2").ok, true);
-});
-
-for (const prefetchSucceeded of [true, false]) {
-  test(`foreground loading waits for the same package's pre-download (${prefetchSucceeded ? "success" : "failure"})`, async (t) => {
-    const workspace = makeWorkspace(t);
-    const extras = join(workspace.root, "extras");
-    mkdirSync(extras);
-    writeFileSync(join(extras, "note.txt"), "extras");
-    let resolvePrefetch;
-    let loads = 0;
-    const host = await workspace.run("wechat", {
-      exportOptions: { bootLayout: "main", subpackages: [{ name: "extras", dir: extras }] },
-      hostOptions: { extendApi(api) {
-        const loadSubpackage = api.loadSubpackage;
-        api.loadSubpackage = (options) => {
-          loads++;
-          return loadSubpackage(options);
-        };
-        api.preDownloadSubpackage = ({ success, fail }) => {
-          resolvePrefetch = () => {
-            if (prefetchSucceeded) success({}); else fail({ errMsg: "test prefetch failure" });
-          };
-          return {};
-        };
-      } },
-    });
-    host.lua({ op: "call", api: "preDownloadSubpackage", args: { name: "extras", packageType: "normal" }, id: "c1:1" });
-    host.lua({ op: "call", api: "loadSubpackage", args: { name: "extras" }, id: "c1:2" });
-    host.lua({ op: "call", api: "loadSubpackage", args: { name: "extras" }, id: "c1:3" });
-    assert.equal(loads, 0);
-    resolvePrefetch();
-    await host.settle(12);
-    assert.equal(loads, 1);
-    const outcomes = host.lua({ op: "poll", client: "c1" }).map(({ id, ok }) => [id, ok]);
-    assert.deepEqual(outcomes, [["c1:1", prefetchSucceeded], ["c1:2", true], ["c1:3", true]]);
-  });
-}
 
 test("a late WASM result never reaches main after the watchdog", async (t) => {
   const workspace = makeWorkspace(t);
@@ -129,7 +34,7 @@ test("a late WASM result never reaches main after the watchdog", async (t) => {
   release();
   await instantiated;
   await host.settle(10);
-  assert.equal(host.loader.state, "failed");
+  assert.equal(host.loader, undefined);
   assert.equal(host.engine.mainCalled, 0);
 });
 
@@ -142,14 +47,13 @@ test("a truncated fragment of a multi-piece archive is rejected before starting 
   assert.equal(host.count("wasm.instantiate"), 0);
 });
 
-for (const defoldVersion of DEFOLD_VERSIONS) for (const platform of PLATFORMS) {
+for (const defoldVersion of [DEFOLD_VERSION]) for (const platform of PLATFORMS) {
   test(`boots the Defold ${defoldVersion} loader in a simulated ${platform} host`, async (t) => {
     const workspace = makeWorkspace(t, { archiveSize: 6000, defoldVersion });
     const host = await workspace.run(platform);
     const engine = host.engine;
 
     assert.equal(host.loader.state, "running");
-    assert.equal(host.loader.loaderGeneration, DEFOLD_RELEASES[defoldVersion].loaderGeneration);
     assert.equal(engine.mainCalled, 1, "main() runs exactly once");
     assert.deepEqual([...engine.mainArgs], ["--verify-graphics-calls=false"], "the project's engine arguments are kept");
     assert.equal(engine.wasmResult, 41, "the binary was instantiated with the glue's imports");
@@ -180,8 +84,8 @@ for (const defoldVersion of DEFOLD_VERSIONS) for (const platform of PLATFORMS) {
     assert.equal(host.state.contextRequests[0].type, "webgl2");
     assert.equal(host.state.contextRequests[0].attributes.stencil, true, "with the engine's own attributes");
 
-    // From 1.14.1 the engine asks the loader for the display scale; it must be the canvas ratio.
-    assert.equal(engine.displayScale, defoldVersion === "1.14.0" ? null : host.adapter.pixelRatio);
+    // From 1.14.2 the engine asks the loader for the display scale; it must be the canvas ratio.
+    assert.equal(engine.displayScale, host.adapter.pixelRatio);
 
     host.frame(5);
     assert.equal(engine.frames, 5);
@@ -261,7 +165,7 @@ test("TikTok boots although GameGlobal is not the global object", async (t) => {
   const host = await workspace.run("tiktok");
   assert.notEqual(host.gameGlobal, host.global);
   assert.equal(host.adapter.platform, "tiktok");
-  assert.equal(typeof host.gameGlobal.__defoldMiniGameBootEngine, "function");
+  assert.equal(host.gameGlobal.__defoldMiniGameBootEngine, undefined);
   // Nothing the engine needs was written to the global object.
   for (const name of ["window", "document", "navigator", "XMLHttpRequest", "Module", "FS"]) {
     assert.equal(name in host.global, false, `${name} stays out of the global scope`);
@@ -273,11 +177,9 @@ test("a failed subpackage download fails the start with the host's message", asy
   workspace.export("wechat");
   const host = workspace.host("wechat", { failSubpackage: true });
   await assert.rejects(host.start(), /loadSubpackage\('engine'\) failed: loadSubpackage:fail module not found/);
-  assert.equal(host.loader.state, "failed");
+  assert.equal(host.loader, undefined);
   assert.equal(host.state.loading.at(-1).shown, false);
-  assert.equal(host.state.modals.length, 1);
-  assert.equal(host.state.modals[0].title, "启动失败");
-  assert.equal(host.engine, null);
+  assert.equal(host.engine, undefined);
 });
 
 test("a missing engine binary is reported with the path that was tried", async (t) => {
@@ -285,8 +187,8 @@ test("a missing engine binary is reported with the path that was tried", async (
   workspace.export("douyin");
   unlinkSync(join(workspace.outputDir("douyin"), "engine/dmengine.wasm.br"));
   const host = workspace.host("douyin");
-  await assert.rejects(host.start(), /could not be instantiated \(engine\/dmengine\.wasm\.br\).*no such file/);
-  assert.equal(host.loader.state, "failed");
+  await assert.rejects(host.start(), /no such file.*engine\/dmengine\.wasm\.br/);
+  assert.equal(host.loader, undefined);
 });
 
 test("an archive that does not match the export is refused before the engine starts", async (t) => {
@@ -303,8 +205,8 @@ test("an engine that never starts hits the watchdog", async (t) => {
   const workspace = makeWorkspace(t);
   workspace.export("wechat", { startTimeoutMs: 150 });
   const host = workspace.host("wechat", { hangWasm: true });
-  await assert.rejects(host.start(), /did not start within 0 s/);
-  assert.equal(host.loader.state, "failed");
+  await assert.rejects(host.start(), /did not start within 150 ms/);
+  assert.equal(host.loader, undefined);
 });
 
 test("the package runs without a brotli-compressed binary too", async (t) => {
@@ -318,7 +220,7 @@ test("a host without the required capabilities is refused with a clear message",
   const workspace = makeWorkspace(t);
   workspace.export("wechat");
   const host = workspace.host("wechat", { extendApi(api) { delete api.loadSubpackage; } });
-  assert.throws(() => host.boot(), /engine loader is missing required capabilities: subpackage/);
+  await assert.rejects(host.start(), /Missing host method loadSubpackage/);
 });
 
 test("an export for one platform refuses to start on another", async (t) => {
@@ -326,17 +228,16 @@ test("an export for one platform refuses to start on another", async (t) => {
   workspace.export("wechat");
   const host = workspace.host("douyin", { packageDir: workspace.outputDir("wechat") });
   // The boot configuration pins the platform, so the Douyin host has no `wx` to offer.
-  assert.throws(() => host.boot(), /requires a WeChat \(wx\), Douyin \(tt\), or TikTok/);
+  await assert.rejects(host.start(), /Missing host or engine entry/);
 });
 
-for (const defoldVersion of DEFOLD_VERSIONS) {
+for (const defoldVersion of [DEFOLD_VERSION]) {
   test(`an engine whose main() throws is reported as a failed start (Defold ${defoldVersion})`, async (t) => {
     const workspace = makeWorkspace(t, { defoldVersion });
     workspace.export("wechat", { engineArguments: ["--fake-main-throws"] });
     const host = workspace.host("wechat");
     await assert.rejects(host.start(), /engine main\(\) threw/);
-    assert.equal(host.loader.state, "failed");
-    assert.equal(host.state.modals.length, 1);
+    assert.equal(host.loader, undefined);
     assert.equal(host.state.loading.at(-1).shown, false);
     await host.settle();
     host.frame(2);
@@ -344,23 +245,22 @@ for (const defoldVersion of DEFOLD_VERSIONS) {
   });
 }
 
-test("an engine that exits with an error code is not reported as running (Defold 1.14.1)", async (t) => {
-  // The 1.14.1 loader checks the status main() returns; older loaders ignore it.
-  const workspace = makeWorkspace(t, { defoldVersion: "1.14.1" });
+test("an engine that exits with an error code is not reported as running (Defold 1.14.2)", async (t) => {
+  const workspace = makeWorkspace(t, { defoldVersion: "1.14.2" });
   workspace.export("douyin", { engineArguments: ["--fake-exit-code=3"] });
   const host = workspace.host("douyin");
   await assert.rejects(host.start(), /Engine exited with code 3/);
-  assert.equal(host.loader.state, "failed");
+  assert.equal(host.loader, undefined);
 });
 
 test("the project's pixel-ratio bounds apply, and the engine sees the resulting display scale", async (t) => {
-  const workspace = makeWorkspace(t, { defoldVersion: "1.14.1", highDpi: true, maxPixelRatio: 3 });
+  const workspace = makeWorkspace(t, { defoldVersion: "1.14.2", highDpi: true, maxPixelRatio: 3 });
   const host = await workspace.run("wechat");
   assert.equal(host.adapter.pixelRatio, 3);
   assert.equal(host.engine.displayScale, 3);
   assert.deepEqual([host.mainCanvas.width, host.mainCanvas.height], [1170, 2532]);
 
-  const low = makeWorkspace(t, { defoldVersion: "1.14.1", highDpi: true, minPixelRatio: 2 });
+  const low = makeWorkspace(t, { defoldVersion: "1.14.2", highDpi: true, minPixelRatio: 2 });
   const lowHost = await low.run("douyin", { hostOptions: { system: { pixelRatio: 1 } } });
   assert.equal(lowHost.adapter.pixelRatio, 2, "html5.min_pixel_ratio raises a low device ratio");
 });

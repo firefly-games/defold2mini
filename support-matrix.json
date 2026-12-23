@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "toolVersion": "0.4.0",
-  "bridgeAbi": 1,
-  "runtimeSchema": 1,
+  "toolVersion": "0.5.0",
+  "bridgeAbi": 2,
+  "runtimeSchema": 2,
   "outputManifestSchema": 1,
   "requiresCustomEngineBuild": false,
   "platformContracts": {
@@ -26,7 +26,7 @@
         "exportSmoke": "automated",
         "simulatedHost": "automated",
         "devtoolCompile": "verified",
-        "realDevice": "verified"
+        "realDevice": "not-run"
       }
     },
     "douyin": {
@@ -48,8 +48,8 @@
       "validation": {
         "exportSmoke": "automated",
         "simulatedHost": "automated",
-        "devtoolCompile": "verified",
-        "realDevice": "verified"
+        "devtoolCompile": "not-run",
+        "realDevice": "not-run"
       }
     },
     "tiktok": {
@@ -73,76 +73,12 @@
       "validation": {
         "exportSmoke": "automated",
         "simulatedHost": "automated",
-        "devtoolCompile": "verified",
-        "realDevice": "verified"
+        "devtoolCompile": "not-run",
+        "realDevice": "not-run"
       }
     }
   },
   "engines": [
-    {
-      "defoldVersion": "1.14.0",
-      "engineSha1": "d295ed4edff2e49072719835713e625f409849f1",
-      "emscriptenVersion": "4.0.6",
-      "loaderGeneration": "legacy",
-      "variant": "release",
-      "architecture": "wasm-web",
-      "analysedOn": "2026-11-10",
-      "wasm": {
-        "blockingFeatures": [],
-        "features": [
-          "bulkMemory"
-        ],
-        "importedMemory": true,
-        "initialPages": 512,
-        "maximumPages": 32768
-      },
-      "validation": {
-        "staticContract": "verified",
-        "wasmFeatureScan": "verified",
-        "devtool": {
-          "wechat": "not-run",
-          "douyin": "not-run",
-          "tiktok": "not-run"
-        },
-        "realDevice": {
-          "wechat": "not-run",
-          "douyin": "not-run",
-          "tiktok": "not-run"
-        }
-      }
-    },
-    {
-      "defoldVersion": "1.14.1",
-      "engineSha1": "ee283d4dad9fa451dd6399d83602e1dc25133681",
-      "emscriptenVersion": "4.0.6",
-      "loaderGeneration": "session",
-      "variant": "release",
-      "architecture": "wasm-web",
-      "analysedOn": "2026-11-10",
-      "wasm": {
-        "blockingFeatures": [],
-        "features": [
-          "bulkMemory"
-        ],
-        "importedMemory": true,
-        "initialPages": 512,
-        "maximumPages": 32768
-      },
-      "validation": {
-        "staticContract": "verified",
-        "wasmFeatureScan": "verified",
-        "devtool": {
-          "wechat": "verified",
-          "douyin": "verified",
-          "tiktok": "verified"
-        },
-        "realDevice": {
-          "wechat": "verified",
-          "douyin": "verified",
-          "tiktok": "verified"
-        }
-      }
-    },
     {
       "defoldVersion": "1.14.2",
       "engineSha1": "6e41e89fcfe6b560631b4387edbe3740c398f73c",
@@ -178,178 +114,25 @@
   ],
   "hostRuns": [
     {
-      "date": "2026-11-11",
+      "date": "2026-12-24",
       "platform": "wechat",
-      "host": "WeChat DevTools 36.6.0, simulator, base library 3.17.6",
-      "defoldVersion": "1.14.1",
-      "engineSha1": "ee283d4dad9fa451dd6399d83602e1dc25133681",
-      "channel": "stable",
-      "bundle": "the API test app in this repository, built with bob.jar",
-      "checks": [
-        "start-up",
-        "rendering",
-        "touch",
-        "saves",
-        "engine sound",
-        "host audio",
-        "Lua SDK",
-        "subpackages"
-      ],
-      "result": "41 of 41 unattended API tests passed, among them loading a subpackage of the game, reading a file from it and playing a sound from it; the other 15 need a tap or leave the game and were not run",
-      "zh": {
-        "bundle": "本仓库的 API 功能测试应用，用 bob.jar 构建",
-        "result": "41 项自动测试全部通过，其中包括加载游戏自己的分包、读取分包里的文件、播放分包里的声音；另外 15 项需要人点一下或会离开游戏，没有运行"
-      }
-    },
-    {
-      "date": "2026-11-11",
-      "platform": "wechat",
-      "host": "WeChat app on an iPhone and on an Android phone",
-      "devices": [
-        "iOS",
-        "Android"
-      ],
-      "defoldVersion": "1.14.1",
-      "engineSha1": "ee283d4dad9fa451dd6399d83602e1dc25133681",
-      "channel": "stable",
-      "bundle": "the API test app in this repository, built with bob.jar",
-      "checks": [
-        "start-up",
-        "rendering",
-        "touch",
-        "saves",
-        "engine sound",
-        "host audio",
-        "Lua SDK",
-        "subpackages"
-      ],
-      "result": "run by hand by the maintainer, without the probe: on both phones every unattended test passed. Phone models, system versions and the WeChat version were not recorded",
-      "zh": {
-        "bundle": "本仓库的 API 功能测试应用，用 bob.jar 构建",
-        "result": "维护者手动运行，没有用探针：两台手机上自动测试全部通过。机型、系统版本和微信版本没有记录"
-      }
-    },
-    {
-      "date": "2026-11-11",
-      "platform": "douyin",
-      "host": "Douyin DevTools 4.5.7, simulator, mini-game core 4.33.0.1",
-      "defoldVersion": "1.14.1",
-      "engineSha1": "ee283d4dad9fa451dd6399d83602e1dc25133681",
-      "channel": "stable",
-      "bundle": "the API test app in this repository, built with bob.jar",
-      "checks": [
-        "start-up",
-        "rendering",
-        "touch",
-        "saves",
-        "engine sound",
-        "host audio",
-        "Lua SDK",
-        "subpackages"
-      ],
-      "result": "41 of 41 unattended API tests passed, among them loading a subpackage of the game, reading a file from it and playing a sound from it; taps and swipes sent by the tool reached the buttons, and the launch count kept by sys.save survived restarts; the other 15 tests need a tap or leave the game and were not run",
-      "zh": {
-        "bundle": "本仓库的 API 功能测试应用，用 bob.jar 构建",
-        "result": "41 项自动测试全部通过，其中包括加载游戏自己的分包、读取分包里的文件、播放分包里的声音；工具发出的点击和滑动能点到按钮，sys.save 记的启动次数在重启后还在；另外 15 项需要人点一下或会离开游戏，没有运行"
-      }
-    },
-    {
-      "date": "2026-11-11",
-      "platform": "douyin",
-      "host": "Douyin app on an iPhone and on an Android phone",
-      "devices": [
-        "iOS",
-        "Android"
-      ],
-      "defoldVersion": "1.14.1",
-      "engineSha1": "ee283d4dad9fa451dd6399d83602e1dc25133681",
-      "channel": "stable",
-      "bundle": "the API test app in this repository, built with bob.jar",
-      "checks": [
-        "start-up",
-        "rendering",
-        "touch",
-        "saves",
-        "engine sound",
-        "host audio",
-        "Lua SDK",
-        "subpackages"
-      ],
-      "result": "run by hand by the maintainer, without the probe: on both phones every unattended test passed. Phone models, system versions and the Douyin version were not recorded",
-      "zh": {
-        "bundle": "本仓库的 API 功能测试应用，用 bob.jar 构建",
-        "result": "维护者手动运行，没有用探针：两台手机上自动测试全部通过。机型、系统版本和抖音版本没有记录"
-      }
-    },
-    {
-      "date": "2026-11-11",
-      "platform": "tiktok",
-      "host": "TikTok app on an iPhone and on an Android phone, through ttmg dev (ttmg 0.4.5)",
-      "devices": [
-        "iOS",
-        "Android"
-      ],
-      "defoldVersion": "1.14.1",
-      "engineSha1": "ee283d4dad9fa451dd6399d83602e1dc25133681",
-      "channel": "stable",
-      "bundle": "the API test app in this repository, built with bob.jar",
-      "checks": [
-        "start-up",
-        "rendering",
-        "touch",
-        "saves",
-        "Lua SDK",
-        "subpackages"
-      ],
-      "result": "run by hand by the maintainer, without the probe: on both phones the unattended tests ran with one failure, set_share_content, because TikTok has no hook for its share menu (the app now skips that test there); the game's own subpackage loaded, and sys.save wrote to key-value storage and read back. The engine mixer is off on TikTok by default, so engine sound was not part of the run. Phone models, system versions and the TikTok version were not recorded",
-      "zh": {
-        "bundle": "本仓库的 API 功能测试应用，用 bob.jar 构建",
-        "result": "维护者手动运行，没有用探针：两台手机上自动测试只有一项失败，是 set_share_content，原因是 TikTok 没有设置分享菜单内容的接口（测试应用现在会在那里跳过这一项）；游戏自己的分包加载成功，sys.save 写入键值存储后能读回。TikTok 上引擎混音器默认关闭，所以这次没有覆盖引擎声音。机型、系统版本和 TikTok 版本没有记录"
-      }
-    },
-    {
-      "date": "2026-11-11",
-      "platform": "wechat",
-      "host": "WeChat DevTools 36.6.0, simulator, base library 3.17.6",
-      "defoldVersion": "1.14.2",
-      "engineSha1": "8dc9127ea06b17881f0c1227b48c7113fd288f97",
-      "channel": "alpha",
-      "bundle": "four examples from defold.com/examples: sprite/flip, input/mouse_and_touch, file/sys_save_load, sound/music",
-      "checks": [
-        "start-up",
-        "rendering",
-        "touch",
-        "saves",
-        "engine sound"
-      ],
-      "result": "all four ran without an error; touch coordinates and the saved value matched what was expected, and the music was heard",
-      "zh": {
-        "bundle": "defold.com/examples 上的四个示例：sprite/flip、input/mouse_and_touch、file/sys_save_load、sound/music",
-        "result": "四个都运行无报错；触摸坐标和存档的值与预期一致，音乐能听到"
-      }
-    },
-    {
-      "date": "2026-12-23",
-      "platform": "wechat",
-      "host": "WeChat DevTools, simulator, base library 3.18.1",
+      "host": "WeChat DevTools (EXE 2.02.0) simulator, base library 3.18.1",
       "defoldVersion": "1.14.2",
       "engineSha1": "6e41e89fcfe6b560631b4387edbe3740c398f73c",
       "channel": "stable",
-      "bundle": "the API test app in this repository, built with Defold 1.14.2 Bob",
+      "bundle": "M5 example, Bob release, library ZIP and installed npm tarball",
       "checks": [
-        "start-up",
-        "rendering",
-        "touch",
-        "saves",
-        "engine sound",
-        "host audio",
-        "Lua SDK",
-        "subpackages"
+        "startup",
+        "WebGL2",
+        "GO/GUI error delivery",
+        "KV",
+        "sys.save",
+        "both boot layouts"
       ],
-      "result": "45 of 45 unattended API tests passed (0 errors, 0 warnings); real interstitial, native template (custom) ad, Game Club button, and page manager verified in DevTools",
+      "result": "Both layouts rendered. Counters advanced from 1 to 2. checkSession returned HOST_ERROR in both components.",
       "zh": {
-        "bundle": "本仓库的 API 功能测试应用，用 Defold 1.14.2 Bob 构建",
-        "result": "45 项自动测试全部通过（0 error / 0 warning）；开发者工具内完成插屏广告、原生模板广告、游戏圈按钮与页面管理器验证"
+        "bundle": "M5 示例，Bob release，独立库 ZIP 和 npm 本地包",
+        "result": "两种布局均渲染，KV 和存档计数从 1 到 2。GO 与 GUI 均收到 checkSession 的 HOST_ERROR。"
       }
     }
   ]

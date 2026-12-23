@@ -25,6 +25,8 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -57,3 +59,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: npm run check
+
+      - name: Verify package and whole-project rollback
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p build/baseline
+          git archive f1942c5a48f1ec5e796c84c72d077ff3eb107bcc | tar -x -C build/baseline
+          node scripts/verify_rollback.mjs build/baseline
+          npm run verify:consumer

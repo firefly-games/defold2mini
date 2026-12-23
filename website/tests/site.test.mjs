@@ -183,7 +183,7 @@ test("the home pages show the values in support-matrix.json", () => {
     }
     // Newest first.
     const order = matrix.engines.map((engine) => versions.indexOf(`<code>${engine.defoldVersion}</code>`));
-    assert.ok(order[0] > order[order.length - 1], `${route}: engines are listed newest first`);
+    assert.ok(order.every((value, i) => !i || order[i - 1] > value), `${route}: engines are listed newest first`);
     assert.ok(html.includes(`ABI ${matrix.bridgeAbi}`), `${route}: bridge ABI in the footer`);
   }
 });
@@ -343,7 +343,7 @@ test("the SDK sample on the home page is the one in the quick start", () => {
   for (const [home, quickStart] of [["", "quick-start/"], ["en/", "en/quick-start/"]]) {
     const sample = /<pre><code class="language-lua">([\s\S]*?)<\/code><\/pre>/.exec(section(page(home).html, "sdk"));
     assert.ok(sample, `${home}: no Lua sample`);
-    assert.ok(sample[1].includes("minigame.login("));
+    assert.ok(sample[1].includes("sdk.request("));
     assert.ok(page(quickStart).html.includes(sample[1]), `${home}: sample differs from the quick start`);
   }
 });
@@ -377,7 +377,7 @@ test("the home pages show the figures and the export example in their own langua
     const output = /<span class="output">([\s\S]*?)<\/span>/.exec(terminal[0])[1];
     assert.ok(output.startsWith("Exported MyGame"));
     assert.ok(page(quickStart).html.includes(output), `${route}: the terminal output differs from the quick start`);
-    assert.ok(/<figcaption>[^<]*1\.14\.1[^<]*<\/figcaption>/.test(terminal[0]), `${route}: the caption says where the figures come from`);
+    assert.ok(/<figcaption>[^<]*1\.14\.2[^<]*<\/figcaption>/.test(terminal[0]), `${route}: the caption says where the figures come from`);
 
     const chips = /<ul class="platform-chips"[\s\S]*?<\/ul>/.exec(html)[0];
     assert.equal((chips.match(/<li>/g) || []).length, Object.keys(matrix.platformContracts).length);

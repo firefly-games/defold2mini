@@ -22,7 +22,7 @@ function project(t, bootLayout, early = false) {
   writeFileSync(packageConfig, JSON.stringify({
     subpackages: { next: { archive: "next.zip", prefetch: "after-first-playable" } },
   }));
-  new MiniGameExporter({ session: true }).export({
+  new MiniGameExporter().export({
     platform: "wechat", bootLayout, packageConfig, appId: APP_ID, bundleDir: ws.bundleDir,
     outputDir: ws.outputDir("wechat"), brotliQuality: 4, startTimeoutMs: 2000,
   });

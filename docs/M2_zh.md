@@ -1,5 +1,7 @@
 # M2 · 单 VM 的 SDK 回合
 
+> 阶段历史记录。M5 已移除独立候选入口。当前使用 `node bin/defold-minigame.mjs export --bundle <目录> --platform wechat --appid <应用标识> --output <目录>`，见 [M5](M5_zh.md) 和[统一验收](ACCEPTANCE_zh.md)。
+
 从 M1 复核提交 `4e668fe` 创建 `feat/bridge-v2-m2`。候选导出入口仍为 `scripts/export_session.mjs`。公开 CLI、现有示例及 0.4.0 SDK 沿用 ABI 1。回退时使用同版本导出器与游戏整包，避免混搭。
 
 复核提交 `e97e292` 修正超大结果在队列压力下误报 BUSY 的问题，并拒绝错误对象中未声明的字段。两项回归修复前均可复现，复核相关 48 项测试通过。[M3](M3_zh.md) 在此基础上扩展服务和资源配额。

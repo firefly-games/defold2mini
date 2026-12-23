@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing git tag to release (e.g. v0.4.0)"
+        description: "Existing git tag to release (e.g. v0.5.0)"
         required: true
         type: string
 
@@ -41,6 +41,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes luajit lua5.1
 
+      - name: Check release identity
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: node -e "require('node:assert').strictEqual(process.env.TAG, 'v' + require('./package.json').version)"
       - name: Run full check suite
         env:
           REQUIRE_LUA: "1"
@@ -48,7 +52,7 @@ jobs:
         run: ./scripts/test.sh
 
       - name: Check npm tarball contents
-        run: npm pack --dry-run
+        run: npm run verify:consumer
 
   github-release:
     name: Create GitHub Release

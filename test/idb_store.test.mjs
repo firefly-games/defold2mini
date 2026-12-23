@@ -59,14 +59,14 @@ function cursorKeys(index) {
 function setup(t, platform, options = {}) {
   const host = runtimeRealm(t, platform, options);
   const module = host.require("js/idb_store.js");
-  const { PlatformRuntime } = host.require("js/platform_runtime.js");
+  const runtime = host.runtime();
   const SandboxDate = host.evaluate("Date");
-  const backend = module.selectBackend(PlatformRuntime, options.config || {});
+  const backend = module.selectBackend(runtime, options.config || {});
   return {
-    host, module, PlatformRuntime, backend,
+    host, module, runtime, backend,
     indexedDB: module.createIndexedDB(backend),
     date: (ms) => new SandboxDate(ms),
-    reopen: () => module.createIndexedDB(module.selectBackend(PlatformRuntime, options.config || {})),
+    reopen: () => module.createIndexedDB(module.selectBackend(runtime, options.config || {})),
   };
 }
 
@@ -87,9 +87,9 @@ test("picks the backend each host can use safely", (t) => {
   assert.equal(setup(t, "tiktok").backend.kind, "storage");
   assert.equal(setup(t, "wechat", { config: { persistence: "storage" } }).backend.kind, "storage");
   assert.equal(setup(t, "wechat", { config: { persistence: "off" } }).backend.kind, "memory");
-  const noFs = setup(t, "wechat", { extendApi(api) { delete api.getFileSystemManager; } });
+  const noFs = setup(t, "wechat", { extendApi(api) { delete api.env.USER_DATA_PATH; } });
   assert.equal(noFs.backend.kind, "storage");
-  const nothing = setup(t, "douyin", { extendApi(api) { delete api.getFileSystemManager; delete api.setStorageSync; } });
+  const nothing = setup(t, "douyin", { extendApi(api) { delete api.env.USER_DATA_PATH; delete api.setStorageSync; } });
   assert.equal(nothing.backend.kind, "memory");
   assert.equal(nothing.backend.durable, false);
 });
@@ -185,7 +185,7 @@ test("TikTok persistence never touches the file system or enumerates storage", a
   transaction.objectStore(STORE).put({ timestamp: date(5), mode: FILE_MODE, contents: Uint8Array.from([9, 9]) }, "/data/save");
   await completed(transaction);
   assert.equal(host.crashed, null);
-  assert.equal(host.count("getFileSystemManager"), 0);
+  assert.equal(host.count("getFileSystemManager"), 1, "only the package reader preflight");
   assert.equal(host.count("getStorageInfoSync"), 0);
   assert.equal(host.count("fs.writeFileSync"), 0);
   const keys = [...host.storage.keys()];

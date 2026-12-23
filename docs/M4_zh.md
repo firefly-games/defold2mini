@@ -1,6 +1,8 @@
 # M4 · 微信按需内容
 
-从 M3 复核点 `eacc50d` 创建 `feat/bridge-v2-m4`，沿用 ABI 2 和单个常驻 pump。候选入口为 [export_session.mjs](../scripts/export_session.mjs)。公开 CLI、旧 SDK、正式示例及支持矩阵仍沿用 0.4.0。回退时一起恢复配套的 SDK、游戏、运行时和内容包。
+> 阶段历史记录。M5 已移除独立候选入口。当前使用 `node bin/defold-minigame.mjs export --bundle <目录> --platform wechat --appid <应用标识> --output <目录>`，见 [M5](M5_zh.md) 和[统一验收](ACCEPTANCE_zh.md)。
+
+从 M3 复核点 `eacc50d` 创建 `feat/bridge-v2-m4`，沿用 ABI 2 和单个常驻 pump。候选入口为 `scripts/export_session.mjs`。公开 CLI、旧 SDK、正式示例及支持矩阵仍沿用 0.4.0。回退时一起恢复配套的 SDK、游戏、运行时和内容包。
 
 ## 接入
 

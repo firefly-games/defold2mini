@@ -19,7 +19,6 @@ const inspectBundle = (dir) => exporter.inspect(dir);
 
 const EXPECTED_FILES = [
   ".defold-mini-game-export.json",
-  "adapter.js",
   "engine/archive/game0.arcd.bin",
   "engine/archive/game0.arci.bin",
   "engine/archive/game0.dmanifest.bin",
@@ -32,7 +31,6 @@ const EXPECTED_FILES = [
   "game.json",
   "js/boot_config.js",
   "js/bootstrap.js",
-  "js/bridge.js",
   "js/defold_engine.js",
   "js/env/audio.js",
   "js/env/canvas.js",
@@ -41,12 +39,21 @@ const EXPECTED_FILES = [
   "js/env/network.js",
   "js/environment.js",
   "js/idb_store.js",
-  "js/loader.js",
   "js/packages.js",
-  "js/platform_runtime.js",
+  "js/arguments.js",
+  "js/business.js",
+  "js/content.js",
+  "js/engine.js",
+  "js/host.js",
+  "js/objects.js",
+  "js/package_loader.js",
+  "js/project.js",
+  "js/services.js",
+  "js/transactions.js",
+  "js/transport.js",
   "js/primitives.js",
   "project.config.json",
-];
+].sort();
 
 test("WeChat layouts use the same boot files and the same configured content packages", (t) => {
   const workspace = makeWorkspace(t);
@@ -135,9 +142,9 @@ for (const platform of PLATFORMS) {
     assert.equal(project.compileType, "game");
 
     const entry = readFileSync(join(output, "game.js"), "utf8");
-    assert.match(entry, new RegExp(`platform:\\s*"${platform}"`));
-    assert.ok(readFileSync(join(output, "js/bootstrap.js"), "utf8").includes("requirePlatform("));
-    assert.ok(entry.indexOf('import "./js/boot_config"') < entry.indexOf('import "./adapter"'));
+    assert.ok(entry.includes(`start("${platform}", config, globalThis, boot)`));
+    assert.doesNotMatch(entry, /__defoldMiniGame|adapter\b/);
+    assert.match(entry, /export default ready/);
 
     const config = bootConfig(output);
     assert.equal(config.platform, platform);
@@ -192,7 +199,7 @@ test("the manifest lists every file with its size and hash", (t) => {
   assert.equal(manifest.platform, "wechat");
   assert.equal(manifest.engine.defoldVersion, DEFOLD_VERSION);
   assert.equal(manifest.engine.inSupportMatrix, true);
-  assert.deepEqual(manifest.managed, [MANIFEST_NAME, "adapter.js", "engine", "game.js", "game.json", "js",
+  assert.deepEqual(manifest.managed, [MANIFEST_NAME, "engine", "game.js", "game.json", "js",
     "project.config.json", "project.private.config.json"]);
   const onDisk = listFiles(output).filter((file) => file !== MANIFEST_NAME);
   assert.deepEqual(manifest.artifacts.map((artifact) => artifact.path), onDisk);
@@ -255,25 +262,22 @@ test("validates options before touching the disk", (t) => {
   assert.ok(!existsSync(workspace.outputDir("x")));
 });
 
-test("refuses an engine that uses a blocked WebAssembly feature, unless it is allowed", (t) => {
+test("refuses an engine that uses a blocked WebAssembly feature", (t) => {
   const simd = moduleWithCode([0xfd, 0x0c, ...new Array(16).fill(0), 0x1a]);
   const workspace = makeWorkspace(t, { wasm: simd });
   assert.throws(() => workspace.export("wechat"), (error) => {
     assert.ok(error instanceof ExportError);
     assert.match(error.message, /SIMD/);
-    assert.match(error.hint, /--allow-wasm-feature/);
+    assert.match(error.hint, /Rebuild/);
     return true;
   });
   assert.ok(!existsSync(workspace.outputDir("wechat")));
-  const result = workspace.export("wechat", { allowWasmFeatures: ["simd"] });
-  assert.ok(result.warnings.some((warning) => /allowed explicitly/.test(warning)));
+  assert.throws(() => workspace.export("wechat", { allowWasmFeatures: ["simd"] }), /SIMD/);
 });
 
-test("warns about an engine version that is not in the support matrix", (t) => {
+test("rejects unapproved Defold versions", (t) => {
   const workspace = makeWorkspace(t, { engineVersion: "1.99.0" });
-  const result = workspace.export("wechat");
-  assert.ok(result.warnings.some((warning) => /Defold 1\.99\.0 is not in the support matrix/.test(warning)));
-  assert.equal(result.manifest.engine.inSupportMatrix, false);
+  assert.throws(() => workspace.export("wechat"), /requires Defold 1.14.2/);
 });
 
 test("enforces the platform's package limits", (t) => {
@@ -388,6 +392,10 @@ test("--assets copies loose files into the main package and warns about extensio
 for (const defoldVersion of DEFOLD_VERSIONS) {
   test(`records which loader design a Defold ${defoldVersion} bundle uses`, (t) => {
     const workspace = makeWorkspace(t, { defoldVersion });
+    if (defoldVersion !== DEFOLD_VERSION) {
+      assert.throws(() => workspace.export("wechat"), /requires Defold 1.14.2/);
+      return;
+    }
     const result = workspace.export("wechat");
     const generation = DEFOLD_RELEASES[defoldVersion].loaderGeneration;
     assert.equal(result.report.engineModule.loaderGeneration, generation);
@@ -606,14 +614,14 @@ test("subpackages count towards the total limit and warn about extensions hosts 
 });
 
 test("the project's html5.max_pixel_ratio is the default cap; the command line overrides it", (t) => {
-  const projectCap = makeWorkspace(t, { defoldVersion: "1.14.1", highDpi: true, minPixelRatio: 1.5, maxPixelRatio: 3 });
+  const projectCap = makeWorkspace(t, { defoldVersion: DEFOLD_VERSION, highDpi: true, minPixelRatio: 1.5, maxPixelRatio: 3 });
   projectCap.export("wechat");
   assert.equal(bootConfig(projectCap.outputDir("wechat")).maxPixelRatio, 3);
   assert.equal(bootConfig(projectCap.outputDir("wechat")).minPixelRatio, 1.5);
   projectCap.export("douyin", { maxPixelRatio: 1.5 });
   assert.equal(bootConfig(projectCap.outputDir("douyin")).maxPixelRatio, 1.5);
 
-  const noCap = makeWorkspace(t, { defoldVersion: "1.14.1", highDpi: true });
+  const noCap = makeWorkspace(t, { defoldVersion: DEFOLD_VERSION, highDpi: true });
   noCap.export("wechat");
   assert.equal(bootConfig(noCap.outputDir("wechat")).maxPixelRatio, 2, "2 when the project sets no cap");
 });

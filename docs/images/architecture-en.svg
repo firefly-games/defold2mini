@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="figure-title figure-description">
 <title id="figure-title">What happens at export time and at run time</title>
-<desc id="figure-description">At export time the tool reads the Defold HTML5 bundle, verifies sizes, hashes, WebAssembly features, and the loader's structure, composes dmloader.js and the engine glue verbatim into one scoped module, and writes a main package and an engine subpackage. At run time there are four layers, top to bottom: your game; the Defold engine, run verbatim; the adapter this project provides; and the host, wx, tt, or TTMinis.game.</desc>
+<desc id="figure-description">At export time the tool reads the Defold HTML5 bundle, verifies sizes, hashes, WebAssembly features, and the loader's structure, composes dmloader.js and the engine glue into one scoped module, and writes a main package and an engine subpackage. At run time there are four layers, top to bottom: your game; the Defold engine, run verbatim; the adapter this project provides; and the host, wx, tt, or TTMinis.game.</desc>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5bb4ff"/></marker>
 <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9ca9bb"/></marker>
@@ -40,8 +40,8 @@
 <text x="636" y="108" font-size="12" font-weight="600" fill="#ffa24d" class="caps">COMPOSE</text>
 <text x="636" y="138" font-size="18" font-weight="650" fill="#f5f7fb">Engine module</text>
 <circle cx="639" cy="167" r="2.5" fill="#5bb4ff"/>
-<text x="652" y="172" font-size="14.5" fill="#9ca9bb">dmloader.js and the engine</text>
-<text x="652" y="193" font-size="14.5" fill="#9ca9bb">glue, verbatim</text>
+<text x="652" y="172" font-size="14.5" fill="#9ca9bb">compose dmloader.js and</text>
+<text x="652" y="193" font-size="14.5" fill="#9ca9bb">engine glue</text>
 <circle cx="639" cy="215" r="2.5" fill="#5bb4ff"/>
 <text x="652" y="220" font-size="14.5" fill="#9ca9bb">one function scope for both</text>
 <text x="652" y="241" font-size="14.5" fill="#9ca9bb">files</text>
@@ -56,7 +56,7 @@
 <text x="920" y="108" font-size="12" font-weight="600" fill="#ffa24d" class="caps">OUTPUT</text>
 <text x="920" y="138" font-size="18" font-weight="650" fill="#f5f7fb">Mini-game project</text>
 <circle cx="923" cy="167" r="2.5" fill="#5bb4ff"/>
-<text x="936" y="172" font-size="14.5" fill="#9ca9bb">main package ≈ 0.42 MB</text>
+<text x="936" y="172" font-size="14.5" fill="#9ca9bb">main package ≈ 0.45 MB</text>
 <circle cx="923" cy="194" r="2.5" fill="#5bb4ff"/>
 <text x="936" y="199" font-size="14.5" fill="#9ca9bb">engine subpackage: engine</text>
 <text x="936" y="220" font-size="14.5" fill="#9ca9bb">and archive</text>
@@ -67,12 +67,12 @@
 <text x="48" y="418" font-size="13" font-weight="600" fill="#5bb4ff" class="caps">AT RUN TIME</text>
 <rect x="48" y="442" width="1104" height="70" rx="14" fill="#111824" stroke="#263243" stroke-width="1"/>
 <text x="74" y="483" font-size="18" font-weight="650" fill="#f5f7fb">Your game</text>
-<text x="278" y="482" font-size="15" fill="#9ca9bb">Lua scripts, assets, and minigame.lua</text>
+<text x="278" y="482" font-size="15" fill="#9ca9bb">Lua scripts, assets, and sdk.lua</text>
 <rect x="1065.16" y="463" width="62.839999999999996" height="28" rx="14" fill="none" stroke="#263243" stroke-width="1"/>
 <text x="1096.5800000000002" y="481.5" font-size="13" fill="#9ca9bb" text-anchor="middle">yours</text>
 <rect x="48" y="522" width="1104" height="70" rx="14" fill="#111824" stroke="#263243" stroke-width="1"/>
 <text x="74" y="563" font-size="18" font-weight="650" fill="#f5f7fb">Defold engine</text>
-<text x="278" y="562" font-size="15" fill="#9ca9bb">dmloader.js, the engine glue, and dmengine.wasm, all verbatim</text>
+<text x="278" y="562" font-size="15" fill="#9ca9bb">dmloader.js, the engine glue, and dmengine.wasm, unchanged WASM</text>
 <rect x="1026.68" y="543" width="101.32000000000001" height="28" rx="14" fill="none" stroke="#263243" stroke-width="1"/>
 <text x="1077.3400000000001" y="561.5" font-size="13" fill="#9ca9bb" text-anchor="middle">from Defold</text>
 <rect x="48" y="602" width="1104" height="70" rx="14" fill="#0f1b2b" stroke="#5bb4ff" stroke-width="1.5"/>

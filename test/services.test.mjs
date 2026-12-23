@@ -10,7 +10,7 @@ import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 function project(t, platform, persistence = "storage", custom = false) {
   const ws = makeWorkspace(t);
   const outputDir = ws.outputDir(platform);
-  new MiniGameExporter({ session: true }).export({
+  new MiniGameExporter().export({
     platform, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, persistence, brotliQuality: 4,
   });
   if (custom) {

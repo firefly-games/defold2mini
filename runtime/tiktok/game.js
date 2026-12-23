@@ -1,12 +1,7 @@
-import "./js/boot_config";
-import "./adapter";
-import { startMiniGame } from "./js/bootstrap";
+import config from "./js/boot_config";
+import boot from "./js/defold_engine";
+import { start } from "./js/bootstrap";
 
-startMiniGame({
-  platform: "tiktok",
-  label: "TikTok",
-  updateModal: {
-    title: "Update available",
-    content: "A new version is ready. Restart now?",
-  },
-});
+const ready = start("tiktok", config, globalThis, boot);
+ready.catch((error) => console.error("[DefoldMiniGame] startup failed", error));
+export default ready;

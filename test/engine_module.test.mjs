@@ -1,3 +1,4 @@
+import { parse } from "acorn";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -5,7 +6,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 import { ExportError } from "../src/core/errors.mjs";
-import { BOOT_FUNCTION_KEY, EngineModuleComposer } from "../src/engine/module_composer.mjs";
+import { EngineModuleComposer } from "../src/engine/module_composer.mjs";
 import { DEFOLD_RELEASES, DEFOLD_VERSIONS, makeBundle, readFakeGlue } from "./helpers/bundle_fixture.mjs";
 
 const composer = new EngineModuleComposer();
@@ -42,11 +43,11 @@ test("keeps both sources verbatim apart from the counted rewrites", (t) => {
   assert.ok(text.indexOf(expectedGlue) < text.indexOf(".onGlueLoaded("));
 });
 
-test("the module parses in sloppy and strict mode and contains no module syntax", (t) => {
+test("the engine is a strict ES module with one default export", (t) => {
   const { text } = composeEngineModule(sources(t));
-  assert.doesNotThrow(() => new vm.Script(text));
-  assert.doesNotThrow(() => new vm.Script(`"use strict";\n${text}`));
-  assert.ok(!/^\s*(import|export)\s/m.test(text));
+  const ast = parse(text, { sourceType: "module", ecmaVersion: 2020 });
+  assert.equal(ast.body.at(-1).type, "ExportDefaultDeclaration");
+  assert.equal(ast.body.at(-1).declaration.name, "bootDefoldEngine");
 });
 
 test("declares every browser global the engine may read, and the loader's implicit globals", (t) => {
@@ -60,19 +61,11 @@ test("declares every browser global the engine may read, and the loader's implic
   assert.match(text, /\nvar i, total, downloaded;\n/);
 });
 
-test("registers one boot function and runs nothing until it is called", (t) => {
+test("keeps boot private and runs nothing until it is called", (t) => {
   const { text } = composeEngineModule(sources(t));
   const sandbox = { GameGlobal: {} };
-  vm.runInNewContext(text, sandbox);
-  assert.equal(typeof sandbox.GameGlobal[BOOT_FUNCTION_KEY], "function");
-  assert.deepEqual(Object.keys(sandbox.GameGlobal), [BOOT_FUNCTION_KEY]);
-});
-
-test("falls back to globalThis when the host has no GameGlobal", (t) => {
-  const { text } = composeEngineModule(sources(t));
-  const sandbox = {};
-  vm.runInNewContext(text, sandbox);
-  assert.equal(typeof sandbox[BOOT_FUNCTION_KEY], "function");
+  vm.runInNewContext(text.replace("export default bootDefoldEngine;", ""), sandbox);
+  assert.deepEqual(Object.keys(sandbox.GameGlobal), []);
 });
 
 test("refuses a loader that does not have the expected layout", (t) => {
@@ -96,12 +89,11 @@ test("refuses a glue that does not have the expected layout", (t) => {
   );
 });
 
-test("requires an eval site for html5.run unless the bridge is waived", (t) => {
+test("requires an eval site for html5.run", (t) => {
   const input = sources(t);
   const glueText = input.glueText.replace("jsResult = eval(code);", "jsResult = String(code);");
   assert.throws(() => composeEngineModule({ ...input, glueText }), /no eval\(\) call/);
-  const { report } = composeEngineModule({ ...input, glueText, allowMissingBridge: true });
-  assert.equal(report.evalSites, 0);
+  assert.throws(() => composeEngineModule({ ...input, glueText, allowMissingBridge: true }), /no eval/);
 });
 
 test("a property named eval is not mistaken for a call to eval", (t) => {
@@ -176,7 +168,7 @@ for (const defoldVersion of DEFOLD_VERSIONS) {
     assert.equal(report.duplicateParameterRewrites, 1);
     assert.ok(text.includes(`generation: "${generation}"`));
     assert.ok(text.includes('GameStartup: typeof GameStartup !== "undefined" ? GameStartup : undefined'));
-    assert.doesNotThrow(() => new vm.Script(`"use strict";\n${text}`));
+    assert.doesNotThrow(() => parse(text, { sourceType: "module", ecmaVersion: 2020 }));
   });
 }
 

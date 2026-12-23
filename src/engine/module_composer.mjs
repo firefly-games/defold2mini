@@ -11,7 +11,7 @@ import { Script } from "node:vm";
 import { ExportError } from "../core/errors.mjs";
 import { JsSourceRewriter } from "./source_rewriter.mjs";
 
-export const BOOT_FUNCTION_KEY = "__defoldMiniGameBootEngine";
+const BOOT_FUNCTION_KEY = "__defoldMiniGameBootEngine";
 
 const HOST_IDENTIFIER = "__defoldMiniGameHost";
 const EVAL_BRIDGE_IDENTIFIER = "__defoldMiniGameEval";
@@ -167,10 +167,10 @@ export class EngineModuleComposer {
       EVAL_BRIDGE_IDENTIFIER,
       "the engine glue",
     );
-    if (evalSites === 0 && !input.allowMissingBridge) {
+    if (evalSites === 0) {
       throw new ExportError(
         "the engine glue contains no eval() call to route html5.run() through",
-        { hint: "The minigame Lua module needs html5.run(). Pass --allow-missing-bridge to export without it." },
+        { hint: "ABI 2 requires the Defold html5.run() bridge." },
       );
     }
     if (this.#rewriter.rewriteDirectEvalCalls(patchedGlue, EVAL_BRIDGE_IDENTIFIER, "the patched engine glue").count !== 0) {
@@ -195,7 +195,6 @@ export class EngineModuleComposer {
     ].join("\n");
 
     const text = `${banner}
-${input.session ? "" : ";(function (root) {"}
 function bootDefoldEngine(${HOST_IDENTIFIER}) {
 ${bindings}
 var ${IMPLICIT_GLOBALS.join(", ")};
@@ -221,20 +220,19 @@ ${patchedGlue}
 
 ;${HOST_IDENTIFIER}.onGlueLoaded({ Module: Module, FS: typeof FS === "undefined" ? null : FS });
 }
-${input.session ? "" : `root.${BOOT_FUNCTION_KEY} = bootDefoldEngine;
-})(typeof GameGlobal !== "undefined" ? GameGlobal : globalThis);`}
 `;
 
     this.#assertCompiles(text, "the composed engine module");
 
+    const source = text + "export default bootDefoldEngine;\n";
     return {
-      text: input.session ? text + "export default bootDefoldEngine;\n" : text,
+      text: source,
       report: {
         loaderGeneration: generation,
         evalSites,
         duplicateParameterRewrites: duplicateParameters,
         scopedBindings: SCOPED_BINDINGS.map(([name]) => name),
-        bytes: Buffer.byteLength(text, "utf8"),
+        bytes: Buffer.byteLength(source, "utf8"),
       },
     };
   }

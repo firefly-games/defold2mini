@@ -21,9 +21,7 @@
  * to a gain node at zero instead of the speakers, and host audio players are
  * held at volume 0.
  *
- * storage: { key: value } is written to the host's key-value storage before
- * the game starts and removed when the run finishes; the API test app reads
- * apitest.autorun that way.
+ * storage: { key: value } overrides ABI 2 KV reads for this probe only.
  */
 ;(function () {
   var CONFIG = /*CONFIG*/{ label: "run", captures: [1500, 4000], captureFrames: null, touches: [], finishAt: 6000, mute: true, storage: {}, captureSize: 720 };
@@ -106,10 +104,21 @@
   } catch (error) { note("getSystemInfoSync failed: " + describe(error)); }
 
   // ── storage the game should find at start ──────────────────────────────
-  var presetKeys = Object.keys(CONFIG.storage || {});
-  presetKeys.forEach(function (key) {
-    try { api.setStorageSync(key, String(CONFIG.storage[key])); } catch (error) { note("cannot preset storage key " + key + ": " + describe(error)); }
+  var presets = new Map();
+  Object.keys(CONFIG.storage || {}).forEach(function (key) {
+    presets.set("defold-minigame:kv:2:" + key, JSON.stringify({ v: 2, value: String(CONFIG.storage[key]) }));
   });
+  if (presets.size) {
+    var getStorage = api.getStorageSync;
+    var readPreset = function (key) {
+      if (presets.has(key)) return presets.get(key);
+      return getStorage.call(api, key);
+    };
+    try {
+      api.getStorageSync = readPreset;
+      if (api.getStorageSync !== readPreset) note("storage reads cannot be wrapped");
+    } catch (error) { note("storage reads cannot be wrapped"); }
+  }
 
   // ── audio: count what the engine's mixer hands to the host, and mute it ─
   // Sound cannot be captured from here, but an engine that is mixing asks
@@ -237,10 +246,9 @@
   function capture(at) {
     var record = { atMs: at, takenAfterMs: Date.now() - engineAt, frame: summary.frames, engineFrame: engineFrames };
     try {
-      var adapter = G.__defoldMiniGameAdapter;
-      var canvas = (adapter && adapter.canvas) || firstCanvas;
+      var canvas = firstCanvas;
       var gl = canvas && (canvas.getContext("webgl2") || canvas.getContext("webgl"));
-      if (!gl) throw new Error("no WebGL context on the adapter's canvas");
+      if (!gl) throw new Error("no WebGL context on the first canvas");
       var width = gl.drawingBufferWidth;
       var height = gl.drawingBufferHeight;
       var pixels = new Uint8Array(width * height * 4);
@@ -326,9 +334,7 @@
         summary.audio.state = audioContexts.map(function (context) { return context.state; });
         summary.audio.sampleRate = audioContexts.map(function (context) { return context.sampleRate; });
       }
-      presetKeys.forEach(function (key) {
-        try { api.removeStorageSync(key); } catch (error) { /* the next run sets it again anyway */ }
-      });
+      presets.clear();
       summary.finished = true;
       summary.finishedAfterMs = Date.now() - started;
       var report = JSON.stringify({ frames: summary.frames, errors: summary.errors, frameTime: summary.frameTime, audio: summary.audio, hostAudio: summary.hostAudio });

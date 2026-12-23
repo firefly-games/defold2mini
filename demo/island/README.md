@@ -1,7 +1,7 @@
 # 捏一座岛
 
-用手指在海上捏出一座会生活的小岛。这是 [defold2mini](../../README_zh.md) 的演示游戏：Defold 1.14.1 写成，
-Lua SDK 用的是 v0.4.0 的库依赖，用仓库里的导出工具导出成微信、抖音、TikTok 小游戏。目前只在微信开发者工具里运行过。
+用手指在海上捏出一座会生活的小岛。这是 [defold2mini](../../README_zh.md) 的演示游戏：Defold 1.14.2 写成，
+使用 ABI 2。v0.5.0 尚未打标签，验收时将 game.project 中的预留依赖换成本地同提交的库 ZIP。旧版截图只展示玩法。
 
 ## 现在有什么
 
@@ -58,7 +58,7 @@ node ../../bin/defold-minigame.mjs build --project . --bob <bob.jar> \
 
 ## 自动搭岛的场景
 
-游戏启动时会读宿主存储里的 `island.demo`，这是给自动检查和录屏用的，平时没有这个键：
+游戏启动时会读 ABI 2 KV 中的 `island.demo`。探针可用 `--storage island.demo=film` 临时覆盖读取结果，这是给自动检查和录屏用的，平时没有这个键：
 
 - `build`：直接从一座搭好的岛开始，不存档。
 - `film`：没有界面，岛自己一步步长出来，镜头环绕、推近，天色走到夜晚。这个场景按固定步长运行，每一帧

@@ -81,9 +81,8 @@ function check_equal(name, actual, expected)
     check(name, actual == expected, ("expected %s, got %s"):format(tostring(expected), tostring(actual)))
 end
 
-local minigame = require "minigame.minigame"
 local run = dofile(scenario)
-local ok, err = pcall(run, minigame)
+local ok, err = pcall(run)
 if not ok then
     check("scenario ran to completion", false, err)
 end

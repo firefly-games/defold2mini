@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import test from "node:test";
 
 import { listFiles } from "../src/core/fs.mjs";
-import { DEFOLD_VERSIONS, makeWorkspace } from "./helpers/workspace.mjs";
+import { DEFOLD_VERSION, makeWorkspace } from "./helpers/workspace.mjs";
 
 /** Boots a second host over the same user data, as a relaunch of the game would. */
 async function relaunch(workspace, platform, previous, hostOptions = {}) {
@@ -12,11 +12,11 @@ async function relaunch(workspace, platform, previous, hostOptions = {}) {
   return host;
 }
 
-for (const defoldVersion of DEFOLD_VERSIONS) for (const [platform, kind] of [["wechat", "fs"], ["douyin", "fs"], ["tiktok", "storage"]]) {
+for (const defoldVersion of [DEFOLD_VERSION]) for (const [platform, kind] of [["wechat", "fs"], ["douyin", "fs"], ["tiktok", "storage"]]) {
   test(`a saved file survives a relaunch on ${platform} (${kind} backend, Defold ${defoldVersion})`, async (t) => {
     const workspace = makeWorkspace(t, { defoldVersion });
     const first = await workspace.run(platform);
-    assert.equal(first.loader.indexedDB.backendKind, kind);
+    assert.equal(first.info().storage.backend, kind);
     assert.equal(first.engine.loadedSave, null, "nothing is saved on a first launch");
 
     first.engine.save("save.txt", "level=3;coins=120");
@@ -79,8 +79,8 @@ test("on TikTok nothing is written to the file system and storage is never enume
 test("--persistence off keeps the engine running but saves nothing, and says so", async (t) => {
   const workspace = makeWorkspace(t);
   const first = await workspace.run("wechat", { exportOptions: { persistence: "off" } });
-  assert.equal(first.loader.indexedDB.backendKind, "memory");
-  assert.ok(first.warnings().some((line) => /will not survive a restart/.test(line)));
+  assert.equal(first.info().storage.backend, "memory");
+  assert.ok(first.warnings().some((line) => /volatile storage/.test(line)));
   first.engine.save("save.txt", "gone");
   await first.settle();
   assert.equal(first.engine.load("save.txt"), "gone", "still readable in this session");

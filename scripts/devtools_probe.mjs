@@ -17,10 +17,7 @@
  * --capture-frames saves every frame of a range instead, counted from the
  * first frame after the engine started, and ends the run after the last one:
  * that is how a recording is made that drops no frame. A probed run
- * is silent unless --audible is given. --storage puts a value into the host's
- * key-value storage before the game starts and takes it out when the run
- * finishes; the API test app runs all its tests when it finds
- * apitest.autorun=1.
+ * is silent unless --audible is given. --storage overlays ABI 2 KV reads until the probe ends.
  *
  * `collect` reads the newest run with that label from the simulator's storage
  * (…/WeappSimulator/WeappFileSystem/<user>/<appid>/usr), turns the saved
@@ -96,7 +93,7 @@ export function inject({ project, label = "run", captures, captureFrames = null,
   const probe = readFileSync(join(HERE, "devtools", "probe.js"), "utf8");
   const placeholder = /\/\*CONFIG\*\/\{[^\n]*\};/;
   if (!placeholder.test(probe)) throw new Error("scripts/devtools/probe.js has no CONFIG placeholder");
-  writeFileSync(join(directory, "dmg-probe.js"), probe.replace(placeholder, `${JSON.stringify(config)};`));
+  writeFileSync(join(directory, "dmg-probe.js"), probe.replace(placeholder, () => `${JSON.stringify(config)};`));
 
   const source = readFileSync(entry, "utf8");
   if (!source.includes(MARKER)) writeFileSync(entry, `${MARKER}\n${source}`);
@@ -198,7 +195,7 @@ function main(argv) {
     .option("--lifecycle", "Replay hide and show callbacks after startup")
     .option("--audible", "Keep audio unmuted")
     .option("--capture-size <pixels>", "Longer side of saved frames in pixels", "720")
-    .option("--storage <key=value>", "Pre-populate host storage (repeatable)", collectOption, [])
+    .option("--storage <key=value>", "Override ABI 2 KV reads during capture (repeatable)", collectOption, [])
     .action((options) => {
       const captures = options.capture.map(Number);
       const config = inject({
@@ -213,7 +210,7 @@ function main(argv) {
         captureSize: Number(options.captureSize),
         storage: Object.fromEntries(options.storage.map(parseStorage)),
       });
-      logger.log(`probe injected into ${resolve(options.project)}: ${JSON.stringify(config)}`);
+      logger.log(`probe injected into ${resolve(options.project)}: ${JSON.stringify({ ...config, storage: Object.keys(config.storage).length })}`);
       logger.log("This project is for the developer tool only; remove the probe before uploading.");
     });
 

@@ -26,15 +26,15 @@ export const IMAGE_DIRECTORY = "docs/images";
 export const LANGUAGES = ["zh", "en"];
 
 /**
- * Sizes of an export made from the stock Defold 1.14.1 engine, as printed by
+ * Sizes of an export made from the stock Defold 1.14.2 engine, as printed by
  * scripts/verify_engine.mjs and quoted in the READMEs. The test suite checks
  * that the READMEs still quote the same figures.
  */
 export const REFERENCE_SIZES = Object.freeze({
-  defoldVersion: "1.14.1",
-  mainPackageMb: 0.42,
-  engineOriginalMb: 2.89,
-  engineCompressedMb: 0.92,
+  defoldVersion: "1.14.2",
+  mainPackageMb: 0.45,
+  engineOriginalMb: 3.00,
+  engineCompressedMb: 0.94,
 });
 
 // ── drawing kit ──────────────────────────────────────────────────────────────
@@ -265,8 +265,8 @@ function architecture(lang, matrix) {
       tag: zh ? "合成" : "COMPOSE",
       title: zh ? "引擎模块" : "Engine module",
       items: zh
-        ? ["dmloader.js 和引擎胶水原样放入", "两个文件共用一个函数作用域", "eval 改接到 Lua 桥", "不往全局对象写东西"]
-        : ["dmloader.js and the engine glue, verbatim", "one function scope for both files", "eval redirected to the Lua bridge", "nothing written to the global object"],
+        ? ["dmloader.js 和引擎胶水合成到模块", "两个文件共用一个函数作用域", "eval 改接到 Lua 桥", "不往全局对象写东西"]
+        : ["compose dmloader.js and engine glue", "one function scope for both files", "eval redirected to the Lua bridge", "nothing written to the global object"],
     },
     {
       tag: zh ? "产物" : "OUTPUT",
@@ -320,12 +320,12 @@ function architecture(lang, matrix) {
   const layers = [
     {
       title: zh ? "你的游戏" : "Your game",
-      detail: zh ? "Lua 脚本、资源，以及 minigame.lua" : "Lua scripts, assets, and minigame.lua",
+      detail: zh ? "Lua 脚本、资源，以及 sdk.lua" : "Lua scripts, assets, and sdk.lua",
       badge: zh ? "你的代码" : "yours",
     },
     {
       title: zh ? "Defold 引擎" : "Defold engine",
-      detail: zh ? "dmloader.js、引擎胶水、dmengine.wasm，全部原样运行" : "dmloader.js, the engine glue, and dmengine.wasm, all verbatim",
+      detail: zh ? "dmloader.js、引擎胶水、dmengine.wasm，WASM 不改写" : "dmloader.js, the engine glue, and dmengine.wasm, unchanged WASM",
       badge: zh ? "来自 Defold" : "from Defold",
     },
     {
@@ -367,8 +367,8 @@ function architecture(lang, matrix) {
   return frame(1200, height,
     zh ? "导出时和运行时各做了什么" : "What happens at export time and at run time",
     zh
-      ? "导出时：读取 Defold HTML5 包，校验大小、哈希、WebAssembly 特性和加载器结构，把 dmloader.js 和引擎胶水原样合成进一个作用域模块，生成主包和 engine 分包。运行时自上而下四层：你的游戏；原样运行的 Defold 引擎；本项目提供的适配层；宿主 wx、tt 或 TTMinis.game。"
-      : "At export time the tool reads the Defold HTML5 bundle, verifies sizes, hashes, WebAssembly features, and the loader's structure, composes dmloader.js and the engine glue verbatim into one scoped module, and writes a main package and an engine subpackage. At run time there are four layers, top to bottom: your game; the Defold engine, run verbatim; the adapter this project provides; and the host, wx, tt, or TTMinis.game.",
+      ? "导出时：读取 Defold HTML5 包，校验大小、哈希、WebAssembly 特性和加载器结构，把 dmloader.js 和引擎胶水合成进一个作用域模块，生成主包和 engine 分包。运行时自上而下四层：你的游戏；原样运行的 Defold 引擎；本项目提供的适配层；宿主 wx、tt 或 TTMinis.game。"
+      : "At export time the tool reads the Defold HTML5 bundle, verifies sizes, hashes, WebAssembly features, and the loader's structure, composes dmloader.js and the engine glue into one scoped module, and writes a main package and an engine subpackage. At run time there are four layers, top to bottom: your game; the Defold engine, run verbatim; the adapter this project provides; and the host, wx, tt, or TTMinis.game.",
     body);
 }
 
@@ -414,9 +414,9 @@ function packageLayout(lang, matrix) {
   const afterLeft = column(leftX, zh ? "主包" : "MAIN PACKAGE", zh ? "胶水和运行时" : "Glue and runtime", [
     ["game.js", zh ? "入口" : "entry"],
     ["game.json", zh ? "配置，声明 engine 分包" : "config, declares the subpackage"],
-    ["adapter.js", zh ? "浏览器环境适配" : "browser environment adapter"],
+    ["js/environment.js", zh ? "浏览器环境适配" : "browser environment adapter"],
     ["js/defold_engine.js", zh ? "dmloader.js 和引擎胶水" : "dmloader.js and the engine glue"],
-    ["js/loader.js, bridge.js, …", zh ? "启动、Lua 桥、存档" : "boot, Lua bridge, saves"],
+    ["js/bootstrap.js, transport.js", zh ? "启动、Lua 桥、存档" : "boot, Lua bridge, saves"],
   ]);
   bar(leftX, afterLeft + 26, REFERENCE_SIZES.mainPackageMb / mainLimitMb, COLOR.accent,
     zh ? `约 ${REFERENCE_SIZES.mainPackageMb} MB` : `about ${REFERENCE_SIZES.mainPackageMb} MB`,
@@ -459,15 +459,15 @@ function bridge(lang) {
   const zh = lang === "zh";
   const body = [];
   const lanes = [
-    { x: 180, title: zh ? "Lua 脚本" : "Lua script", detail: "minigame.lua" },
-    { x: 600, title: zh ? "Lua 桥" : "Lua bridge", detail: "js/bridge.js" },
+    { x: 180, title: zh ? "Lua 脚本" : "Lua script", detail: "sdk.lua" },
+    { x: 600, title: zh ? "Lua 桥" : "Lua bridge", detail: "js/transport.js" },
     { x: 1020, title: zh ? "宿主" : "Host", detail: zh ? "以微信为例：wx" : "WeChat here: wx" },
   ];
   const messages = [
     {
       from: 0, to: 1,
-      label: `{"op":"call","api":"login","id":"c1:1"}`,
-      caption: zh ? "minigame.login(callback) 经 html5.run() 发出命令" : "minigame.login(callback), sent with html5.run()",
+      label: "request #1   account.login",
+      caption: zh ? "sdk.request 经 html5.run 传入 ABI 2 请求" : "sdk.request sends an ABI 2 request via html5.run",
     },
     {
       from: 1, to: 2,
@@ -481,13 +481,13 @@ function bridge(lang) {
     },
     {
       from: 0, to: 1,
-      label: `{"op":"poll","client":"c1"}`,
-      caption: zh ? "minigame.update() 每帧取一次自己的结果" : "minigame.update() asks for its results every frame",
+      label: `{"v":2,"op":"poll"}`,
+      caption: zh ? "唯一的 pump.go 按帧取一批结果" : "One pump.go polls a batch each frame",
     },
     {
       from: 1, to: 0, reply: true,
-      label: `[{"id":"c1:1","ok":true,"data":{"code":"…"}}]`,
-      caption: zh ? "你的回调收到 callback(code, nil)" : "your callback receives callback(code, nil)",
+      label: "msg.post  →  sdk.on_message",
+      caption: zh ? "原组件收到 callback(self, result, err)" : "The owner runs callback(self, result, err)",
     },
   ];
 
@@ -528,8 +528,8 @@ function bridge(lang) {
   return frame(1200, lifeEnd + 76,
     zh ? "一次 SDK 调用怎样穿过 Lua 桥" : "One SDK call across the Lua bridge",
     zh
-      ? "第一步，minigame.login 通过 html5.run 把一条 JSON 命令交给桥，命令的编号带着这个 Lua 环境的名字。第二步，桥调用宿主的 wx.login。第三步，宿主的成功回调把结果放进队列。第四步，minigame.update 每帧用 poll 命令取一次属于自己的结果。第五步，你的回调收到登录凭证。"
-      : "Step 1: minigame.login hands a JSON command to the bridge through html5.run; its id carries the name of this Lua state. Step 2: the bridge calls the host's wx.login. Step 3: the host's success callback puts the result in a queue. Step 4: minigame.update asks for its own results with a poll command once per frame. Step 5: your callback receives the login code.",
+      ? "ABI 2 请求经静态登记的服务调用宿主，结果排队，由唯一的 pump 轮询并投递票据到原组件。组件在 on_message 中核对票据后触发回调。"
+      : "ABI 2 routes a registered request to the host. One pump polls queued results and posts a ticket to the original component.",
     body);
 }
 

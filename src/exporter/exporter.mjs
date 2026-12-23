@@ -24,7 +24,6 @@ export class MiniGameExporter {
   #assembler;
   #sizeGuard;
   #publisher;
-  #session;
 
   constructor({
     bundleReader = new BundleReader(),
@@ -33,7 +32,6 @@ export class MiniGameExporter {
     engineComposer = new EngineModuleComposer(),
     assembler = new PackageAssembler(),
     sizeGuard = new PackageSizeGuard(),
-    session = false,
     publisher = new TransactionalPublisher(),
   } = {}) {
     this.#bundleReader = bundleReader;
@@ -42,8 +40,21 @@ export class MiniGameExporter {
     this.#engineComposer = engineComposer;
     this.#assembler = assembler;
     this.#sizeGuard = sizeGuard;
-    this.#session = session;
     this.#publisher = publisher;
+  }
+
+  #compose(bundle, matrix) {
+    const engineVersion = bundle.dmloader.engineVersion;
+    if (engineVersion !== "1.14.2") throw new ExportError("ABI 2 requires Defold 1.14.2");
+    const engineModule = this.#engineComposer.compose({
+      dmloaderText: bundle.dmloaderText,
+      glueText: bundle.glueText,
+      engineVersion,
+      engineSdkSha1: bundle.dmloader.engineSdkSha1,
+      toolVersion: matrix.toolVersion,
+    });
+    if (engineModule.report.loaderGeneration !== "session") throw new ExportError("Expected session loader");
+    return engineModule;
   }
 
   inspect(bundleDir) {
@@ -51,22 +62,21 @@ export class MiniGameExporter {
     const scan = this.#wasmScanner.scan(new Uint8Array(bundle.wasm));
     const matrix = loadSupportMatrix();
     const engineRecord = matrix.engines.find((entry) => entry.defoldVersion === bundle.dmloader.engineVersion
-      && (!this.#session || entry.engineSha1 === bundle.dmloader.engineSdkSha1)) || null;
+      && entry.engineSha1 === bundle.dmloader.engineSdkSha1) || null;
     return {
       bundle,
       scan,
       policy: this.#wasmPolicy.evaluate(scan),
+      engineModule: this.#compose(bundle, matrix).report,
+      bridgeAbi: matrix.bridgeAbi,
+      runtimeSchema: matrix.runtimeSchema,
       engineRecord,
     };
   }
 
   export(rawOptions) {
     const config = ExportConfig.fromRaw(rawOptions);
-    const matrix = { ...loadSupportMatrix() };
-    if (this.#session) {
-      matrix.bridgeAbi = 2;
-      matrix.runtimeSchema = 2;
-    }
+    const matrix = loadSupportMatrix();
     const { platform } = config;
     const warnings = [];
 
@@ -78,43 +88,32 @@ export class MiniGameExporter {
 
     // 2. WebAssembly features
     const scan = this.#wasmScanner.scan(new Uint8Array(bundle.wasm));
-    const policy = this.#wasmPolicy.evaluate(scan, { allow: config.allowWasmFeatures });
+    const policy = this.#wasmPolicy.evaluate(scan);
     warnings.push(...policy.warnings);
     if (!policy.ok) {
       throw new ExportError(
         `the engine binary cannot be exported: ${policy.errors.join("; ")}`,
-        { hint: "Rebuild the engine without those features, or allow one explicitly with --allow-wasm-feature." },
+        { hint: "Rebuild the engine without those features." },
       );
     }
 
     // 3. Engine version
     const engineVersion = bundle.dmloader.engineVersion;
-    if (this.#session && (engineVersion !== "1.14.2" || config.allowMissingBridge || config.allowWasmFeatures.length)) {
-      throw new ExportError("Session export requires Defold 1.14.2 with strict engine checks");
+    if (rawOptions.allowMissingBridge || rawOptions.allowWasmFeatures?.length) {
+      throw new ExportError("ABI 2 requires strict engine checks");
     }
     const engineRecord = matrix.engines.find((entry) => entry.defoldVersion === engineVersion
-      && (!this.#session || entry.engineSha1 === bundle.dmloader.engineSdkSha1)) || null;
+      && entry.engineSha1 === bundle.dmloader.engineSdkSha1) || null;
     if (!engineRecord) {
       warnings.push(
         `Defold ${engineVersion || "(unknown version)"} is not in the support matrix; `
-        + "the loader contract matched, but this engine version has not been analysed",
+        + "the loader contract matched, but SDK SHA does not match the tested engine",
       );
     }
 
     // 4. Engine module
-    const engineModule = this.#engineComposer.compose({
-      session: this.#session,
-      dmloaderText: bundle.dmloaderText,
-      glueText: bundle.glueText,
-      engineVersion,
-      engineSdkSha1: bundle.dmloader.engineSdkSha1,
-      toolVersion: matrix.toolVersion,
-      allowMissingBridge: config.allowMissingBridge,
-    });
-    if (this.#session && engineModule.report.loaderGeneration !== "session") throw new ExportError("Expected session loader");
-    if (engineModule.report.evalSites === 0) {
-      warnings.push("html5.run() is not bridged; the minigame Lua module will report that no host is available");
-    }
+    const engineModule = this.#compose(bundle, matrix);
+
 
     // 5. Assemble package via composable contributors
     const orientation = config.resolveOrientation(bundle.dmloader);
@@ -124,7 +123,6 @@ export class MiniGameExporter {
       APPID: config.appId,
     };
     const tree = this.#assembler.assemble({
-      session: this.#session,
       config,
       bundle,
       matrix,
@@ -188,6 +186,9 @@ export class MiniGameExporter {
       manifest,
       report: {
         exeName: bundle.exeName,
+        bridgeAbi: matrix.bridgeAbi,
+        runtimeSchema: matrix.runtimeSchema,
+        engineSdkSha1: bundle.dmloader.engineSdkSha1,
         engineVersion,
         bootLayout: config.bootLayout,
         engineInSupportMatrix: engineRecord !== null,

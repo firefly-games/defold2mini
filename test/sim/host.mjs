@@ -747,6 +747,7 @@ export function createHost(options) {
   sandboxGlobal.cancelAnimationFrame = () => {};
 
   // ── module loader ───────────────────────────────────────────────
+  let adapter, session;
   const modules = new Map();
   function load(relative) {
     const key = posix.normalize(relative);
@@ -764,6 +765,11 @@ export function createHost(options) {
       return load(resolved);
     };
     wrapper(requireFrom, module, module.exports);
+    if (key === "js/environment.js") {
+      const prototype = module.exports.BrowserEnvironment.prototype;
+      const original = prototype.toAdapter;
+      prototype.toAdapter = function () { adapter = original.call(this); return adapter; };
+    }
     return module.exports;
   }
 
@@ -773,10 +779,9 @@ export function createHost(options) {
     gameGlobal,
     get crashed() { return state.crashed; },
     get mainCanvas() { return mainCanvas; },
-    get loader() { return gameGlobal.__defoldMiniGameLoader || sandboxGlobal.__defoldMiniGameLoader || null; },
-    get adapter() { return gameGlobal.__defoldMiniGameAdapter || null; },
-    get engine() { const loader = host.loader; return loader && loader.module ? loader.module.__fake : null; },
-    get bridge() { const loader = host.loader; return loader ? loader.bridge : null; },
+    get loader() { return session; },
+    get adapter() { return adapter; },
+    get engine() { return gameGlobal.__sessionFixture; },
     count(name) { return calls.has(name) ? calls.get(name).length : 0; },
     errors() { return logs.filter((entry) => entry.level === "error").map((entry) => entry.line); },
     warnings() { return logs.filter((entry) => entry.level === "warn").map((entry) => entry.line); },
@@ -794,10 +799,7 @@ export function createHost(options) {
 
     /** Runs the entry file and waits for the loader to finish. */
     async start() {
-      host.boot();
-      const loader = host.loader;
-      if (!loader) throw new Error("the package did not publish its loader");
-      await loader.load();
+      session = await load("game.js").default;
       return host;
     },
 
@@ -838,6 +840,10 @@ export function createHost(options) {
     onRequest(handler) { state.requestHandler = handler; },
 
     /** Sends a bridge command the way the Lua module does and parses the reply. */
+    info() {
+      host.lua('"defold-minigame:probe"');
+      return host.lua({ v: 2, op: "query", method: "runtime.info", args: {} }).data;
+    },
     lua(command) {
       const engine = host.engine;
       if (!engine) throw new Error("the engine is not running");

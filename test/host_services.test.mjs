@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
-import { PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
+import { makeWorkspace } from "./helpers/workspace.mjs";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -84,7 +82,7 @@ test("on TikTok the engine mixer stays off by default, even though the host has 
   assert.equal(host.adapter.engineAudio, false);
   assert.deepEqual(plain(host.engine.audio), { available: false }, "the engine finds no AudioContext and runs silently");
   assert.equal(host.count("createWebAudioContext"), 0);
-  assert.equal(host.bridge.handshake().engineAudio, false, "Lua can ask and fall back to inner_audio()");
+  assert.equal(host.info().engineAudio, false, "Lua can ask and fall back to create_audio()");
   host.frame(3);
   assert.equal(host.engine.frames, 3);
 });
@@ -146,78 +144,33 @@ test("a failed request reports status 0, as the engine expects for a network err
 test("html5.run reaches the bridge through the engine's own evaluation call", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("wechat");
-  const expression = host.require("js/bridge.js").HANDSHAKE_EXPRESSION;
-  const info = host.lua(expression);
-  assert.equal(info.brand, "defold-mini-game-bridge");
+  const info = host.info();
   assert.equal(info.platform, "wechat");
-  assert.equal(info.persistence, "fs");
+  assert.equal(info.storage.backend, "fs");
   assert.equal(info.engineAudio, true);
-  assert.equal(info.toolVersion, "0.4.0");
-
-  assert.deepEqual(host.lua({ op: "sync", api: "setStorageSync", args: ["k", "v"] }), { ok: true });
-  assert.equal(host.storage.get("k"), "v");
-  host.lua({ op: "call", api: "login", id: 1 });
-  await host.settle();
-  assert.deepEqual(host.lua({ op: "poll" }), [{ id: 1, ok: true, data: { errMsg: "login:ok", code: "wechat-login-code" } }]);
-  assert.equal(host.lua({ op: "poll" }), "");
 });
 
 test("JavaScript passed to html5.run fails the way the engine reports a script error", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("douyin");
   const reply = host.lua("document.title");
-  assert.match(reply.thrown, /cannot evaluate JavaScript in a mini game/);
+  assert.match(reply.thrown, /Expected ABI 2 probe/);
   assert.equal(host.engine.lastRunSuccess, 0);
   assert.equal(host.loader.state, "running");
 });
 
-test("the bridge is published for the developer-tool console", async (t) => {
+test("the bridge stays private on the host", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("tiktok");
-  assert.equal(host.gameGlobal.DefoldMiniGameBridge, host.bridge);
-  assert.equal(host.gameGlobal.__defoldMiniGameLoader.state, "running");
-  assert.equal(host.bridge.handshake().persistence, "storage");
+  assert.equal(host.gameGlobal.DefoldMiniGameBridge, undefined);
+  assert.equal(host.gameGlobal.__defoldMiniGameLoader, undefined);
+  assert.equal(host.info().storage.backend, "storage");
 });
 
-for (const platform of PLATFORMS) {
-  test(`a subpackage of the game is announced, loads on request, and only then has its files (${platform})`, async (t) => {
-    const workspace = makeWorkspace(t);
-    const levels = join(workspace.root, "levels");
-    mkdirSync(levels);
-    writeFileSync(join(levels, "map.json"), '{"rooms":3}');
-    const host = await workspace.run(platform, { exportOptions: { subpackages: [{ name: "levels", dir: levels }] } });
-
-    // The Lua module learns at the handshake which subpackages it may ask for.
-    const info = host.lua(host.require("js/bridge.js").HANDSHAKE_EXPRESSION);
-    assert.deepEqual(info.subpackages, ["levels"]);
-
-    // Starting the game downloads the engine and nothing else.
-    assert.deepEqual(host.calls.get("loadSubpackage"), [["engine"]]);
-    const fileSystem = host.api.getFileSystemManager();
-    assert.throws(() => fileSystem.readFileSync("levels/map.json", "utf8"), /subpackage 'levels' is not loaded/);
-
-    // What minigame.load_subpackage() sends.
-    host.lua({ op: "call", api: "loadSubpackage", args: { name: "levels" }, id: "c1:1", handle: "c1:h1" });
-    host.lua({ op: "listen", handle: "c1:h1", event: "onProgressUpdate", id: "c1:2" });
-    await host.settle();
-    const events = host.lua({ op: "poll", client: "c1" });
-    assert.ok(events.some((event) => event.id === "c1:2" && event.data.progress === 100), JSON.stringify(events));
-    assert.ok(events.some((event) => event.id === "c1:1" && event.ok === true), JSON.stringify(events));
-    assert.equal(fileSystem.readFileSync("levels/map.json", "utf8"), '{"rooms":3}');
-
-    // A name game.json does not declare is refused by the host, and the game hears why.
-    host.lua({ op: "call", api: "loadSubpackage", args: { name: "bonus" }, id: "c1:3", handle: "c1:h2" });
-    await host.settle();
-    const refused = host.lua({ op: "poll", client: "c1" }).find((event) => event.id === "c1:3");
-    assert.equal(refused.ok, false);
-    assert.match(refused.error, /'bonus' is not declared in game\.json/);
-    assert.equal(host.crashed, null);
-  });
-}
 
 test("adapter fallback crypto fills every byte of multi-byte TypedArrays", (t) => {
   const host = runtimeRealm(t, "wechat");
-  const { adapter } = host.require("adapter.js");
+  const adapter = host.environment();
   const words = host.evaluate("new Uint32Array(32)");
   adapter.crypto.getRandomValues(words);
   // With 32 random 32-bit words, at least one must have non-zero upper bytes (> 0xff).
@@ -235,7 +188,7 @@ test("adapter fallback crypto fills every byte of multi-byte TypedArrays", (t) =
 
 test("adapter XMLHttpRequest resets state on reuse and deduplicates header casing", async (t) => {
   const host = runtimeRealm(t, "wechat");
-  const { adapter } = host.require("adapter.js");
+  const adapter = host.environment();
   const seen = [];
   host.onRequest((options) => {
     seen.push({ url: options.url, header: { ...options.header } });
@@ -264,7 +217,7 @@ test("reopening an in-flight XMLHttpRequest aborts the previous task and ignores
     pending.push(options);
     return { abort() { aborted += 1; } };
   };
-  const { adapter } = host.require("adapter.js");
+  const adapter = host.environment();
   const xhr = new adapter.XMLHttpRequest();
   const responses = [];
   xhr.onload = () => responses.push(xhr.responseText);
@@ -286,7 +239,7 @@ test("adapter WebSocket validates connectSocket task and isolates listener error
   const host = runtimeRealm(t, "wechat");
   let handlers = {};
   host.api.connectSocket = () => null;
-  const { adapter } = host.require("adapter.js");
+  const adapter = host.environment();
   assert.throws(() => new adapter.WebSocket("wss://example.test"), /did not return a socket task/);
 
   host.api.connectSocket = () => ({
@@ -297,7 +250,7 @@ test("adapter WebSocket validates connectSocket task and isolates listener error
     send() {},
     close() {},
   });
-  const ws = new adapter.WebSocket("wss://example.test");
+  const ws = new (host.environment().WebSocket)("wss://example.test");
   const received = [];
   ws.addEventListener("message", () => { throw new Error("boom"); });
   ws.addEventListener("message", (event) => received.push(event.data));
@@ -308,7 +261,7 @@ test("adapter WebSocket validates connectSocket task and isolates listener error
 
 test("adapter WebGLRenderingContext only matches WebGL 1 contexts", (t) => {
   const host = runtimeRealm(t, "wechat");
-  const { adapter } = host.require("adapter.js");
+  const adapter = host.environment();
   const gl1 = { getParameter() { return null; } };
   const gl2 = { getParameter() { return null; }, createVertexArray() {}, texStorage2D() {} };
   const ctx2d = { fillRect() {}, drawImage() {} };

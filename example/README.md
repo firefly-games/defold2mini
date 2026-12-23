@@ -1,11 +1,7 @@
-# Example project startup tests
+# ABI 2 integration sample
 
-The repository root is the API test project. Build it with Defold 1.14.2 to test the startup layouts and a named content archive:
+Build the root game.project using Defold 1.14.2 release wasm-web. Export with `--assets example/assets` so a host without the engine mixer can use the tone. See the [quick start](../docs/QUICK_START.md).
 
-```sh
-node bin/defold-minigame.mjs build --project . --bob <bob.jar> --java <java> --settings example/wechat_startup.settings --all-packages --platform wechat --appid <app-id> --package-config example/packages.json --boot-layout main --output <main-output>
-```
+The driver and GUI share one pump. Each checks session status without logging in. OK means delivery to the right component. The second field reports the account response, including HOST_ERROR. Restart to compare KV and SAVE counters, return from the background to check LIFE, and tap to request audio. Confirm audible playback on a device. No orders or ad impressions are initiated.
 
-Use `engine-subpackage` and a separate output to compare the layouts. The settings overlay keeps the regular API example usable on older Defold versions. For measurements, build once and export the same HTML5 bundle and package files twice.
-
-In WeChat DevTools run the unattended API tests. The package test selects a package declared by the current layout. The content tests load the marker from the `next` ZIP, unmount the archive, and release the staged file. After the example becomes interactive it may pre-download `extras`. Use a real authorized App ID for regular subpackage support.
+For content mounting use [startup](../demo/startup/README.md).

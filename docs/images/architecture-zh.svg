@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 737" width="1200" height="737" role="img" aria-labelledby="figure-title figure-description">
 <title id="figure-title">导出时和运行时各做了什么</title>
-<desc id="figure-description">导出时：读取 Defold HTML5 包，校验大小、哈希、WebAssembly 特性和加载器结构，把 dmloader.js 和引擎胶水原样合成进一个作用域模块，生成主包和 engine 分包。运行时自上而下四层：你的游戏；原样运行的 Defold 引擎；本项目提供的适配层；宿主 wx、tt 或 TTMinis.game。</desc>
+<desc id="figure-description">导出时：读取 Defold HTML5 包，校验大小、哈希、WebAssembly 特性和加载器结构，把 dmloader.js 和引擎胶水合成进一个作用域模块，生成主包和 engine 分包。运行时自上而下四层：你的游戏；原样运行的 Defold 引擎；本项目提供的适配层；宿主 wx、tt 或 TTMinis.game。</desc>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5bb4ff"/></marker>
 <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9ca9bb"/></marker>
@@ -40,8 +40,8 @@
 <text x="636" y="108" font-size="12" font-weight="600" fill="#ffa24d" class="caps">合成</text>
 <text x="636" y="138" font-size="18" font-weight="650" fill="#f5f7fb">引擎模块</text>
 <circle cx="639" cy="167" r="2.5" fill="#5bb4ff"/>
-<text x="652" y="172" font-size="14.5" fill="#9ca9bb">dmloader.js 和引擎胶水原样</text>
-<text x="652" y="193" font-size="14.5" fill="#9ca9bb">放入</text>
+<text x="652" y="172" font-size="14.5" fill="#9ca9bb">dmloader.js 和引擎胶水合成</text>
+<text x="652" y="193" font-size="14.5" fill="#9ca9bb">到模块</text>
 <circle cx="639" cy="215" r="2.5" fill="#5bb4ff"/>
 <text x="652" y="220" font-size="14.5" fill="#9ca9bb">两个文件共用一个函数作用域</text>
 <circle cx="639" cy="242" r="2.5" fill="#5bb4ff"/>
@@ -53,7 +53,7 @@
 <text x="920" y="108" font-size="12" font-weight="600" fill="#ffa24d" class="caps">产物</text>
 <text x="920" y="138" font-size="18" font-weight="650" fill="#f5f7fb">小游戏工程</text>
 <circle cx="923" cy="167" r="2.5" fill="#5bb4ff"/>
-<text x="936" y="172" font-size="14.5" fill="#9ca9bb">主包约 0.42 MB</text>
+<text x="936" y="172" font-size="14.5" fill="#9ca9bb">主包约 0.45 MB</text>
 <circle cx="923" cy="194" r="2.5" fill="#5bb4ff"/>
 <text x="936" y="199" font-size="14.5" fill="#9ca9bb">engine 分包：引擎和归档</text>
 <circle cx="923" cy="221" r="2.5" fill="#5bb4ff"/>
@@ -63,12 +63,12 @@
 <text x="48" y="355" font-size="13" font-weight="600" fill="#5bb4ff" class="caps">运行时</text>
 <rect x="48" y="379" width="1104" height="70" rx="14" fill="#111824" stroke="#263243" stroke-width="1"/>
 <text x="74" y="420" font-size="18" font-weight="650" fill="#f5f7fb">你的游戏</text>
-<text x="278" y="419" font-size="15" fill="#9ca9bb">Lua 脚本、资源，以及 minigame.lua</text>
+<text x="278" y="419" font-size="15" fill="#9ca9bb">Lua 脚本、资源，以及 sdk.lua</text>
 <rect x="1048" y="400" width="80" height="28" rx="14" fill="none" stroke="#263243" stroke-width="1"/>
 <text x="1088" y="418.5" font-size="13" fill="#9ca9bb" text-anchor="middle">你的代码</text>
 <rect x="48" y="459" width="1104" height="70" rx="14" fill="#111824" stroke="#263243" stroke-width="1"/>
 <text x="74" y="500" font-size="18" font-weight="650" fill="#f5f7fb">Defold 引擎</text>
-<text x="278" y="499" font-size="15" fill="#9ca9bb">dmloader.js、引擎胶水、dmengine.wasm，全部原样运行</text>
+<text x="278" y="499" font-size="15" fill="#9ca9bb">dmloader.js、引擎胶水、dmengine.wasm，WASM 不改写</text>
 <rect x="1029.93" y="480" width="98.07" height="28" rx="14" fill="none" stroke="#263243" stroke-width="1"/>
 <text x="1078.9650000000001" y="498.5" font-size="13" fill="#9ca9bb" text-anchor="middle">来自 Defold</text>
 <rect x="48" y="539" width="1104" height="70" rx="14" fill="#0f1b2b" stroke="#5bb4ff" stroke-width="1.5"/>

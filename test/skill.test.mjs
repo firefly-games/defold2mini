@@ -108,8 +108,7 @@ test("the skill names options the exporter has and functions the SDK has", () =>
 
   const api = readLuaApi();
   const names = new Set(api.groups.flatMap((group) => group.functions.map((record) => record.name)));
-  // minigame.go and the require path "minigame.minigame" are files, not functions.
-  const called = [...new Set([...skill.matchAll(/(?<![-\w])minigame\.([a-z_]+)/g)].map((match) => match[1]))].filter((name) => !["go", "minigame"].includes(name));
+  const called = [...new Set([...skill.matchAll(/\bsdk\.([a-z_]+)/g)].map((match) => match[1]))];
   assert.ok(called.length >= 10, "the skill shows the functions that trip people up");
   assert.deepEqual(called.filter((name) => !names.has(name)), [], "functions the SDK does not have");
 });

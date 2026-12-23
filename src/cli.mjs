@@ -78,8 +78,6 @@ function createProgram() {
     .option("--brotli-quality <n>", "Brotli compression quality (0–11, default: 11)")
     .option("--start-timeout-ms <ms>", "Startup timeout in milliseconds")
     .option("--no-brotli", "Ship the engine binary uncompressed")
-    .option("--allow-wasm-feature <feature>", "Allow a blocked WebAssembly feature; repeatable", collectOption, [])
-    .option("--allow-missing-bridge", "Export although html5.run() cannot be bridged")
     .option("--force", "Replace exporter-owned files that were edited by hand")
     .option("--json", "Print the result as JSON")
     .addHelpText("after", [
@@ -149,8 +147,6 @@ function toExportOptions(parsed, bundleDir) {
     brotli: parsed.brotli !== false,
     brotliQuality: parsed.brotliQuality === undefined ? undefined : Number(parsed.brotliQuality),
     startTimeoutMs: parsed.startTimeoutMs,
-    allowWasmFeatures: parsed.allowWasmFeature,
-    allowMissingBridge: parsed.allowMissingBridge === true,
     force: parsed.force === true,
   };
 }
@@ -225,6 +221,8 @@ export class CliRunner {
             },
             policy,
             inSupportMatrix: engineRecord !== null,
+            bridgeAbi: inspection.bridgeAbi, runtimeSchema: inspection.runtimeSchema,
+            engineModule: inspection.engineModule,
           }, null, 2));
         } else {
           this.#printInspection(inspection);
@@ -302,7 +300,7 @@ export class CliRunner {
       this.#logger.log(`  subpackage      ${subpackage.name}  ${formatBytes(subpackage.bytes)} in ${subpackage.files} files`);
     }
     this.#logger.log(`  total           ${formatBytes(sizes.total)} of ${formatBytes(sizes.limits.total)}`);
-    this.#logger.log(`  html5.run       ${report.engineModule.evalSites > 0 ? "bridged to the minigame Lua module" : "not bridged"}`);
+    this.#logger.log(`  html5.run       bridged to the minigame Lua module (ABI ${report.bridgeAbi}, schema ${report.runtimeSchema})`);
     for (const warning of result.warnings) this.#logger.log(`  warning         ${warning}`);
     this.#logger.log("");
     this.#logger.log("Next steps:");
@@ -312,6 +310,10 @@ export class CliRunner {
     } else {
       this.#logger.log(`  1. Open ${result.outputDir} in ${platform.devtool}`);
       this.#logger.log("  2. Preview on a phone before you submit");
+    }
+    if (!report.engineInSupportMatrix) {
+      this.#logger.log("  No validation record for this engine SHA.");
+      return;
     }
     const { devtoolCompile, realDevice } = platform.validation;
     if (devtoolCompile === "verified" && realDevice === "verified") {
@@ -332,6 +334,7 @@ export class CliRunner {
     this.#logger.log(`Bundle          ${bundle.directory}`);
     this.#logger.log(`Executable      ${bundle.exeName}`);
     this.#logger.log(`Defold          ${bundle.dmloader.engineVersion || "unknown"} (${bundle.dmloader.engineSdkSha1 || "unknown sdk"})`);
+    this.#logger.log(`Bridge          ABI ${inspection.bridgeAbi}, runtime schema ${inspection.runtimeSchema}`);
     this.#logger.log(`Support matrix  ${engineRecord ? "listed" : "not listed"}`);
     this.#logger.log(`Engine binary   ${formatBytes(bundle.wasm.length)}, ${scan.functions.defined} functions`);
     this.#logger.log(`Engine glue     ${formatBytes(Buffer.byteLength(bundle.glueText, "utf8"))}`);

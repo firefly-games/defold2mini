@@ -1,12 +1,14 @@
 # M1 · 无 SDK 的 Defold 1.14.2 实包
 
+> 阶段历史记录。M5 已移除独立候选入口。当前使用 `node bin/defold-minigame.mjs export --bundle <目录> --platform wechat --appid <应用标识> --output <目录>`，见 [M5](M5_zh.md) 和[统一验收](ACCEPTANCE_zh.md)。
+
 2026-12-23，实施分支 `feat/bridge-v2-m1` 从批准提交 `7ed2fe2` 创建。按本轮约定，工具验收先覆盖微信。抖音和 TikTok Native 只完成导出与模拟，三平台均未验证真机。未更改支持矩阵、公开 CLI 默认入口或 SDK。此版本不能接入 ABI 2 业务调用。
 
 复核提交 `4e668fe` 补齐启动元数据和损坏存档校验。微信开发者工具无 SDK 场景复跑 491 帧，探针记录零错误、零警告。后续 SDK 接入见 [M2](M2_zh.md)。
 
 ## 实施与复现
 
-- [独立导出入口](../scripts/export_session.mjs)使用现有分析、静态文件清单、包体校验和事务发布。仅候选包选择 session 入口和配置 schema 2。当前运行时拒绝脚本执行。没有旧桥、轮询、登录和业务服务。
+- `scripts/export_session.mjs`使用现有分析、静态文件清单、包体校验和事务发布。仅候选包选择 session 入口和配置 schema 2。当前运行时拒绝脚本执行。没有旧桥、轮询、登录和业务服务。
 - [平台预检](../runtime/session/host.js)完成后才创建环境。启动任务只创建一次。[分包](../runtime/session/packages.js)与[引擎](../runtime/session/engine.js)分别处理超时和迟到。官方胶水和 dmloader 共享作用域，显式导出入口。
 - [存档](../runtime/common/js/idb_store.js)保留 v0.4.0 键和目录。索引短暂读错重试一次，持续失败或格式不明时隔离。文件索引替换失败不再原地覆盖，缺少 renameSync 时报告写入失败。应用日志和返回的只读健康快照用于诊断。导出文件缺失时由包读取失败中止。
 - 使用 [SessionSmoke](../test/fixtures/session_smoke/game.project) 独立场景，点击标签时执行 sys.save，启动时 sys.load。将整个场景复制到独立构建目录，避免污染源文件。以下命令默认在仓库根目录执行，Bob 使用 JDK 25，输出目录使用绝对路径。

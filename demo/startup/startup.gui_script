@@ -1,4 +1,4 @@
-local minigame = require "minigame.minigame"
+local sdk = require "minigame.sdk"
 local TAP = hash("tap")
 
 function init(self)
@@ -11,10 +11,9 @@ function init(self)
 end
 
 function update(self)
-    minigame.update()
     if self.ready_frames < 2 then
         self.ready_frames = self.ready_frames + 1
-        if self.ready_frames == 2 then minigame.mark_first_playable() end
+        if self.ready_frames == 2 then sdk.command("startup.first_playable", {}) end
     end
 end
 
@@ -27,23 +26,30 @@ function on_input(self, action_id, action)
     end
     self.loading = true
     gui.set_text(self.label, "Loading next level")
-    minigame.load_content("next", function(mounted, err)
+    local function complete(_, mounted, err)
         if mounted then
             msg.post("#next", "async_load")
         else
             self.loading = false
             self.taps = 2
             gui.set_text(self.label, "Tap to retry")
-            minigame.log(err, "error")
+            print(err.code)
         end
-    end)
+    end
+    local id, err = sdk.load_content(self, "next", complete)
+    if not id then complete(self, nil, err) end
 end
 
-function on_message(self, message_id, _, sender)
+function on_message(self, message_id, message, sender)
+    sdk.on_message(self, message_id, message, sender)
     if message_id == hash("proxy_loaded") then
         msg.post(sender, "init")
         msg.post(sender, "enable")
         gui.set_enabled(self.label, false)
         msg.post(".", "release_input_focus")
     end
+end
+
+function final(self)
+    sdk.detach(self)
 end

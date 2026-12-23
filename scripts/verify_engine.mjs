@@ -2,7 +2,7 @@
 /**
  * Static verification of a Defold release for the support matrix.
  *
- *   node scripts/verify_engine.mjs --version 1.14.0 [--sha1 <engine sha1>] [--channel stable|beta|alpha] [--keep <dir>]
+ *   node scripts/verify_engine.mjs --version 1.14.2 [--sha1 <engine sha1>] [--channel stable|beta|alpha] [--keep <dir>]
  *
  * Downloads the stock single-threaded web engine (dmengine_release.js and
  * dmengine_release.wasm) from d.defold.com and dmloader.js from the Defold

@@ -9,7 +9,7 @@ import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 function candidate(t, platform, options = {}, bundleOptions = {}) {
   const ws = makeWorkspace(t, bundleOptions);
   const outputDir = ws.outputDir(platform);
-  const result = new MiniGameExporter({ session: true }).export({
+  const result = new MiniGameExporter().export({
     bundleDir: ws.bundleDir, platform, outputDir, appId: APP_ID, brotliQuality: 4, startTimeoutMs: 2000, ...options,
   });
   const host = (opts = {}) => ws.host(platform, opts);
@@ -175,6 +175,7 @@ test("session: wrong schema and traversal fail before acquiring any canvas", asy
   const { host } = candidate(t, "wechat");
   for (const mutate of [
     (config) => { config.schema = 1; },
+    (config) => { config.bridgeAbi = 1; },
     (config) => { config.persistence = "invalid"; },
     (config) => { config.wasm.size = 0; },
     (config) => { config.archive[0].pieces[0].path = "engine/archive/../private.bin"; },

@@ -138,6 +138,7 @@ test("inspect describes a bundle and writes nothing", (t) => {
   assert.equal(result.code, 0);
   assert.match(result.out, /Executable\s+HelloMiniGame/);
   assert.match(result.out, /Support matrix\s+listed/);
+  assert.match(result.out, /Bridge\s+ABI 2, runtime schema 2/);
   assert.match(result.out, /Result\s+exportable/);
   const json = JSON.parse(run(["inspect", "--bundle", workspace.bundleDir, "--json"]).out);
   assert.equal(json.policy.ok, true);
@@ -247,4 +248,24 @@ test("the build command goes from a project folder to an exported package", (t) 
   assert.equal(projectConfig.appid, APP_ID);
   assert.equal(projectConfig.libVersion, "3.5.1");
   assert.ok(prepared.directory);
+});
+
+test("inspection and export reject legacy input and do not inherit SHA evidence", (t) => {
+  const legacy = makeWorkspace(t, { defoldVersion: "1.14.1" });
+  assert.equal(run(["inspect", "--bundle", legacy.bundleDir]).code, 1);
+  const ws = makeWorkspace(t);
+  const file = join(ws.bundleDir, "dmloader.js");
+  const sha = loadSupportMatrix().engines[0].engineSha1;
+  writeFileSync(file, readFileSync(file, "utf8").replaceAll(sha, "a".repeat(40)));
+  const inspected = JSON.parse(run(["inspect", "--bundle", ws.bundleDir, "--json"]).out);
+  assert.equal(inspected.bridgeAbi, 2);
+  assert.equal(inspected.runtimeSchema, 2);
+  assert.equal(inspected.inSupportMatrix, false);
+  const args = ["export", "--bundle", ws.bundleDir, "--appid", APP_ID, "--platform", "wechat",
+    "--output", ws.outputDir("wechat")];
+  const result = run(args);
+  assert.equal(result.code, 0);
+  assert.match(result.out, /No validation record/);
+  assert.doesNotMatch(result.out, /have run in the simulator/);
+  assert.notEqual(run([...args, "--allow-missing-bridge"]).code, 0);
 });

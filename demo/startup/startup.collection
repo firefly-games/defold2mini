@@ -1,7 +1,7 @@
 name: "startup"
 instances {
   id: "minigame"
-  prototype: "/minigame/minigame.go"
+  prototype: "/minigame/pump.go"
 }
 instances {
   id: "game"

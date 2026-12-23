@@ -259,8 +259,6 @@ export class ExportConfig {
       startTimeoutMs: Number.isFinite(Number(options.startTimeoutMs)) && Number(options.startTimeoutMs) > 0
         ? Number(options.startTimeoutMs) : 45000,
       extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
-      allowWasmFeatures: Array.isArray(options.allowWasmFeatures) ? options.allowWasmFeatures.map(String) : [],
-      allowMissingBridge: options.allowMissingBridge === true,
       force: options.force === true,
     });
   }

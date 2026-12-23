@@ -5,33 +5,20 @@ that exact commit, then tag.
 
 ## 1. Choose and apply the version
 
-The version lives in five places that must agree; `test/support_matrix.test.mjs`
+The version lives in the following files that must agree; `test/support_matrix.test.mjs`
 and `test/skill.test.mjs` fail when they do not.
 
 | File | Field |
 |---|---|
 | `support-matrix.json` | `toolVersion` |
-| `package.json` | `version` |
-| `minigame/minigame.lua` | `M.VERSION` |
+| `package-lock.json`, `game.project`, `package.json` | `version` |
+| `minigame/sdk.lua` | `M.VERSION` |
 | `.claude-plugin/plugin.json` | `version` |
 | `skills/defold-minigame/SKILL.md` | `metadata.version`, and the sentence that names the version |
 
-The install addresses in the READMEs, the quick starts, and the usage guides
-name the tag: `archive/refs/tags/v<version>.zip` for the Defold library and
-`git clone --branch v<version>` for the exporter. Change them in the commit
-that changes the version; the same test fails when one is left behind.
+During acceptance, install from the local npm tarball and a library ZIP of the same source. Only after validation use the matching immutable tag for the library and the exact npm version for the CLI. Regenerate API docs, figures and skill references. Check the website and the sample project's library URL.
 
-The agent skill names the tag in the same addresses, and its reference files
-are copies of the documents: run `node scripts/generate_skill_references.mjs`
-after the documents change. Claude Code gives the plugin's users an update
-only when the version in `plugin.json` changes, so a release is what delivers
-a changed skill to them. The agent guides (`docs/AI_AGENTS*.md`) clone the
-tag as well.
-
-Bump `bridgeAbi` in `support-matrix.json`, `BRIDGE_ABI_VERSION` in
-`runtime/common/js/platform_runtime.js`, and `M.ABI` in `minigame/minigame.lua`
-together whenever the Lua ⇄ JS protocol changes. A game built with the old Lua
-module then disables its SDK calls instead of misbehaving.
+Keep bridgeAbi in sync with sdk.lua, runtime/session/transport.js and host.js. Version the runtime schema and output ownership manifest independently. Complete [the cross-stage checklist](ACCEPTANCE_zh.md) before release. Archive both full packages and run scripts/verify_rollback.mjs against the extracted 0.4.0 baseline.
 
 ## 2. Validate the exact release source
 
@@ -78,24 +65,21 @@ has no claim. A platform's
 
 ### Running in WeChat DevTools
 
-The API test app in the repository root is the release check. Build it with the
-`bob.jar` of the Defold version under test, export it, and let it run every
-unattended test:
+Build the root example with the Bob version being validated. Capture startup and a second launch in the same project.
 
 ```bash
 node bin/defold-minigame.mjs build --project . --bob <bob.jar> --java <java> \
   --platform wechat --appid <app id> --assets example/assets \
   --subpackage extras=example/extras --output <project>
 node scripts/devtools_probe.mjs inject --project <project> --label apitest \
-  --storage apitest.autorun=1 --capture 30000 --finish 32000
+  --capture 1200 --capture 4200 --capture 8200 --finish 9600
 # open <project> in WeChat DevTools and wait for the run to finish, then:
 node scripts/devtools_probe.mjs collect --label apitest --out <evidence folder> \
   --storage "<DevTools profile>/WeappSimulator/WeappFileSystem/<user>/<app id>/usr"
 node scripts/devtools_probe.mjs remove --project <project>
 ```
 
-The collected console log must end with `[apitest] done pass=<n> fail=0`, and
-the collected frames must show the list. Things to know:
+Confirm engine_running, a visible frame, GO and GUI delivery, and increasing KV and SAVE counters. Record account status separately. Test content with demo/startup and the content_smoke overlay in separate builds.
 
 - A project path the tool has not seen opens in tourist mode, where
   subpackages do not load. Use a real App ID and a path the tool knows.
@@ -106,15 +90,13 @@ the collected frames must show the list. Things to know:
   in the background. Give a run more time, or keep the window in front.
 - The probe is silent by default. `--audible` lets the sound through.
 - `bob.jar` needs the JDK named in the Defold manual: OpenJDK 25 for 1.14.
-- Without `--subpackage extras=example/extras` the three tests of the game's
-  own subpackage are skipped, and the run does not cover them.
+- Declaring a package alone does not test activation. Verify entry and release in the content sample.
 
 ### Running in Douyin DevTools
 
 The same app, exported with `--platform douyin` and the same options, with the
 probe injected the same way. Import the folder in Douyin DevTools as a mini
-game. The run is read from the tool's console, which must show
-`[apitest] done pass=<n> fail=0`, and from a screenshot of the simulator.
+game. Collect the same startup and delivery observations as on WeChat. Keep a screenshot and a redacted log.
 
 Douyin DevTools ships a command-line tool, `douyinide`, that does this without
 the window:
@@ -153,28 +135,11 @@ node bin/defold-minigame.mjs build --project . --bob <bob.jar> --java <java> \
 cd <project> && ttmg dev --client-key <client key>
 ```
 
-Tap "Run all" on an iPhone and on an Android phone, and record what the list
-shows. Things to know:
-
-- There is no probe for this run; the result is what the screen shows.
-- The engine mixer is off, so the engine's sound test is skipped, and reading
-  a file from the subpackage is skipped because the file system is off limits.
-- TikTok has no `onShareAppMessage`; the share-content test is skipped.
-- Record the phone models, the system versions and the TikTok version. The run
-  of 2026-11-11 did not.
+Run the app on iOS and Android. Capture both screens, host versions and device details. Check host audio after tapping, small storage saves, sharing capabilities and restoration. Keep the engine mixer off by default.
 
 ### Running on WeChat and Douyin phones
 
-The preview of the developer tool puts an export on a phone. Use the export
-without the probe, tap "Run all" on an iPhone and on an Android phone, and
-record what the list shows together with the phone models, the system versions
-and the app version. The runs of 2026-11-11 recorded the result only.
-
-Without Defold installed, `node scripts/fetch_example_bundle.mjs --example
-sprite/flip --out <folder>` assembles a real HTML5 bundle from one of the
-examples on defold.com. Those examples are built with whatever Defold the site
-was last built with, which may be a pre-release; a run with one is recorded
-under `hostRuns` with its channel and does not verify a released version.
+Preview a clean uninstrumented export on both systems. Compare delivery, saves, input and audio against [the acceptance checklist](ACCEPTANCE_zh.md). Record each result separately.
 
 ## 3. Certify a new Defold version
 
@@ -183,7 +148,7 @@ under `hostRuns` with its channel and does not verify a released version.
    between the two tags before touching anything.
 2. Copy the new `dmloader.js` template to `test/fixtures/defold-<version>/`
    and add the release to `DEFOLD_RELEASES` in `test/helpers/bundle_fixture.mjs`.
-   The host tests then run against it automatically.
+   Enable its contract explicitly and add host cases before changing the active version.
 3. Add the entry the script printed to `support-matrix.json`.
 
 ## 4. Tag and publish

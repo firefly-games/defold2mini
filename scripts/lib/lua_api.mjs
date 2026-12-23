@@ -1,5 +1,5 @@
 /**
- * Extracts the public API of minigame/minigame.lua from its doc comments.
+ * Extracts the public API of minigame/sdk.lua from its doc comments.
  * The README, the generated reference, and the website all read this, so the
  * Lua source stays the single place where a function is described.
  */
@@ -14,7 +14,7 @@ const SECTION_RULE = /^-- -{20,}$/;
 /**
  * @returns {{ groups: { title: string, functions: object[] }[], methods: object[], count: number }}
  */
-export function readLuaApi(path = join(REPO_ROOT, "minigame", "minigame.lua")) {
+export function readLuaApi(path = join(REPO_ROOT, "minigame", "sdk.lua")) {
   const lines = readText(path).split("\n");
   const groups = [{ title: "Setup", functions: [] }];
   const methods = [];
@@ -40,6 +40,7 @@ export function readLuaApi(path = join(REPO_ROOT, "minigame", "minigame.lua")) {
     const method = /^function Object:([a-z_]+)\((.*)\)$/.exec(line);
     if (publicFunction || method) {
       const [, name, parameters] = publicFunction || method;
+      if (name.startsWith("_")) continue;
       const description = [];
       const tags = [];
       for (const entry of comment) {
@@ -48,7 +49,7 @@ export function readLuaApi(path = join(REPO_ROOT, "minigame", "minigame.lua")) {
       }
       const record = {
         name,
-        signature: publicFunction ? `minigame.${name}(${parameters})` : `object:${name}(${parameters})`,
+        signature: publicFunction ? `sdk.${name}(${parameters})` : `object:${name}(${parameters})`,
         description: description.join(" ").trim(),
         tags,
       };

@@ -59,12 +59,14 @@ function checkGraph(modules) {
   for (const file of modules.keys()) visit(file, []);
 }
 
-for (const platform of PLATFORM_NAMES) for (const session of [false, true]) {
-  test(`${platform} ${session ? "session" : "release"} exports self-contained runtime modules within the JS syntax budget`, (t) => {
+const targets = PLATFORM_NAMES.map((platform) => [platform, "engine-subpackage"]);
+targets.push(["wechat", "main"]);
+for (const [platform, bootLayout] of targets) {
+  test(`${platform} ${bootLayout} exports self-contained runtime modules within the JS syntax budget`, (t) => {
     const ws = makeWorkspace(t);
     const outputDir = ws.outputDir(platform);
-    new MiniGameExporter({ session }).export({
-      platform, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, brotliQuality: 4,
+    new MiniGameExporter().export({
+      platform, bootLayout, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, brotliQuality: 4,
     });
     const modules = new Map();
     for (const file of listFiles(outputDir)) {

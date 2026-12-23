@@ -1,6 +1,6 @@
 -- ABI 2. One module per game, component identity stays local to Lua.
 local content = require "minigame.content_mount"
-local M = {}
+local M = { VERSION = "0.5.0", ABI = 2 }
 local ready, failure, pump
 local resources, next_ref = {}, 0
 local pending, tickets = {}, {}
@@ -22,7 +22,7 @@ local function probe()
         if ok and type(data) == "string" then
             local decoded, info = pcall(json.decode, data)
             if decoded and type(info) == "table" and info.brand == "defold-minigame" then
-                if info.abi == 2 then ready = true else failure = problem("ABI_MISMATCH") end
+                if info.abi == M.ABI then ready = true else failure = problem("ABI_MISMATCH") end
             end
         end
     end
@@ -84,7 +84,7 @@ local function send(op, id, method, args)
             return nil, problem("INVALID_ARGUMENT")
         end
     end
-    local ok, text = pcall(json.encode, { v = 2, op = op, id = id, method = method, args = args })
+    local ok, text = pcall(json.encode, { v = M.ABI, op = op, id = id, method = method, args = args })
     if not ok then return nil, problem("INVALID_ARGUMENT") end
     if #text > 4096 then return nil, problem("TOO_LARGE") end
     local ran, raw = pcall(html5.run, text)

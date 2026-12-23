@@ -62,17 +62,27 @@ test("a probed export boots, and leaves a console log, frames, touches, and a su
   });
   assert.equal(config.finishAt, 1530, "the run finishes a moment after its last step");
   // Long enough for a slow machine to draw some frames after the engine has started.
-  inject({ project, label: "sim", captures: [0, 30], touches: config.touches, finishAt: 400 });
+  inject({
+    project, label: "sim", captures: [0, 30], touches: config.touches,
+    storage: { "island.demo": "film" }, finishAt: 400,
+  });
   assert.equal(readFileSync(join(project, "game.js"), "utf8").split('import "./dmg-probe";').length, 2, "injecting twice loads the probe once");
 
   const host = workspace.host("wechat");
+  const key = "defold-minigame:kv:2:island.demo";
+  host.storage.set("island.demo", "legacy");
+  host.storage.set(key, "original");
   await host.start();
+  assert.equal(JSON.parse(host.api.getStorageSync(key)).value, "film");
+  assert.equal(host.storage.get(key), "original");
   await runUntilFinished(host, workspace.userDataDir, "sim");
+  assert.equal(host.api.getStorageSync(key), "original");
+  assert.equal(host.storage.get("island.demo"), "legacy");
 
   const result = collect({ storage: workspace.userDataDir, out: join(workspace.root, "evidence"), label: "sim" });
   // The loader's own lines, and the engine's, are in the mirrored console.
-  assert.match(result.log, /\[log\] \[DefoldMiniGame\]\[loader\] 1\/5 loading subpackage 'engine'/);
-  assert.match(result.log, /\[log\] \[DefoldMiniGame\]\[loader\] 5\/5 the engine is running/);
+  assert.match(result.log, /"stage":"engine_subpackage_start"/);
+  assert.match(result.log, /5\/5 the engine is running/);
   assert.match(result.log, /\[probe\] system \{"platform"/);
 
   const summary = result.summary;

@@ -1,13 +1,13 @@
 # Quick start
 
-Four steps take a Defold project to a mini-game project a developer tool can open.
+Defold 1.14.2 · ABI 2 · v0.5.0
 
 ## What you need
 
 | Requirement | Notes |
 |---|---|
-| Node.js 22+ | Run `npm install` once after cloning; exported mini-game runtime has no external dependencies |
-| Defold editor | Builds the HTML5 bundle (checked: 1.14.0, 1.14.1) |
+| Node.js 22.12.0+ | Run `npm install` once after cloning; exported mini-game runtime has no external dependencies |
+| Defold editor | Builds the HTML5 bundle (checked: 1.14.2) |
 | Developer tool | WeChat DevTools, Douyin DevTools, or TikTok's `ttmg` |
 | App ID | From the platform console (Client Key on TikTok) |
 
@@ -23,9 +23,7 @@ Four steps take a Defold project to a mini-game project a developer tool can ope
 ## 2. Export the mini-game project
 
 ```bash
-git clone --branch v0.4.0 --depth 1 https://github.com/firefly-games/defold2mini.git
-cd defold2mini
-npm install
+npm ci
 
 node bin/defold-minigame.mjs export \
   --bundle   ~/bundles/MyGame \
@@ -42,46 +40,36 @@ node bin/defold-minigame.mjs export \
 Example output:
 
 ```text
-Exported MyGame (Defold 1.14.1) for WeChat Mini Game
-  output          /Users/you/minigame/mygame-wechat
-  orientation     portrait
-  main package    422.2 KB of 4.00 MB
-  engine package  3.25 MB (engine 922.5 KB from 2.89 MB, archive 2.35 MB)
-  total           3.66 MB of 30.00 MB
-  html5.run       bridged to the minigame Lua module
+Exported MyGame (Defold 1.14.2) for WeChat Mini Game
+  ...
 ```
 
 ## 3. Add the Lua SDK (optional)
 
-Skip if you only need the game to run. For login, storage, sharing, ads, or payment:
+Candidate v0.5.0 is unpublished. Run npm ci and npm pack in this checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
 
-1. Add the matching release URL to `game.project` **Dependencies** and run **Project > Fetch Libraries** (must match the exporter version):
+```lua
+local sdk = require "minigame.sdk"
 
-   ```text
-   https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.4.0.zip
-   ```
+function init(self)
+    local info, issue = sdk.query("runtime.info", {})
+    if not info then print(issue.code) return end
+    print(info.platform)
+    local id, err = sdk.request(self, "account.check_session", {}, function(owner, result, failure)
+        if failure then print(failure.code) return end
+        owner.valid = result.valid
+    end)
+    if not id then print(err.code) end
+end
 
-2. Add `/minigame/minigame.go` to your bootstrap collection (GUI scripts touching `gui.*` in callbacks must also call `minigame.update()` in their own `update()`).
-3. Require and call it (safe in the editor/desktop — `is_available()` returns `false`):
+function on_message(self, id, message, sender)
+    sdk.on_message(self, id, message, sender)
+end
 
-   ```lua
-   local minigame = require "minigame.minigame"
-
-   function init(self)
-       if minigame.is_available() then
-           print("running on", minigame.platform())
-       end
-       minigame.login(function(code, err)
-           if err then
-               print("login failed:", err)
-           else
-               print("send this code to your server:", code)
-           end
-       end)
-   end
-   ```
-
-Re-exporting into the same `--output` folder after changes is safe: only exporter-owned files are replaced.
+function final(self)
+    sdk.detach(self)
+end
+```
 
 ## 4. Run it in a developer tool
 
@@ -104,22 +92,8 @@ ttmg dev
 ```
 
 > [!IMPORTANT]
-> Engine audio is off by default on TikTok. Use `minigame.inner_audio()` with `--assets` or `--subpackage`; see [Audio](USAGE.md#8-audio).
+> Engine audio is off by default on TikTok. Use `sdk.create_audio(self, options)` with `--assets` or `--subpackage`; see [Audio](USAGE.md#8-audio).
 
-## When something goes wrong
+Inspect the CLI --json report, startup stages and error codes. For ABI_MISMATCH rebuild the matching library and full package. HOST_ERROR indicates host failure. Never infer login, ad rewards or payment success from delivery.
 
-Start-up failures show a dialog and log `[DefoldMiniGame]` stages to the console:
-
-| Console stops at | Likely cause |
-|---|---|
-| `1/5 loading subpackage 'engine'` | Subpackage failed to download; check network, `game.json`, and avoid WeChat tourist mode |
-| `instantiating engine/dmengine.wasm.br` | Unsupported WebAssembly feature or outdated base library |
-| `the engine glue is loaded; waiting for the runtime` | Engine init threw; check the error immediately following |
-| No `[DefoldMiniGame]` lines | `game.js` never ran; check App ID and mini-game project type |
-| `archive file … is N bytes…, export recorded M` | DevTools mixed old/new files; recompile or clear compile cache |
-
-## Next
-
-- [Usage guide](USAGE.md): all CLI options, platform differences, saves, audio, subpackages, FAQ.
-- [Lua SDK reference](API.md): all 54 functions.
-- [Architecture](ARCHITECTURE.md): exporter and runtime internals.
+[Lua API](API.md) · [CLI](USAGE.md)

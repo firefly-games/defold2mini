@@ -24,22 +24,29 @@ const SUBPACKAGE_ENTRY = "game.js";
 
 export const PROJECT_FILES = Object.freeze(["project.config.json", "project.private.config.json"]);
 
-/** Runtime files copied verbatim into every export: [source under runtime/common, output path]. */
+/** Runtime files copied verbatim into every export: [source under runtime, output path]. */
 export const COMMON_RUNTIME_FILES = Object.freeze([
-  ["js/environment.js", "js/environment.js"],
-  ["adapter.js", "adapter.js"],
-  ["js/bootstrap.js", "js/bootstrap.js"],
-  ["js/bridge.js", "js/bridge.js"],
-  ["js/env/audio.js", "js/env/audio.js"],
-  ["js/env/canvas.js", "js/env/canvas.js"],
-  ["js/env/dom.js", "js/env/dom.js"],
-  ["js/env/input.js", "js/env/input.js"],
-  ["js/env/network.js", "js/env/network.js"],
-  ["js/idb_store.js", "js/idb_store.js"],
-  ["js/loader.js", "js/loader.js"],
-  ["js/packages.js", "js/packages.js"],
-  ["js/platform_runtime.js", "js/platform_runtime.js"],
-  ["js/primitives.js", "js/primitives.js"],
+  ["common/js/environment.js", "js/environment.js"],
+  ["common/js/env/audio.js", "js/env/audio.js"],
+  ["common/js/env/canvas.js", "js/env/canvas.js"],
+  ["common/js/env/dom.js", "js/env/dom.js"],
+  ["common/js/env/input.js", "js/env/input.js"],
+  ["common/js/env/network.js", "js/env/network.js"],
+  ["common/js/idb_store.js", "js/idb_store.js"],
+  ["common/js/primitives.js", "js/primitives.js"],
+  ["common/js/packages.js", "js/package_loader.js"],
+  ["session/bootstrap.js", "js/bootstrap.js"],
+  ["session/engine.js", "js/engine.js"],
+  ["session/host.js", "js/host.js"],
+  ["session/packages.js", "js/packages.js"],
+  ["session/services.js", "js/services.js"],
+  ["session/transport.js", "js/transport.js"],
+  ["session/arguments.js", "js/arguments.js"],
+  ["session/content.js", "js/content.js"],
+  ["session/business.js", "js/business.js"],
+  ["session/objects.js", "js/objects.js"],
+  ["session/transactions.js", "js/transactions.js"],
+  ["session/project.js", "js/project.js"],
 ]);
 
 const UPLOADABLE_EXTENSIONS = new Set((
@@ -111,35 +118,13 @@ export class RuntimeContributor {
     this.#runtimeFiles = runtimeFiles;
   }
 
-  contribute(tree, { config, engineModule, templateValues, session }) {
+  contribute(tree, { config, engineModule, templateValues }) {
     const { platform } = config;
     const platformRoot = join(RUNTIME_ROOT, platform.name);
-    const files = session ? this.#runtimeFiles.filter(([source]) =>
-      source.startsWith("js/env/") || ["js/environment.js", "js/primitives.js", "js/idb_store.js"].includes(source))
-      : this.#runtimeFiles;
-    for (const [source, target] of files) {
-      tree.files.set(target, readFileSync(join(RUNTIME_ROOT, "common", source)));
+    for (const [source, target] of this.#runtimeFiles) {
+      tree.files.set(target, readFileSync(join(RUNTIME_ROOT, source)));
     }
-    if (session) {
-      tree.files.set("js/package_loader.js", readFileSync(join(RUNTIME_ROOT, "common", "js/packages.js")));
-      for (const file of [
-        "bootstrap", "engine", "host", "packages", "services", "transport",
-        "arguments", "content", "business", "objects", "transactions", "project",
-      ]) {
-        tree.files.set("js/" + file + ".js", readFileSync(join(RUNTIME_ROOT, "session", file + ".js")));
-      }
-      tree.files.set("game.js", [
-        'import config from "./js/boot_config";',
-        'import boot from "./js/defold_engine";',
-        'import { start } from "./js/bootstrap";',
-        'const ready = start("' + platform.name + '", config, globalThis, boot);',
-        'ready.catch((error) => console.error("[DefoldMiniGame] startup failed", error));',
-        'export default ready;',
-        "",
-      ].join("\n"));
-    } else {
-      tree.files.set("game.js", readFileSync(join(platformRoot, "game.js")));
-    }
+    tree.files.set("game.js", readFileSync(join(platformRoot, "game.js")));
     tree.files.set("js/defold_engine.js", engineModule.text);
 
     const gameJson = JSON.parse(renderJsonTemplate(join(platformRoot, "game.json.template"), templateValues));
@@ -283,7 +268,7 @@ export class SubpackageContributor {
 }
 
 export class BootConfigContributor {
-  contribute(tree, { config, bundle, matrix, engineModule, engineVersion, session }) {
+  contribute(tree, { config, bundle, matrix, engineModule, engineVersion }) {
     const { platform } = config;
     const bootConfig = {
       schema: matrix.runtimeSchema,
@@ -307,21 +292,14 @@ export class BootConfigContributor {
       minPixelRatio: bundle.dmloader.minPixelRatio || 0,
       maxPixelRatio: config.maxPixelRatio ?? (bundle.dmloader.maxPixelRatio > 0 ? bundle.dmloader.maxPixelRatio : 2),
       engineAudio: config.engineAudio,
-      persistence: session && config.persistence === "auto"
+      persistence: config.persistence === "auto"
         ? matrix.platformContracts[platform.name].defaults.persistence : config.persistence,
       loadingText: config.loadingText,
       failureTitle: platform.text.failureTitle,
       startTimeoutMs: config.startTimeoutMs,
       extraEngineArguments: config.extraEngineArguments,
     };
-    const source = session ? `export default ${JSON.stringify(bootConfig, null, 2)};\n`
-      : `// Generated by defold-minigame ${bootConfig.toolVersion}. Do not edit.
-const config = ${JSON.stringify(bootConfig, null, 2)};
-const root = typeof GameGlobal !== "undefined" ? GameGlobal : globalThis;
-root.__defoldMiniGameConfig = config;
-root.__defoldMiniGameConfigAt = Date.now();
-export default config;
-`;
+    const source = `export default ${JSON.stringify(bootConfig, null, 2)};\n`;
     tree.files.set("js/boot_config.js", source);
   }
 }

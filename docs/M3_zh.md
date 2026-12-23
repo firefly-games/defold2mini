@@ -1,5 +1,7 @@
 # M3 · 平台服务与验收记录
 
+> 阶段历史记录。M5 已移除独立候选入口。当前使用 `node bin/defold-minigame.mjs export --bundle <目录> --platform wechat --appid <应用标识> --output <目录>`，见 [M5](M5_zh.md) 和[统一验收](ACCEPTANCE_zh.md)。
+
 从 M2 复核提交 `e97e292` 创建 `feat/bridge-v2-m3`。候选导出仍使用 `scripts/export_session.mjs`。沿用 [M2 的单 VM、pump 和原组件投递](M2_zh.md)。[M1 对照表](M1_zh.md)中传统反射调用和清库接口已移除。微信内容与分包 API 留给 M4，公开入口和发行文档留给 M5。回退时恢复同版本的游戏与导出器，保留原业务键和引擎存档。
 
 复核提交 `eacc50d` 按监听注册身份隔离复用同一原生对象的旧广告回调，并对传入的抖音平台订单号防重。两项失败输入已固定，45 项相关回归通过。后续见 [M4](M4_zh.md)。

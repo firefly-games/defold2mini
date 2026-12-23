@@ -8,7 +8,6 @@ import test from "node:test";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { MiniGameExporter } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
-import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 
 // Defold runs Lua 5.1 semantics (LuaJIT on most platforms), so LuaJIT is the
@@ -63,275 +62,9 @@ function assertAllPassed(results, minimum) {
   assert.ok(results.length >= minimum, `expected at least ${minimum} checks, ran ${results.length}`);
 }
 
-test("the Lua SDK reports content ready only after the Defold mount succeeds", { skip }, async (t) => {
-  const workspace = makeWorkspace(t);
-  writeFileSync(join(workspace.root, "next.zip"), "mount fixture");
-  const packageConfig = join(workspace.root, "packages.json");
-  writeFileSync(packageConfig, JSON.stringify({ subpackages: { next: { archive: "next.zip" } } }));
-  const host = await workspace.run("wechat", { exportOptions: { bootLayout: "main", packageConfig } });
-  const { results } = await runLua({
-    mode: "bridge",
-    scenario: "scenario_content.lua",
-    answer: (code) => host.bridge.run(code),
-  });
-  assertAllPassed(results, 9);
-  assert.equal(host.count("loadSubpackage"), 1);
-  assert.equal(host.count("preDownloadSubpackage"), 1);
-  assert.equal(host.loader.stagedArchives.size, 0);
-  assert.throws(() => host.loader.engineFS.readFile("/tmp/defold-minigame-content/next.zip"),
-    (error) => /ENOENT/.test(error.message));
-});
-
-test("the example's API tests load and release content in both WeChat layouts", { skip }, async (t) => {
-  const workspace = makeWorkspace(t);
-  writeFileSync(join(workspace.root, "next.zip"), "example content fixture");
-  const packageConfig = join(workspace.root, "packages.json");
-  writeFileSync(packageConfig, JSON.stringify({
-    subpackages: {
-      extras: { from: join(REPO_ROOT, "example", "extras") },
-      next: { archive: "next.zip" },
-    },
-  }));
-  for (const bootLayout of ["engine-subpackage", "main"]) {
-    const host = await workspace.run("wechat", {
-      exportOptions: { bootLayout, packageConfig, assetsDir: join(REPO_ROOT, "example", "assets") },
-    });
-    const { results, logs } = await runLua({
-      mode: "bridge",
-      scenario: "scenario_apitest.lua",
-      env: { APITEST_CONTENT: "1" },
-      answer: (code) => host.bridge.run(code),
-    });
-    assertAllPassed(results, 100);
-    for (const name of ["load_subpackage", "load_content", "unload_content"]) {
-      assert.ok(logs.some((line) => line.startsWith(`pass ${name} `)), `${bootLayout}: ${logs.join("\n")}`);
-    }
-    assert.equal(host.loader.stagedArchives.size, 0);
-  }
-});
-
-for (const platform of ["wechat", "douyin", "tiktok"]) {
-  test(`minigame.lua drives the real bridge in a simulated ${platform} host`, { skip }, async (t) => {
-    // This realm loads single runtime modules, not an exported package, so
-    // the subpackage the scenario asks for is answered by a stand-in.
-    const host = runtimeRealm(t, platform, {
-      extendApi(api) {
-        api.loadSubpackage = (options) => {
-          const listeners = [];
-          // In the engine, Lua registers its progress listener in the same
-          // call that starts the download. Here each bridge command crosses a
-          // pipe, so the stand-in waits for the listener before it reports.
-          const started = Date.now();
-          const report = () => {
-            if (listeners.length === 0 && Date.now() - started < 2000) { setTimeout(report, 2); return; }
-            for (const progress of [50, 100]) listeners.forEach((listener) => listener({ progress }));
-            options.success({ errMsg: "loadSubpackage:ok" });
-          };
-          setTimeout(report, 2);
-          return { onProgressUpdate(listener) { listeners.push(listener); } };
-        };
-      },
-    });
-    const { createBridge } = host.require("js/bridge.js");
-    const { PlatformRuntime } = host.require("js/platform_runtime.js");
-    const bridge = createBridge(PlatformRuntime, { toolVersion: "test", engineAudio: true, persistence: "fs", pixelRatio: 1 });
-
-    const { results, logs } = await runLua({
-      mode: "bridge",
-      scenario: "scenario_host.lua",
-      env: { EXPECTED_PLATFORM: platform },
-      answer: (code) => bridge.run(code),
-      onSignal: () => { host.hide(); host.show(); },
-    });
-    assertAllPassed(results, 56);
-    assert.ok(host.warnings().some((line) => /\[DefoldMiniGame\]\[lua\] \[minigame\] callback failed: .*boom/.test(line)),
-      "a failing callback is logged in the host console, where a release build can show it");
-    assert.ok(!logs.some((line) => /callback failed/.test(line)), "and not printed a second time");
-    assert.equal(host.crashed, null);
-    if (platform === "tiktok") assert.equal(host.state.shareHandler, null, "TikTok has no share menu hook to register with");
-    else assert.equal({ ...host.state.shareHandler() }.title, "Play with me");
-    assert.equal(host.state.clipboard, "copied text");
-    assert.equal(bridge.pending, 0, "the queue is drained");
-  });
-}
-
-for (const platform of ["wechat", "douyin", "tiktok"]) {
-  test(`the API test app's list runs against the bridge in a simulated ${platform} host`, { skip }, async (t) => {
-    const host = runtimeRealm(t, platform, {
-      extendApi(api) {
-        // The app loads the subpackage the engine already came in; the host answers at once.
-        api.loadSubpackage = (options) => {
-          setTimeout(() => options.success({ errMsg: "loadSubpackage:ok" }), 2);
-          return { onProgressUpdate() {} };
-        };
-      },
-    });
-    const { createBridge } = host.require("js/bridge.js");
-    const { PlatformRuntime } = host.require("js/platform_runtime.js");
-    const bridge = createBridge(PlatformRuntime, { toolVersion: "test", engineAudio: platform !== "tiktok", persistence: "fs", pixelRatio: 1 });
-    const { results, logs } = await runLua({
-      mode: "bridge",
-      scenario: "scenario_apitest.lua",
-      answer: (code) => bridge.run(code),
-      onSignal: () => {},
-    });
-    assertAllPassed(results, 100);
-    assert.ok(logs.some((line) => /^apitest pass=\d+ skip=\d+ info=\d+ fail=0$/.test(line)), logs.filter((line) => line.startsWith("apitest")).join("; "));
-    // An API the host lacks is a skip, never a failure: on phones, TikTok has no share menu hook.
-    assert.equal(logs.includes("skip set_share_content the host has no onShareAppMessage"), platform === "tiktok", logs.join("\n"));
-    // This bridge was not told about any subpackage of the game, so the app does not ask for one.
-    assert.ok(logs.includes("skip subpackage_load exported without --subpackage extras=example/extras"), logs.join("\n"));
-    assert.equal(host.crashed, null, "no test touches an API that ends the client");
-  });
-}
-
-for (const platform of ["wechat", "douyin", "tiktok"]) {
-  test(`the API test app loads and reads its extras subpackage in an exported ${platform} package`, { skip }, async (t) => {
-    // The whole way: the folder goes through the exporter, the package boots
-    // in the simulated host, and the app's tests talk to the loader's bridge.
-    const workspace = makeWorkspace(t);
-    const host = await workspace.run(platform, {
-      exportOptions: {
-        assetsDir: join(REPO_ROOT, "example", "assets"),
-        subpackages: [{ name: "extras", dir: join(REPO_ROOT, "example", "extras") }],
-      },
-    });
-    assert.deepEqual(host.calls.get("loadSubpackage"), [["engine"]], "starting the game leaves the extras where they are");
-
-    const { results, logs } = await runLua({
-      mode: "bridge",
-      scenario: "scenario_apitest.lua",
-      answer: (code) => host.bridge.run(code),
-      onSignal: () => {},
-    });
-    assertAllPassed(results, 100);
-    // Whether progress is seen depends on timing here: the listener is a second
-    // bridge command, and in this harness each command crosses a pipe. Progress
-    // has its own test in host_services.test.mjs, where both arrive together.
-    assert.ok(logs.some((line) => /^pass subpackage_load loaded 'extras'/.test(line)), logs.join("\n"));
-    assert.ok(logs.includes(platform === "tiktok"
-      ? "skip subpackage_read the host has no getFileSystemManager"
-      : "pass subpackage_read read extras/note.txt: loaded from the extras subpackage"), logs.join("\n"));
-    assert.ok(host.calls.get("loadSubpackage").some(([name]) => name === "extras"));
-    assert.equal(host.crashed, null);
-  });
-}
-
-test("two Lua states share one bridge without taking each other's results", { skip }, async (t) => {
-  // Defold runs game object scripts and GUI scripts in separate Lua states by
-  // default. Both poll the same bridge, so results have to find their owner.
-  const host = runtimeRealm(t, "wechat");
-  const { createBridge } = host.require("js/bridge.js");
-  const { PlatformRuntime } = host.require("js/platform_runtime.js");
-  const bridge = createBridge(PlatformRuntime, { toolVersion: "test", engineAudio: true, persistence: "fs", pixelRatio: 1 });
-  const { results } = await runLua({
-    mode: "bridge",
-    scenario: "scenario_two_states.lua",
-    answer: (code) => bridge.run(code),
-    onSignal: () => { host.hide(); host.show(); },
-  });
-  assertAllPassed(results, 23);
-  assert.equal(host.crashed, null);
-});
-
-test("every SDK call is safe on a platform without html5", { skip }, async () => {
-  const { results } = await runLua({ mode: "native", scenario: "scenario_nohost.lua" });
-  assertAllPassed(results, 30);
-});
-
-test("every SDK call is safe in a plain HTML5 build without the bridge", { skip }, async () => {
-  const { results } = await runLua({ mode: "browser", scenario: "scenario_nohost.lua" });
-  assertAllPassed(results, 30);
-});
-
-test("an ABI mismatch disables the SDK and explains why", { skip }, async (t) => {
-  const host = runtimeRealm(t, "wechat");
-  const { createBridge, HANDSHAKE_EXPRESSION } = host.require("js/bridge.js");
-  const { PlatformRuntime } = host.require("js/platform_runtime.js");
-  const bridge = createBridge(PlatformRuntime, {});
-  const { results, logs } = await runLua({
-    mode: "bridge",
-    scenario: "scenario_nohost.lua",
-    answer: (code) => {
-      if (code !== HANDSHAKE_EXPRESSION) throw new Error("no command may be sent after a failed handshake");
-      return JSON.stringify({ ...JSON.parse(bridge.run(code)), abi: 2 });
-    },
-  });
-  assertAllPassed(results, 30);
-  assert.ok(logs.some((line) => /bridge ABI 2 does not match this module's ABI 1/.test(line)));
-});
-
-test("splash ad, interstitial lifecycle, and game club tap events work across the bridge", { skip }, async (t) => {
-  const host = runtimeRealm(t, "wechat", {
-    extendApi(api, { state, realm, defer }) {
-      api.createSplashAd = (opts) => {
-        const handlers = { load: [], close: [], error: [] };
-        const ad = {
-          adUnitId: opts && opts.adUnitId,
-          timeout: opts && opts.timeout,
-          destroyed: false,
-          load() { defer(() => handlers.load.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
-          show() { defer(() => handlers.close.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
-          onLoad(fn) { handlers.load.push(fn); },
-          offLoad(fn) { handlers.load = handlers.load.filter((h) => h !== fn); },
-          onClose(fn) { handlers.close.push(fn); },
-          offClose(fn) { handlers.close = handlers.close.filter((h) => h !== fn); },
-          onError(fn) { handlers.error.push(fn); },
-          offError(fn) { handlers.error = handlers.error.filter((h) => h !== fn); },
-          destroy() { ad.destroyed = true; },
-        };
-        state.lastSplashAd = ad;
-        return ad;
-      };
-      api.createInterstitialAd = (opts) => {
-        const handlers = { load: [], close: [], error: [] };
-        const ad = {
-          adUnitId: opts && opts.adUnitId,
-          destroyed: false,
-          load() { defer(() => handlers.load.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
-          show() { defer(() => handlers.close.forEach((fn) => fn({}))); return realm.Promise.resolve(); },
-          onLoad(fn) { handlers.load.push(fn); },
-          offLoad(fn) { handlers.load = handlers.load.filter((h) => h !== fn); },
-          onClose(fn) { handlers.close.push(fn); },
-          offClose(fn) { handlers.close = handlers.close.filter((h) => h !== fn); },
-          onError(fn) { handlers.error.push(fn); },
-          offError(fn) { handlers.error = handlers.error.filter((h) => h !== fn); },
-          destroy() { ad.destroyed = true; },
-        };
-        state.lastInterstitialAd = ad;
-        return ad;
-      };
-    },
-  });
-  const { createBridge } = host.require("js/bridge.js");
-  const { PlatformRuntime } = host.require("js/platform_runtime.js");
-  const bridge = createBridge(PlatformRuntime, { toolVersion: "test", engineAudio: true, persistence: "fs", pixelRatio: 1 });
-  const { results } = await runLua({
-    mode: "bridge",
-    scenario: "scenario_ads_club.lua",
-    answer: (code) => bridge.run(code),
-    onSignal: () => { host.state.lastGameClubButton._tap(); },
-  });
-  assertAllPassed(results, 12);
-  assert.equal(host.state.lastSplashAd.destroyed, true);
-  assert.equal(host.state.lastInterstitialAd.destroyed, true);
-  assert.equal(host.state.lastGameClubButton.destroyed, true);
-});
-
-test("the Lua module and the runtime agree on the handshake and the ABI", async (t) => {
-  const { readFileSync } = await import("node:fs");
-  const lua = readFileSync(join(REPO_ROOT, "minigame", "minigame.lua"), "utf8").replace(/\r\n/g, "\n");
-  const host = runtimeRealm(t, "wechat");
-  const { HANDSHAKE_EXPRESSION, BRIDGE_BRAND } = host.require("js/bridge.js");
-  const { BRIDGE_ABI_VERSION } = host.require("js/platform_runtime.js");
-  assert.ok(lua.includes(`local HANDSHAKE = "${HANDSHAKE_EXPRESSION}"`));
-  assert.ok(lua.includes(`local BRAND = "${BRIDGE_BRAND}"`));
-  assert.match(lua, new RegExp(`\\nM\\.ABI = ${BRIDGE_ABI_VERSION}\\n`));
-});
-
 test("ABI 2: shared GO/GUI transport through the actual session export", { skip }, async (t) => {
   const ws = makeWorkspace(t);
-  new MiniGameExporter({ session: true }).export({
+  new MiniGameExporter().export({
     platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
     bundleDir: ws.bundleDir, brotliQuality: 4,
   });
@@ -398,7 +131,7 @@ test("ABI 2 rejects undeclared error fields and stops sending after a broken rep
 
 test("ABI 2 Lua resource owners release listeners, queued tickets and pending actions on detach", { skip }, async (t) => {
   const ws = makeWorkspace(t);
-  new MiniGameExporter({ session: true }).export({
+  new MiniGameExporter().export({
     platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
     bundleDir: ws.bundleDir, brotliQuality: 4,
   });
@@ -435,7 +168,7 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
   const packageConfig = join(ws.root, "packages.json");
   writeFileSync(join(ws.root, "next.zip"), "fixture");
   writeFileSync(packageConfig, JSON.stringify({ subpackages: { next: { archive: "next.zip" } } }));
-  new MiniGameExporter({ session: true }).export({
+  new MiniGameExporter().export({
     platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
     bundleDir: ws.bundleDir, brotliQuality: 4, packageConfig, bootLayout: "main",
   });

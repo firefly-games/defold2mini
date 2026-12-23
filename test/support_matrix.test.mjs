@@ -25,8 +25,8 @@ const detectLoaderGeneration = (text) => engineComposer.detectLoaderGeneration(t
 const matrix = loadSupportMatrix();
 const read = readRepoText;
 const pkg = loadPackageJson();
-const lua = read("minigame/minigame.lua");
-const platformRuntime = read("runtime/common/js/platform_runtime.js");
+const lua = read("minigame/sdk.lua");
+const platformRuntime = read("runtime/session/host.js");
 
 const READMES = ["README.md", "README_zh.md"];
 const DOCUMENTS = [
@@ -37,16 +37,14 @@ const DOCUMENTS = [
   "skills/defold-minigame/SKILL.md",
 ];
 
-function constant(source, pattern, what) {
-  const match = pattern.exec(source);
-  assert.ok(match, `${what} was not found`);
-  return match[1];
-}
-
 test("the tool version is the same everywhere it is written", () => {
   assert.match(matrix.toolVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(pkg.version, matrix.toolVersion, "package.json version");
-  assert.equal(constant(lua, /^M\.VERSION = "([^"]+)"$/m, "M.VERSION in minigame.lua"), matrix.toolVersion);
+  assert.ok(lua.includes(`VERSION = "${matrix.toolVersion}"`));
+  assert.ok(read("game.project").includes("version = " + matrix.toolVersion));
+  const lock = JSON.parse(read("package-lock.json"));
+  assert.equal(lock.version, matrix.toolVersion);
+  assert.equal(lock.packages[""].version, matrix.toolVersion);
   for (const file of READMES) {
     assert.ok(read(file).includes(`v${matrix.toolVersion}`), `${file} does not name v${matrix.toolVersion}`);
   }
@@ -54,12 +52,13 @@ test("the tool version is the same everywhere it is written", () => {
 
 test("both sides of the Lua bridge speak the ABI in the matrix", () => {
   assert.ok(Number.isInteger(matrix.bridgeAbi) && matrix.bridgeAbi >= 1);
-  assert.equal(Number(constant(platformRuntime, /^const BRIDGE_ABI_VERSION = (\d+);$/m, "BRIDGE_ABI_VERSION")), matrix.bridgeAbi);
-  assert.equal(Number(constant(lua, /^M\.ABI = (\d+)$/m, "M.ABI in minigame.lua")), matrix.bridgeAbi);
+  assert.ok(platformRuntime.includes(`config.bridgeAbi !== ${matrix.bridgeAbi}`));
+  assert.ok(read("runtime/session/transport.js").includes(`"abi":${matrix.bridgeAbi}}`));
+  assert.ok(lua.includes(`ABI = ${matrix.bridgeAbi} }`));
 });
 
 test("the runtime and manifest schemas match the matrix", () => {
-  assert.equal(Number(constant(platformRuntime, /^const RUNTIME_SCHEMA_VERSION = (\d+);$/m, "RUNTIME_SCHEMA_VERSION")), matrix.runtimeSchema);
+  assert.ok(platformRuntime.includes(`config.schema !== ${matrix.runtimeSchema}`));
   assert.equal(MANIFEST_SCHEMA, matrix.outputManifestSchema);
 });
 
@@ -89,37 +88,17 @@ test("every platform has a contract, a runtime entry, and the same values in the
     assert.ok(template.includes(`"${contract.subpackageField}"`), `runtime/${name}/game.json.template uses ${contract.subpackageField}`);
     const other = contract.subpackageField === "subpackages" ? "subPackages" : "subpackages";
     assert.ok(!template.includes(`"${other}"`), `runtime/${name}/game.json.template must not use ${other}`);
-    assert.ok(platformRuntime.includes(contract.nativeWebAssembly), `platform_runtime.js knows ${contract.nativeWebAssembly}`);
+    assert.ok(platformRuntime.includes(contract.nativeWebAssembly), `host.js knows ${contract.nativeWebAssembly}`);
   }
 });
 
-test("the documents install the released version, not whatever main holds", () => {
-  // The Lua module and the runtime an export writes speak one bridge ABI, so
-  // both come from the same tag. A version bump has to move these addresses.
-  const tag = `v${matrix.toolVersion}`;
-  const repository = getRepositoryUrl();
-  const library = `${repository}/archive/refs/tags/${tag}.zip`;
-  const clone = `git clone --branch ${tag} --depth 1 ${repository}.git`;
-
-  for (const file of [...READMES, "docs/QUICK_START.md", "docs/QUICK_START_zh.md", "docs/USAGE.md", "docs/USAGE_zh.md"]) {
-    assert.ok(read(file).includes(library), `${file} does not give the library address of ${tag}`);
-  }
-  for (const file of [...READMES, "docs/QUICK_START.md", "docs/QUICK_START_zh.md"]) {
-    assert.ok(read(file).includes(clone), `${file} does not clone ${tag}`);
-  }
-  for (const file of DOCUMENTS) {
-    const text = read(file);
-    for (const match of text.matchAll(/archive\/refs\/tags\/(v[0-9.]+)\.zip|git clone --branch (v[0-9.]+)/g)) {
-      assert.equal(match[1] || match[2], tag, `${file} names another version: ${match[0]}`);
-    }
-    // The moving address is only ever offered beside the pinned one.
-    if (text.includes("refs/heads/main")) assert.ok(text.includes(library), `${file} offers main without the released version`);
-    for (const line of text.split("\n")) {
-      if (/git clone(?! --branch)/.test(line) && line.includes(repository)) assert.fail(`${file} clones without a version: ${line.trim()}`);
-    }
+test("candidate docs distinguish the local package from published versions", () => {
+  for (const file of READMES) {
+    assert.match(read(file), /npm pack/);
+    assert.match(read(file), /minigame\.sdk/);
+    assert.doesNotMatch(read(file), /minigame\.minigame|allow-missing-bridge/);
   }
 });
-
 test("validation levels use the agreed words, and a tier is not ahead of its evidence", () => {
   for (const [name, contract] of Object.entries(matrix.platformContracts)) {
     assert.deepEqual(Object.keys(contract.validation).sort(), ["devtoolCompile", "exportSmoke", "realDevice", "simulatedHost"], name);
@@ -208,10 +187,10 @@ test("no listed engine needs a custom build", () => {
   }
 });
 
-test("every engine in the matrix has its real loader vendored for the host tests, and the reverse", () => {
+test("every engine in the matrix has its real loader vendored for the host tests, for each active version", () => {
   const versions = matrix.engines.map((engine) => engine.defoldVersion);
   assert.equal(new Set(versions).size, versions.length, "a Defold version is listed twice");
-  assert.deepEqual([...versions].sort(), Object.keys(DEFOLD_RELEASES).sort());
+  assert.deepEqual(versions, ["1.14.2"]);
 
   for (const engine of matrix.engines) {
     const release = DEFOLD_RELEASES[engine.defoldVersion];
@@ -226,68 +205,15 @@ test("every engine in the matrix has its real loader vendored for the host tests
   }
 });
 
-test("the READMEs state what the matrix states", () => {
-  const functions = readLuaApi().count;
-  const SHORT = {
-    "README.md": { wechat: "WeChat", douyin: "Douyin", tiktok: "TikTok" },
-    "README_zh.md": { wechat: "微信", douyin: "抖音", tiktok: "TikTok" },
-  };
-  /** A level kept per platform is a tick, an open box, or a half mark that names where it holds. */
-  const expectCell = (cell, level, names, what) => {
-    const verified = Object.keys(level).filter((name) => level[name] === "verified");
-    if (verified.length === Object.keys(level).length) {
-      assert.ok(cell.startsWith("✅"), `${what}: expected a tick, found "${cell}"`);
-    } else if (verified.length === 0) {
-      assert.equal(cell, "⬜", what);
-    } else {
-      assert.ok(cell.startsWith("🟡"), `${what}: expected a half mark, found "${cell}"`);
-      for (const name of Object.keys(level)) {
-        assert.equal(cell.includes(names[name]), verified.includes(name), `${what}: ${names[name]} in "${cell}"`);
-      }
-    }
-  };
+test("README status and active engine match the candidate", () => {
   for (const file of READMES) {
     const text = read(file);
-    const lines = text.split("\n");
-    for (const engine of matrix.engines) {
-      const row = lines.find((line) => line.startsWith("|") && line.includes(`\`${engine.defoldVersion}\``));
-      assert.ok(row, `${file}: no table row for Defold ${engine.defoldVersion}`);
-      const cells = row.split("|").map((cell) => cell.trim());
-      assert.equal(cells.length, 8, `${file}: Defold, SHA1, loader, static check, developer tool, device`);
-      assert.equal(cells[2], `\`${engine.engineSha1.slice(0, 12)}\``, `${file}: engine sha1 of ${engine.defoldVersion}`);
-      const checked = ["staticContract", "wasmFeatureScan"].every((level) => engine.validation[level] === "verified");
-      assert.equal(cells[4], checked ? "✅" : "⬜", `${file}: static check of ${engine.defoldVersion}`);
-      expectCell(cells[5], engine.validation.devtool, SHORT[file], `${file}: developer tool for ${engine.defoldVersion}`);
-      expectCell(cells[6], engine.validation.realDevice, SHORT[file], `${file}: device for ${engine.defoldVersion}`);
+    for (const [name, contract] of Object.entries(matrix.platformContracts)) {
+      assert.ok(text.includes(`| ${name} | ${contract.validation.devtoolCompile} | ${contract.validation.realDevice} |`));
     }
-    for (const contract of Object.values(matrix.platformContracts)) {
-      const row = lines.find((line) => line.startsWith("|") && line.includes(`| \`${contract.apiNamespace}\` |`));
-      assert.ok(row, `${file}: no table row for ${contract.apiNamespace}`);
-      assert.ok(row.includes(`\`${contract.subpackageField}\``), `${file}: subpackage field of ${contract.apiNamespace}`);
-      assert.ok(row.includes(`${contract.packageLimitsBytes.total / 1048576} MB`), `${file}: total limit of ${contract.apiNamespace}`);
-      if (contract.minimumClientVersion) assert.ok(row.includes(contract.minimumClientVersion), `${file}: minimum client version`);
-      if (contract.supportTier === "experimental") assert.ok(row.includes("🧪"), `${file}: ${contract.apiNamespace} is experimental`);
-      // "Simulated hosts only" is said of exactly the platforms without a run in their tool.
-      const onlySimulated = /simulated-host tests only|仅模拟宿主测试/.test(row);
-      assert.equal(onlySimulated, contract.validation.devtoolCompile !== "verified", `${file}: status of ${contract.apiNamespace}`);
-    }
-    assert.ok(new RegExp(`\\b${functions} (SDK functions|个 SDK 函数)`).test(text), `${file}: the SDK has ${functions} functions`);
+    assert.ok(text.includes(matrix.engines[0].engineSha1));
   }
 });
-
-test("every document that counts the SDK functions has the right number", () => {
-  const functions = readLuaApi().count;
-  let found = 0;
-  for (const file of DOCUMENTS) {
-    for (const match of read(file).matchAll(/(\d+) (?:SDK functions|functions\b|个 SDK 函数|个函数)/g)) {
-      // Counts of other things ("225 个方法") use other words and are not matched.
-      assert.equal(Number(match[1]), functions, `${file}: "${match[0]}"`);
-      found += 1;
-    }
-  }
-  assert.ok(found >= 6, `expected the count in the READMEs, quick starts, and API references; found ${found}`);
-});
-
 test("the documents point at the repository named in package.json", () => {
   assert.equal(pkg.repository.type, "git");
   const repository = getRepositoryUrl();
@@ -323,15 +249,14 @@ test("the API reference is generated from the Lua module and is current", () => 
   }
 });
 
-test("the API test app has a test for every function of the SDK", () => {
-  const api = readLuaApi();
-  const source = read("example/apitest.lua");
-  const names = api.groups.flatMap((group) => group.functions.map((record) => record.name));
-  assert.ok(names.length > 0, "minigame/minigame.lua exports SDK functions");
-  const untested = names.filter((name) => !new RegExp(`minigame\\.${name}\\(`).test(source));
-  assert.deepEqual(untested, [], "add a test to example/apitest.lua for each new SDK function");
+test("example uses one pump and forwards messages from both component types", () => {
+  assert.equal(read("example/main.collection").match(/pump\.go/g).length, 1);
+  for (const ext of ["script", "gui_script"]) {
+    const source = read("example/apitest." + ext);
+    assert.match(source, /sdk\.on_message/);
+    assert.match(source, /sdk\.detach/);
+  }
 });
-
 test("the example project's files point at files that exist", () => {
   const project = read("game.project");
   assert.match(project, /^main_collection = \/example\/main\.collectionc$/m);

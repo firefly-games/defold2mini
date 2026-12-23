@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DEFOLD_VERSIONS, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
+import { DEFOLD_VERSION, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const touch = (identifier, clientX, clientY) => ({ identifier, clientX, clientY });
@@ -16,7 +16,7 @@ async function frames(host, count = 1) {
   }
 }
 
-for (const defoldVersion of DEFOLD_VERSIONS) for (const platform of PLATFORMS) {
+for (const defoldVersion of [DEFOLD_VERSION]) for (const platform of PLATFORMS) {
   test(`touches reach the engine in canvas pixels (${platform}, Defold ${defoldVersion})`, async (t) => {
     const workspace = makeWorkspace(t, { defoldVersion });
     const host = await workspace.run(platform);

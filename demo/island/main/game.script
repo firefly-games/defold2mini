@@ -11,7 +11,7 @@ local sky_m = require "island.sky"
 local progress_m = require "island.progress"
 local demo = require "island.demo"
 local app = require "island.app"
-local minigame = require "minigame.minigame"
+local sdk = require "minigame.sdk"
 
 local SAVE_FILE = sys.get_save_file("pinch_an_island", "save")
 local UNDO_LIMIT = 40
@@ -152,20 +152,20 @@ end
 -- sound (TikTok by default), the host's own player plays the same file,
 -- which the export ships with --assets assets/audio.
 local function play_music(self, on)
-    if not minigame.is_available() or minigame.has_engine_audio() then
+    if not self.runtime or self.runtime.engineAudio then
         if on then sound.play("#bgm") else sound.stop("#bgm") end
         return
     end
     if on and not self.host_music then
-        local player, err = minigame.inner_audio("assets/bgm.wav", { loop = true, volume = 0.5 })
+        local player, err = sdk.create_audio(self, { src = "assets/bgm.wav", loop = true, volume = 0.5 })
         if not player then
-            minigame.log("[island] no music on this host: " .. tostring(err), "warn")
+            print("[island] no music on this host: " .. err.code)
             return
         end
         self.host_music = player
     end
     if self.host_music then
-        if on then self.host_music:play() else self.host_music:pause() end
+        if on then self.host_music:play(self) else self.host_music:pause(self) end
     end
 end
 
@@ -411,7 +411,7 @@ local function end_stroke(self, sx, sy)
     self.stroke = nil
     if stroke.tool.type == "hand" then
         if self.profile then
-            minigame.log(("[island] hand stroke: mode %s, moved %s, goal %.2f %.2f yaw %.2f"):format(
+            print(("[island] hand stroke: mode %s, moved %s, goal %.2f %.2f yaw %.2f"):format(
                 tostring(stroke.mode), tostring(stroke.moved), self.goal.tx, self.goal.tz, self.goal.yaw))
         end
         if not stroke.moved then
@@ -567,10 +567,11 @@ local function handle(self, command)
         local code = world.to_code(self.w)
         app.code = code
         app.progress.flag.shared = true
-        if minigame.is_available() then
-            minigame.set_clipboard("来逛逛我捏的小岛：" .. code, function(ok)
-                app.say(ok and "岛屿码已复制，发给朋友吧" or "复制没成功，再试一次")
+        if self.runtime then
+            local id = sdk.request(self, "ui.set_clipboard", { data = "来逛逛我捏的小岛：" .. code }, function(_, _, err)
+                app.say(not err and "岛屿码已复制，发给朋友吧" or "复制没成功，再试一次")
             end)
+            if not id then app.say("剪贴板不可用") end
         else
             app.say("岛屿码已生成")
         end
@@ -583,8 +584,11 @@ local function handle(self, command)
             end
             review(self)
         end
-        if minigame.is_available() then
-            minigame.get_clipboard(function(text) visit(text or "") end)
+        if self.runtime then
+            local id = sdk.request(self, "ui.get_clipboard", {}, function(_, result)
+                visit(result and result.data or "")
+            end)
+            if not id then app.say("剪贴板不可用") end
         else
             visit(command.text or "")
         end
@@ -683,7 +687,14 @@ end
 
 -- ── engine callbacks ───────────────────────────────────────────
 
+local function stored(key, fallback)
+    local item = sdk.query("storage.get", { key = key })
+    if item and item.found then return item.value end
+    return fallback
+end
+
 function init(self)
+    self.runtime = sdk.query("runtime.info", {})
     math.randomseed(os.time())
     self.cam = { yaw = 0.55, pitch = 0.86, dist = 60, tx = 0, tz = 1 }
     self.undo = {}
@@ -710,8 +721,8 @@ function init(self)
     end
 
     -- Scenes for automated checks: the developer-tool probe sets these in host storage.
-    if minigame.is_available() then
-        local scene = minigame.storage_get("island.demo", "")
+    if self.runtime then
+        local scene = stored("island.demo", "")
         if scene ~= "" then
             self.w = world.new()
             app.progress = progress_m.new()
@@ -724,21 +735,21 @@ function init(self)
                 app.film = true
                 math.randomseed(11)
             end
-            app.hour = tonumber(minigame.storage_get("island.hour", "10")) or 10
-            app.season = tonumber(minigame.storage_get("island.season", "2")) or 2
-            app.weather = minigame.storage_get("island.weather", "sunny")
+            app.hour = tonumber(stored("island.hour", "10")) or 10
+            app.season = tonumber(stored("island.season", "2")) or 2
+            app.weather = stored("island.weather", "sunny")
             if not FOG[app.weather] then app.weather = "sunny" end
-            self.cam.yaw = tonumber(minigame.storage_get("island.yaw", "0.55")) or 0.55
-            self.cam.dist = tonumber(minigame.storage_get("island.dist", "56")) or 56
-            self.cam.pitch = tonumber(minigame.storage_get("island.pitch", "0.86")) or 0.86
-            app.photo = minigame.storage_get("island.photo", "") == "1"
-            local hand = minigame.storage_get("island.hand", "")
+            self.cam.yaw = tonumber(stored("island.yaw", "0.55")) or 0.55
+            self.cam.dist = tonumber(stored("island.dist", "56")) or 56
+            self.cam.pitch = tonumber(stored("island.pitch", "0.86")) or 0.86
+            app.photo = stored("island.photo", "") == "1"
+            local hand = stored("island.hand", "")
             app.hand = (hand == "move" or hand == "turn") and hand or false
-            if minigame.storage_get("island.profile", "") == "1" then
+            if stored("island.profile", "") == "1" then
                 self.profile = { chunks = 0, life = 0, actors = 0, fx = 0, frames = 0 }
             end
-            self.cam.tx = tonumber(minigame.storage_get("island.tx", "0")) or 0
-            self.cam.tz = tonumber(minigame.storage_get("island.tz", "1")) or 1
+            self.cam.tx = tonumber(stored("island.tx", "0")) or 0
+            self.cam.tz = tonumber(stored("island.tz", "1")) or 1
             self.scene = true
         end
     end
@@ -769,7 +780,7 @@ function init(self)
     update_sky(self)
     review(self)
     self.started = true
-    minigame.log(("[island] ready: %d land cells, task %d, level %d, %d islanders"):format(
+    print(("[island] ready: %d land cells, task %d, level %d, %d islanders"):format(
         app.progress.stats.land, app.progress.task, app.level, #self.life.people))
 end
 
@@ -953,7 +964,7 @@ function update(self, dt)
         local t4 = os.clock()
         p.chunks, p.life, p.actors, p.fx, p.frames = p.chunks + t1 - t0, p.life + t2 - t1, p.actors + t3 - t2, p.fx + t4 - t3, p.frames + 1
         if p.frames == 120 then
-            minigame.log(("[island] per frame: chunks %.1f ms, life %.1f ms, actors %.1f ms (%d vertices), effects %.1f ms (%d vertices)"):format(
+            print(("[island] per frame: chunks %.1f ms, life %.1f ms, actors %.1f ms (%d vertices), effects %.1f ms (%d vertices)"):format(
                 p.chunks / 0.12, p.life / 0.12, p.actors / 0.12, self.actors.vertices, p.fx / 0.12, self.fx.vertices))
             self.profile = { chunks = 0, life = 0, actors = 0, fx = 0, frames = 0 }
         end
@@ -986,6 +997,11 @@ function update(self, dt)
     end
 end
 
+function on_message(self, id, message, sender)
+    sdk.on_message(self, id, message, sender)
+end
+
 function final(self)
+    sdk.detach(self)
     if not self.scene then save_now(self) end
 end
