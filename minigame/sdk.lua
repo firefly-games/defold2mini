@@ -489,6 +489,10 @@ function M.on_message(self, message_id, message, sender)
     if not entry or entry.owner ~= self.__minigame_instance or entry.url ~= msg.url() then return true end
     drop(message.ticket)
     if item.kind ~= "event" then pending[item.id] = nil end
+    if entry.content and item.ok and not content.is_ready(entry.content, entry.owner) then
+        content.release(entry.content, entry.owner)
+        item.data, item.error = nil, problem("MOUNT_UNKNOWN")
+    end
     local ok = pcall(entry.callback, self, item.data, item.error)
     if not ok then print("[minigame] callback failed") end
     return true

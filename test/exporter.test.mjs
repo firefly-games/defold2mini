@@ -678,3 +678,16 @@ test("an inconsistent manifest cannot claim user folders even with force", (t) =
   assert.throws(() => ws.export("wechat", { force: true }), /manifest/);
   assert.equal(readFileSync(join(dir, "keep.txt"), "utf8"), "mine");
 });
+
+test("a different platform cannot retire WeChat private project settings", (t) => {
+  const ws = makeWorkspace(t);
+  ws.export("wechat");
+  const outputDir = ws.outputDir("wechat");
+  const path = join(outputDir, "project.private.config.json");
+  const privateSettings = JSON.stringify({ setting: { urlCheck: false }, libVersion: "3.18.1" });
+  writeFileSync(path, privateSettings);
+  for (const force of [false, true]) {
+    assert.throws(() => ws.export("douyin", { outputDir, force }), /different platform/);
+    assert.equal(readFileSync(path, "utf8"), privateSettings);
+  }
+});

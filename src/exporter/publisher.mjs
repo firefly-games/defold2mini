@@ -67,7 +67,7 @@ export class DestinationGuard {
       .map((entry) => join(parent, entry));
   }
 
-  check(outputDir, { force = false, shared = [] } = {}) {
+  check(outputDir, { force = false, shared = [], platform } = {}) {
     if (!existsSync(outputDir)) return { fresh: true, manifest: null };
     if (!isDirectory(outputDir)) throw new ExportError(`the output path exists and is not a directory: ${outputDir}`);
 
@@ -82,6 +82,9 @@ export class DestinationGuard {
       );
     }
 
+    if (platform && manifest.platform !== platform) {
+      throw new ExportError("output belongs to a different platform; choose a separate project directory");
+    }
     const known = new Map(manifest.artifacts.map((artifact) => [artifact.path, artifact]));
     const problems = [];
     for (const name of manifest.managed) {
@@ -140,7 +143,7 @@ export class TransactionalPublisher {
         { hint: "Compare them with the output folder, archive what you need, then delete them and export again." },
       );
     }
-    this.#guard.check(outputDir, { force, shared });
+    this.#guard.check(outputDir, { force, shared, platform: manifest.platform });
 
     const token = `${process.pid}-${randomBytes(4).toString("hex")}`;
     const staging = `${outputDir}.staging-${token}`;
@@ -193,7 +196,7 @@ export class TransactionalPublisher {
       const movedIn = [];
       const movedOut = [];
       try {
-        const current = this.#guard.check(outputDir, { force, shared });
+        const current = this.#guard.check(outputDir, { force, shared, platform: manifest.platform });
         ensureDirectory(outputDir);
         const existingNames = new Map(readdirSync(outputDir).map((name) => [name.toLowerCase(), name]));
         const priorNames = new Set(current.manifest ? current.manifest.managed : []);

@@ -12,8 +12,14 @@ const shapes = new Map([
   ["request", ["method", "args", "id"]], ["subscribe", ["method", "args", "id"]],
   ["stop", ["id"]], ["poll", []],
 ]);
-const error = (code) => ({ code, message: code });
-const failure = (code) => JSON.stringify({ ok: false, error: error(code) });
+function error(code) {
+  if (typeof code !== "string" || !code || code.length > limits.resultBytes) code = "HOST_ERROR";
+  return { code, message: code };
+}
+function failure(code) {
+  const reply = JSON.stringify({ ok: false, error: error(code) });
+  return bytes(reply) <= limits.resultBytes ? reply : JSON.stringify({ ok: false, error: error("HOST_ERROR") });
+}
 const success = (data) => JSON.stringify({ ok: true, data });
 const accepted = success({});
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -30,7 +36,17 @@ function bytes(text) {
 function valid(value, depth = 0) {
   if (depth > limits.depth || value == null) return false;
   if (typeof value === "number") return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
-  if (typeof value === "object") return Object.values(value).every((child) => valid(child, depth + 1));
+  if (typeof value === "object" && typeof value.toJSON === "function") return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (!Object.prototype.hasOwnProperty.call(value, i) || !valid(value[i], depth + 1)) return false;
+    }
+    return true;
+  }
+  if (typeof value === "object") {
+    return Object.prototype.toString.call(value) === "[object Object]" &&
+      Object.values(value).every((child) => valid(child, depth + 1));
+  }
   return typeof value === "boolean" || typeof value === "string";
 }
 

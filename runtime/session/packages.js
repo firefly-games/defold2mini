@@ -62,6 +62,9 @@ export class StartupPackage {
           success: () => finish(true),
           fail: (error) => finish(false, error),
         });
+        if (task && typeof task.then === "function") {
+          task.then(() => finish(true), (error) => finish(false, error));
+        }
         if (!finished && task && typeof task.onProgressUpdate === "function") task.onProgressUpdate(onProgress);
       } catch (error) {
         finish(false, error);

@@ -276,3 +276,12 @@ for (const platform of PLATFORMS) {
     assert.deepEqual(call("poll").data.items, []);
   });
 }
+
+test("session: Promise-only engine subpackage completion starts main once", async (t) => {
+  const { host } = candidate(t, "wechat");
+  const engine = await launch(host({ extendApi(api) {
+    const load = api.loadSubpackage;
+    api.loadSubpackage = ({ name }) => new Promise((success, fail) => load({ name, success, fail }));
+  } }));
+  assert.equal(engine.mainCalled, 1);
+});

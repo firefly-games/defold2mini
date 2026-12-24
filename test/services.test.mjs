@@ -342,3 +342,27 @@ test("services: changing a local order id cannot resubmit a Douyin platform orde
   assert.equal(client.request("payment.request", { orderId: "b", options }).ok, false);
   assert.equal(submitted, 1);
 });
+
+test("services: a queued close from the same placement cannot reward a later show", async (t) => {
+  const listeners = new Set();
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => ({
+      show() {},
+      onClose(fn) { listeners.add(fn); },
+      offClose(fn) { listeners.delete(fn); },
+    });
+  });
+  const show = () => client.request("ads.rewarded.show", { adUnitId: "same" });
+  assert.ok(show().ok);
+  const [previous] = listeners;
+  previous({ isEnded: false });
+  client.poll();
+  await client.host.settle();
+  assert.ok(show().ok);
+  assert.equal(listeners.size, 1);
+  previous({ isEnded: true });
+  assert.deepEqual(client.poll(), []);
+  const [current] = listeners;
+  current({ isEnded: false });
+  assert.equal(client.poll()[0].data.completed, false);
+});

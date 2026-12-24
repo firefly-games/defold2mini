@@ -95,6 +95,12 @@ function M.acquire(name, owner, id, info, now, remove)
     record.users[owner] = { id = id, deadline = now + record.timeout }
 end
 
+-- A paused component may receive its ticket long after the mount was verified.
+function M.is_ready(name, owner)
+    local record = records[name]
+    return record and record.users[owner] and record.state == "ready" and lookup(record)
+end
+
 function M.release(name, owner)
     local record = records[name]
     if not record then return true end

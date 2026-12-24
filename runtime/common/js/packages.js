@@ -28,24 +28,20 @@ class PackageLoader {
     return this._canPrefetch;
   }
 
-  isLoaded(name) {
-    return this._loaded.has(name);
-  }
-
   knows(name) {
     return this._known.has(name);
   }
 
   load(options) {
-    return this._request("load", options);
+    this._request("load", options);
   }
 
   prefetch(options) {
-    return this._request("prefetch", options);
+    this._request("prefetch", options);
   }
 
   detach(options) {
-    for (const entry of this._pending.values()) entry.callbacks.delete(options);
+    for (const callbacks of this._pending.values()) callbacks.delete(options);
   }
 
   startAutomatic() {
@@ -82,30 +78,25 @@ class PackageLoader {
     const key = `${kind}:${name}`;
     if (completed.has(name)) {
       Promise.resolve().then(() => success({ name, cached: true }));
-      return null;
+      return;
     }
     if ((prefetch && !this._canPrefetch) || typeof this._api[method] !== "function") {
       throw new Error(`${method} is not supported by this host`);
     }
     const existing = this._pending.get(key);
     if (existing) {
-      existing.callbacks.add(options);
-      return existing.task;
+      existing.add(options);
+      return;
     }
     const loading = prefetch && this._pending.get(`load:${name}`);
     if (loading) {
       // An explicit load already provides the download this request needs.
-      loading.callbacks.add(options);
-      return loading.task;
+      loading.add(options);
+      return;
     }
 
     const callbacks = new Set([options]);
-    const listeners = new Set();
-    const task = {
-      onProgressUpdate(handler) { listeners.add(handler); },
-      offProgressUpdate(handler) { listeners.delete(handler); },
-    };
-    this._pending.set(key, { callbacks, task });
+    this._pending.set(key, callbacks);
     const started = this._trace(`${kind}_subpackage_start`, {
       name,
       prefetched: !prefetch && this._downloaded.has(name),
@@ -116,7 +107,6 @@ class PackageLoader {
     const onProgress = (event) => {
       if (settled) return;
       progress = event;
-      for (const handler of listeners) handler(event);
     };
     const finish = (ok, value) => {
       if (settled) return;
@@ -126,7 +116,6 @@ class PackageLoader {
       if (nativeTask && typeof nativeTask.offProgressUpdate === "function") {
         try { nativeTask.offProgressUpdate(onProgress); } catch (_) { /* older host */ }
       }
-      listeners.clear();
       if (ok) {
         completed.add(name);
         this._downloaded.add(name);
@@ -165,11 +154,10 @@ class PackageLoader {
     const downloading = !prefetch && this._pending.get(`prefetch:${name}`);
     if (downloading) {
       // The host still has to activate the package after a successful prefetch.
-      downloading.callbacks.add({ success: startNative, fail: startNative });
+      downloading.add({ success: startNative, fail: startNative });
     } else {
       startNative();
     }
-    return task;
   }
 }
 

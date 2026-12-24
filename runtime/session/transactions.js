@@ -63,8 +63,12 @@ export function registerTransactions(methods, { api, platform }) {
     if (!ad) return;
     const previous = ad;
     ad = null;
-    if (previous.offClose) previous.offClose(onClose);
-    if (previous.offError) previous.offError(onError);
+    const close = onClose;
+    const error = onError;
+    onClose = null;
+    onError = null;
+    try { if (close && previous.offClose) previous.offClose(close); } catch (_) { /* inert */ }
+    try { if (error && previous.offError) previous.offError(error); } catch (_) { /* inert */ }
     if (previous.destroy) previous.destroy();
   }
   methods.set("ads.rewarded.show", {
@@ -80,23 +84,30 @@ export function registerTransactions(methods, { api, platform }) {
       if (!ad) {
         ad = api.createRewardedVideoAd({ adUnitId });
         unit = adUnitId;
-        try {
-          if (!ad || !ad.show || !ad.onClose) throw new Error("Missing rewarded API");
-          // Hosts may recycle the very same native object for a new registration.
+      }
+      try {
+        if (!ad || !ad.show || !ad.onClose) throw new Error("Missing rewarded API");
+        // A queued callback can outlive offClose, even on the same placement.
+        if (!onClose || ad.offClose) {
+          if (onClose) ad.offClose(onClose);
           const close = (result) => {
-            if (ad && close === onClose) finish(active, { completed: !!result && result.isEnded === true });
+            if (close === onClose) finish(active, { completed: !!result && result.isEnded === true });
           };
           onClose = close;
-          onError = () => {
-            // An error alone does not prove native presentation has ended.
-            if (ad && close === onClose && active && active.send) active.send(null, "HOST_ERROR");
-          };
-          ad.onClose(onClose);
-          if (ad.onError) ad.onError(onError);
-        } catch (error) {
-          dispose();
-          throw error;
+          ad.onClose(close);
         }
+        if (ad.onError && (!onError || ad.offError)) {
+          if (onError) ad.offError(onError);
+          const error = () => {
+            // An error alone does not prove native presentation has ended.
+            if (error === onError && active && active.send) active.send(null, "HOST_ERROR");
+          };
+          onError = error;
+          ad.onError(error);
+        }
+      } catch (error) {
+        dispose();
+        throw error;
       }
       const attempt = { send };
       active = attempt;

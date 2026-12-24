@@ -126,3 +126,26 @@ test("an oversized completion keeps its reserved TOO_LARGE error under byte pres
   const items = Array.from({ length: 6 }, poll).flat();
   assert.equal(items.find((item) => item.id === 1).error.code, "TOO_LARGE");
 });
+
+test("sparse host arrays never inject null into a valid poll batch", () => {
+  const { call, callbacks, poll } = setup();
+  assert.ok(call(request(1)).ok);
+  assert.ok(call(request(2)).ok);
+  callbacks[0]({ list: Array(2) });
+  callbacks[1]({ value: false });
+  const [bad, good] = poll();
+  assert.equal(bad.error.code, "HOST_ERROR");
+  assert.equal(good.data.value, false);
+});
+
+test("an extension cannot return a malformed error or a non-JSON record", () => {
+  const { call, callbacks, poll, methods } = setup();
+  methods.get("once").check = () => ({ reason: "bad" });
+  assert.equal(call(request(1)).error.code, "HOST_ERROR");
+  delete methods.get("once").check;
+  assert.ok(call(request(2)).ok);
+  assert.ok(call(request(3)).ok);
+  callbacks[0](null, { code: "bad" });
+  callbacks[1]({ when: new Date(NaN) });
+  assert.deepEqual(poll().map((item) => item.error.code), ["HOST_ERROR", "HOST_ERROR"]);
+});
