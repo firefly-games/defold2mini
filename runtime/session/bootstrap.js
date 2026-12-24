@@ -53,7 +53,7 @@ async function launch(target, config, scope, boot) {
       }
       if (!bridge) {
         if (!probed) throw new Error("Expected ABI 2 probe");
-        const methods = sessionMethods(runtime, adapter, database, markPlayable);
+        const methods = sessionMethods(runtime, adapter, database, markPlayable, config);
         if (content) content.register(methods);
         bridge = createTransport(methods);
       }

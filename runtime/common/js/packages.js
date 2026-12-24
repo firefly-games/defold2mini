@@ -8,6 +8,7 @@ class PackageLoader {
     this._downloaded = new Set();
     this._loaded = new Set();
     this._pending = new Map();
+    this._listeners = new Map();
     this._waiting = (config.prefetchSubpackages || []).slice();
     this._automaticStarted = false;
     this._automaticBusy = false;
@@ -30,6 +31,23 @@ class PackageLoader {
 
   knows(name) {
     return this._known.has(name);
+  }
+
+  status(name) {
+    return {
+      name, loaded: this._loaded.has(name), downloaded: this._downloaded.has(name),
+      loading: this._pending.has("load:" + name), prefetching: this._pending.has("prefetch:" + name),
+    };
+  }
+
+  subscribe(name, send) {
+    if (!this._listeners.has(name)) this._listeners.set(name, new Set());
+    const listeners = this._listeners.get(name);
+    listeners.add(send);
+    return () => {
+      listeners.delete(send);
+      if (!listeners.size) this._listeners.delete(name);
+    };
   }
 
   load(options) {
@@ -105,8 +123,13 @@ class PackageLoader {
     let nativeTask;
     let progress = null;
     const onProgress = (event) => {
-      if (settled) return;
-      progress = event;
+      if (settled || !event || !Number.isFinite(event.progress)) return;
+      progress = { name, phase: kind, progress: Math.max(0, Math.min(100, event.progress)) };
+      for (const field of ["totalBytesWritten", "totalBytesExpectedToWrite"]) {
+        if (Number.isSafeInteger(event[field]) && event[field] >= 0) progress[field] = event[field];
+      }
+      const listeners = this._listeners.get(name);
+      if (listeners) for (const send of listeners) send(progress);
     };
     const finish = (ok, value) => {
       if (settled) return;
@@ -145,7 +168,7 @@ class PackageLoader {
           nativeTask.then((value) => finish(true, value), (error) => finish(false, error));
         }
         if (!settled && nativeTask && typeof nativeTask.onProgressUpdate === "function") {
-          nativeTask.onProgressUpdate(onProgress);
+          try { nativeTask.onProgressUpdate(onProgress); } catch (_) { /* progress is optional */ }
         }
       } catch (error) {
         finish(false, error);

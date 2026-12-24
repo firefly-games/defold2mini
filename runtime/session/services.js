@@ -21,7 +21,7 @@ function options(source) {
   return result;
 }
 
-export function sessionMethods(runtime, adapter, database, markPlayable) {
+export function sessionMethods(runtime, adapter, database, markPlayable, config) {
   const { api, lifecycle } = runtime;
   const listeners = new Set();
   const current = () => ({
@@ -32,7 +32,9 @@ export function sessionMethods(runtime, adapter, database, markPlayable) {
   };
   const methods = new Map([
     ["runtime.info", { op: "query", call: (_, limits) => ({
-      platform: runtime.platform, engineAudio: adapter.engineAudio,
+      platform: runtime.platform, engineAudio: adapter.engineAudio, pixelRatio: adapter.pixelRatio,
+      toolVersion: config.toolVersion, engineVersion: config.engineVersion, bootLayout: config.bootLayout,
+      engineSubpackage: config.engineSubpackage || false, contentMountTimeoutMs: config.startTimeoutMs,
       capabilities: Array.from(methods).filter(([, value]) => !value.available || value.available())
         .map(([name]) => name),
       sharing: {
@@ -41,6 +43,14 @@ export function sessionMethods(runtime, adapter, database, markPlayable) {
       },
       storage: { backend: database.backendKind, durable: database.durable, ...database.health }, limits,
     }) }],
+    ["package.list", {
+      op: "query",
+      check: (args) => Object.keys(args).length && !(Object.keys(args).length === 1 &&
+        Number.isSafeInteger(args.offset) && args.offset >= 0) && "INVALID_ARGUMENT",
+      call: ({ offset = 0 }) => ({
+        total: config.subpackages.length, names: config.subpackages.slice(offset, offset + 64),
+      }),
+    }],
     ["startup.first_playable", { op: "command", call: markPlayable }],
     ["lifecycle.current", { op: "query", call: current }],
     ["lifecycle.changed", { op: "subscribe", call(_, send) {

@@ -104,6 +104,10 @@ local sdk = require "minigame.sdk"
 
 设置音量。
 
+### `object:get_volume(owner)`
+
+读取当前组件所持音频实例的音量。
+
 ### `object:set_loop(owner, loop)`
 
 切换循环播放。

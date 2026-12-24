@@ -86,6 +86,17 @@ function pick(source, keys) {
 
 export function registerBusiness(methods, runtime) {
   const { api, platform } = runtime;
+  methods.set("diagnostics.log", {
+    op: "command",
+    check: (args) => !matches(args, { message: (value) => text(value) && value.length <= 512 },
+      { level: (level) => ["info", "warn", "error"].includes(level) }) && INVALID,
+    call({ message, level }) {
+      const line = "[MiniGame] " + message.replace(/[\r\n]/g, " ");
+      if (level === "error") console.error(line);
+      else if (level === "warn") console.warn(line);
+      else console.log(line);
+    },
+  });
   registerStorage(methods, api);
   registerSharing(methods, api, platform);
   if (api.login) methods.set("account.login", {
@@ -102,7 +113,8 @@ export function registerBusiness(methods, runtime) {
   });
   const rect = ["left", "top", "right", "bottom", "width", "height"];
   methods.set("system.info", { op: "query", call: () => pick(runtime.getSystemInfo(),
-    ["platform", "system", "version", "SDKVersion", "model", "windowWidth", "windowHeight", "pixelRatio"]) });
+    ["platform", "system", "version", "SDKVersion", "model", "brand", "language", "screenWidth", "screenHeight",
+      "statusBarHeight", "windowWidth", "windowHeight", "pixelRatio"]) });
   if (runtime.getSystemInfo().safeArea) methods.set("system.safe_area", {
     op: "query", call: () => pick(runtime.getSystemInfo().safeArea, rect),
   });
@@ -119,7 +131,8 @@ export function registerBusiness(methods, runtime) {
   }
   request("ui.show_toast", api.showToast, { title: text }, { icon: text, duration: Number.isFinite, mask: flag });
   request("ui.hide_toast", api.hideToast);
-  request("ui.show_modal", api.showModal, { content: text }, { title: text, showCancel: flag },
+  request("ui.show_modal", api.showModal, { content: text }, { title: text, showCancel: flag, confirmText: text,
+      cancelText: text, confirmColor: text, cancelColor: text },
     (result) => ({ confirm: result.confirm === true, cancel: result.cancel === true }));
   request("ui.show_loading", api.showLoading, { title: text }, { mask: flag });
   request("ui.hide_loading", api.hideLoading);

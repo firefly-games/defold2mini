@@ -82,8 +82,14 @@ export function createTransport(methods) {
       ? { kind: "end", id, error: error(reason) }
       : { kind: "result", id, ok: false, error: error(reason) };
     let text;
+    let source;
     try {
       if (!code && !valid(data, 4)) code = "HOST_ERROR";
+      if (stream && !code && entry.coalesce) {
+        source = entry.coalesce(data);
+        const index = queue.findIndex((item) => item.id === id && item.source === source);
+        if (index >= 0) used -= queue.splice(index, 1)[0].size;
+      }
       text = JSON.stringify(code ? failed(code) : stream
         ? { kind: "event", id, data } : { kind: "result", id, ok: true, data });
       const size = bytes(text);
@@ -95,7 +101,7 @@ export function createTransport(methods) {
     } catch (_) { code = "HOST_ERROR"; }
     if (code) text = JSON.stringify(failed(code));
     const size = bytes(text);
-    queue.push({ id, text, size });
+    queue.push({ id, text, size, source });
     used += size;
     if (code || !stream) remove(id);
   }
@@ -151,7 +157,7 @@ export function createTransport(methods) {
         queue.length + pending.size >= limits.queueItems ||
         used + (pending.size + 1) * terminalBytes > limits.queueBytes) return failure("BUSY");
     lastId = id;
-    const entry = { op };
+    const entry = { op, coalesce: service.coalesce };
     pending.set(id, entry);
     try {
       const cleanup = service.call(args, (data, code) => deliver(id, data, code));

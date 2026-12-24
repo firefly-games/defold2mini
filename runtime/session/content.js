@@ -95,6 +95,27 @@ export function createContent(runtime, config, trace) {
     },
     register(methods) {
       if (!runtime.api.loadSubpackage) return;
+      const texts = config.packageTexts || [];
+      if (texts.length && runtime.platform !== "tiktok") methods.set("package.text", {
+        op: "query",
+        check(args) {
+          if (!matches(args, { name: nonempty, key: nonempty })) return INVALID;
+          if (!texts.some(({ name, key }) => name === args.name && key === args.key)) return "FORBIDDEN";
+          if (!loader.status(args.name).loaded) return "BUSY";
+        },
+        call({ name, key }) {
+          const text = runtime.fs.readFileSync(name + "/" + key + ".txt", "utf8");
+          if (typeof text !== "string") throw new Error("Invalid text asset");
+          return { text };
+        },
+      });
+      methods.set("package.status", {
+        op: "query", check: checkPackage, call: ({ name }) => loader.status(name),
+      });
+      methods.set("package.progress", {
+        op: "subscribe", check: checkPackage, coalesce: (event) => event.phase,
+        call: ({ name }, send) => loader.subscribe(name, send),
+      });
       methods.set("package.load", {
         op: "request", check: checkPackage, call: ({ name }, send) => request(name, send),
       });

@@ -90,6 +90,7 @@ export function registerObjects(methods, { api, platform }) {
     });
 
     function supports(object, member) {
+      if (member === "get_volume") return Number.isFinite(object.volume);
       if (member === "style" || member === "get_style") return !!object.style;
       if (member === "set_volume" || member === "set_loop") return true;
       if (typeof object[member] !== "function") return false;
@@ -118,7 +119,7 @@ export function registerObjects(methods, { api, platform }) {
       if (action === "load" && type === "club.page") fields.openlink = nonempty;
       if (action === "set_volume") fields.volume = audioOptions.volume;
       if (action === "set_loop") fields.loop = flag;
-      const query = action === "get_style" || action === "isShow";
+      const query = action === "get_volume" || action === "get_style" || action === "isShow";
       const async = action === "load" || (action === "show" && type !== "club.button") ||
         (action === "hide" && type === "ads.custom");
       methods.set(name + (action === "isShow" ? "is_show" : action), {
@@ -127,6 +128,7 @@ export function registerObjects(methods, { api, platform }) {
         check: (args) => check(args, fields, action),
         call(args, send) {
           const object = objects.get(args.ref).object;
+          if (action === "get_volume") return object.volume;
           if (action === "isShow") return object.isShow();
           if (action === "get_style") {
             const data = {};
@@ -163,7 +165,7 @@ export function registerObjects(methods, { api, platform }) {
   }
 
   register("audio", api.createInnerAudioContext, { src: nonempty }, audioOptions,
-    ["play", "pause", "stop", "seek", "set_volume", "set_loop"], ["Play", "Pause", "Ended", "Error", "Canplay", "Stop"]);
+    ["play", "pause", "stop", "seek", "get_volume", "set_volume", "set_loop"], ["Play", "Pause", "Ended", "Error", "Canplay", "Stop"]);
   register("ads.banner", api.createBannerAd, { ...unit, style }, { adIntervals: positive },
     ["show", "hide", "style", "get_style"], ["Load", "Resize", "Error"]);
   register("ads.custom", api.createCustomAd, { ...unit, style }, { adIntervals: positive },

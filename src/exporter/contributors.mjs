@@ -238,6 +238,13 @@ export class SubpackageContributor {
     for (const subpackage of config.subpackages) {
       const skipped = new Set();
       let count = subpackage.dir ? tree.addLooseDirectory(subpackage.dir, subpackage.name, skipped) : 0;
+      for (const key of subpackage.texts) {
+        const file = tree.files.get(subpackage.name + "/" + key + ".txt");
+        if (!file || !Buffer.from(file.toString("utf8")).equals(file) ||
+            Buffer.byteLength(JSON.stringify({ ok: true, data: { text: file.toString("utf8") } })) > 4096) {
+          throw new ExportError("missing, invalid UTF-8 or oversized text asset: " + key);
+        }
+      }
       if (subpackage.archive) {
         const path = `${subpackage.name}/content.zip`;
         tree.addLooseFile(path, subpackage.archive, skipped);
@@ -281,6 +288,7 @@ export class BootConfigContributor {
       engineSubpackage: tree.engineSubpackage,
       subpackages: config.subpackages.map((subpackage) => subpackage.name),
       contentArchives: tree.contentArchives,
+      packageTexts: config.subpackages.flatMap(({ name, texts }) => texts.map((key) => ({ name, key }))),
       prefetchSubpackages: config.subpackages.filter((subpackage) => subpackage.prefetch).map((subpackage) => subpackage.name),
       wasm: { candidates: [tree.wasmPath], size: bundle.wasm.length, packagedSize: tree.wasmData.length },
       archive: tree.archive,

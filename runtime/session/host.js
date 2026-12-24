@@ -34,6 +34,11 @@ function validate(target, config) {
     }
     normalized.add(name.toLowerCase());
   }
+  if (config.packageTexts !== undefined && (!Array.isArray(config.packageTexts) ||
+      config.packageTexts.some(({ name, key }) => target === "tiktok" || !names.has(name) ||
+        typeof key !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(key)))) {
+    throw new Error("Invalid text assets");
+  }
   for (const entry of config.contentArchives) {
     if (!names.has(entry.name) || archives.has(entry.name) || entry.path !== entry.name + "/content.zip" ||
         !Number.isSafeInteger(entry.size) || entry.size <= 0) throw new Error("Invalid content archive");

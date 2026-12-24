@@ -185,6 +185,20 @@ node bin/defold-minigame.mjs export ... \
 Each folder is copied to `<name>/`, declared in `game.json`, and given a placeholder `game.js` if missing (required by directory subpackages on mini-game hosts):
 
 Call sdk.request(self, "package.load", { name = "levels" }, callback) before accessing the package.
+
+Query package.list with an optional non-negative offset for up to 64 names and total. Query package.status by name for downloaded, loaded, prefetching and loading. Subscribe to package.progress by name before loading. Events carry phase (prefetch or load), progress (0–100), and optional byte counters. Only the latest queued progress per subscription and phase is retained. Hosts may omit progress. Use the request result for completion and sdk.stop(self, id) to unsubscribe.
+
+```lua
+local id, err = sdk.subscribe(self, "package.progress", { name = "levels" }, function(owner, event, issue)
+    if issue then return end
+    owner.phase, owner.percent = event.phase, event.progress
+end)
+```
+
+On WeChat and Douyin, declare "texts": ["note"] in a directory package to expose its top-level UTF-8 note.txt after activation. Query package.text with name and key "note" for text. The encoded response including its envelope must fit 4096 bytes. No raw paths or TikTok file access.
+
+Use diagnostics.log with message (up to 512 UTF-16 units) and optional level info, warn or error for sanitized diagnostics only. Request ads.rewarded.load with adUnitId to preload a rewarded placement. Only a confirmed viewing can complete a reward.
+
 ### WeChat direct boot and content archives
 
 `--boot-layout main` places WASM and Defold Base under main package `boot/` instead of the `engine` subpackage. `--package-config <file>` reads JSON (paths relative to the config file) to assign main assets, loose subpackages (`from`), Defold named ZIP archives (`archive`), and WeChat prefetch policies (`manual` default, or `after-first-playable`):

@@ -104,6 +104,10 @@ Synchronous seek on a live resource. Returns ok and an optional error.
 
 Sets audio gain from zero to one. Returns ok and an optional error.
 
+### `object:get_volume(owner)`
+
+Reads audio gain from a live instance. Returns a number or nil and an error.
+
 ### `object:set_loop(owner, loop)`
 
 Sets audio looping. Returns ok and an optional error.

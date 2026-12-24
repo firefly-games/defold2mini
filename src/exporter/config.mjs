@@ -37,6 +37,7 @@ const mainEntrySchema = z.strictObject({
 
 const subpackageEntrySchema = z.strictObject({
   from: z.string().min(1).optional(),
+  texts: z.array(z.string()).optional(),
   archive: z.string().min(1).optional(),
   prefetch: z.enum(["manual", "after-first-playable"]).optional(),
 });
@@ -77,6 +78,7 @@ function parsePackageConfig(file, outputDir) {
   });
   const subpackages = Object.entries(config.subpackages || {}).map(([name, entry]) => ({
     name,
+    texts: entry.texts,
     dir: entry.from && resolve(dirname(path), entry.from),
     archive: entry.archive && resolve(dirname(path), entry.archive),
     prefetch: entry.prefetch === "after-first-playable",
@@ -116,7 +118,12 @@ function normaliseSubpackages(requested, outputDir) {
     if ([dir, archive].some((source) => source && (isInside(source, outputDir) || isInside(outputDir, source)))) {
       throw new ExportError(`the output directory and the folder of subpackage '${name}' must not contain one another`);
     }
-    subpackages.push({ name, dir, archive, prefetch: entry.prefetch === true });
+    const texts = entry.texts === undefined ? [] : entry.texts;
+    if (!Array.isArray(texts) || new Set(texts).size !== texts.length ||
+        texts.some((key) => typeof key !== "string" || !SUBPACKAGE_NAME.test(key))) {
+      throw new ExportError("invalid text asset declaration for " + name);
+    }
+    subpackages.push({ name, dir, archive, texts, prefetch: entry.prefetch === true });
   }
   return subpackages;
 }
@@ -235,6 +242,9 @@ export class ExportConfig {
       [...(options.subpackages || []), ...packageConfig.subpackages],
       outputDir,
     );
+    if (platform.name === "tiktok" && subpackages.some((entry) => entry.texts.length)) {
+      throw new ExportError("TikTok does not expose packaged text assets to the SDK");
+    }
     if (platform.name !== "wechat" && subpackages.some((entry) => entry.archive || entry.prefetch)) {
       throw new ExportError("content archives and prefetch policies are currently supported on WeChat only");
     }

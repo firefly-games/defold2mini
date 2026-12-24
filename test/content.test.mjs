@@ -229,3 +229,68 @@ for (const platform of PLATFORMS) {
     assert.ok(host.state.loadedSubpackages.has("episode"));
   });
 }
+
+test("named progress coalesces per subscriber and phase without consuming completion slots", async (t) => {
+  const tasks = [];
+  const { call, poll } = await start(project(t, "main"), (api) => {
+    api.loadSubpackage = api.preDownloadSubpackage = (args) => {
+      const task = { args, onProgressUpdate(fn) { this.emit = fn; },
+        offProgressUpdate(fn) { assert.equal(fn, this.emit); this.removed = true; } };
+      tasks.push(task);
+      return task;
+    };
+  });
+  const args = { name: "next" };
+  const status = () => call({ op: "query", method: "package.status", args }).data;
+  const listen = (id) => call({ op: "subscribe", id, method: "package.progress", args });
+  assert.equal(call({ op: "query", method: "package.status", args: { name: "../" } }).ok, false);
+  assert.ok(listen(1).ok && listen(2).ok);
+  assert.equal(tasks.length, 0);
+  for (const [id, method] of [[3, "package.prefetch"], [4, "package.load"]]) {
+    assert.ok(call({ op: "request", id, method, args }).ok);
+  }
+  assert.equal(status().prefetching, true);
+  for (let i = 0; i < 100; i++) tasks[0].emit({ progress: i });
+  tasks[0].args.success();
+  assert.equal(status().downloaded, true);
+  assert.equal(status().loaded, false);
+  assert.equal(status().loading, true);
+  tasks[0].emit({ progress: 100 });
+  tasks[1].emit({ progress: 50, totalBytesWritten: 12, totalBytesExpectedToWrite: 24 });
+  call({ op: "stop", id: 2 });
+  tasks[1].args.success();
+  assert.deepEqual(poll().map(({ id, data }) => [id, data.phase, data.progress]), [
+    [1, "prefetch", 99], [3, undefined, undefined], [1, "load", 50], [4, undefined, undefined],
+  ]);
+  assert.ok(tasks.every((task) => task.removed));
+  assert.equal(status().loaded, true);
+  assert.equal(status().loading, false);
+});
+
+test("only declared text assets of active packages can be queried by key", async (t) => {
+  const ws = makeWorkspace(t);
+  const dir = join(ws.root, "extras");
+  mkdirSync(dir);
+  const file = join(dir, "note.txt");
+  writeFileSync(file, "hello");
+  const config = join(ws.root, "packages.json");
+  const configure = (texts) => writeFileSync(config, JSON.stringify({
+    subpackages: { extras: { from: "extras", texts } },
+  }));
+  configure(["../secret"]);
+  assert.throws(() => ws.export("wechat", { packageConfig: config }));
+  configure(["missing"]);
+  assert.throws(() => ws.export("wechat", { packageConfig: config }));
+  configure(["note"]);
+  const host = await ws.run("wechat", { exportOptions: { packageConfig: config } });
+  assert.ok(host.info().capabilities.includes("package.text"));
+  const query = (key) => host.lua({ v: 2, op: "query", method: "package.text", args: { name: "extras", key } });
+  assert.equal(query("note").error.code, "BUSY");
+  assert.ok(host.lua({ v: 2, op: "request", id: 1, method: "package.load", args: { name: "extras" } }).ok);
+  await host.settle(10);
+  assert.equal(query("note").data.text, "hello");
+  for (const key of ["../note", "note.txt", "other"]) assert.equal(query(key).error.code, "FORBIDDEN");
+  writeFileSync(file, "x".repeat(4096));
+  assert.throws(() => ws.export("wechat", { packageConfig: config }), /text asset/);
+  assert.throws(() => ws.export("tiktok", { packageConfig: config }), /TikTok/);
+});

@@ -104,7 +104,7 @@ end
 local function reserved(method)
     if type(method) ~= "string" then return false end
     return method:match("^content%.") or method:match("^audio%.") or method:match("^club%.button%.") or method:match("^club%.page%.")
-        or (method:match("^ads%.") and method ~= "ads.rewarded.show")
+        or (method:match("^ads%.") and method ~= "ads.rewarded.show" and method ~= "ads.rewarded.load")
 end
 
 local function command(method, args)
@@ -352,6 +352,13 @@ end
 --- Sets audio gain from zero to one. Returns ok and an optional error.
 function Object:set_volume(owner, volume)
     return control(self, owner, "set_volume", { volume = volume })
+end
+
+--- Reads audio gain from a live instance. Returns a number or nil and an error.
+function Object:get_volume(owner)
+    if not owns(self, owner) then return nil, problem("FORBIDDEN") end
+    local data, err = send("query", nil, self.name .. ".get_volume", { ref = self.ref })
+    return data, err
 end
 
 --- Sets audio looping. Returns ok and an optional error.

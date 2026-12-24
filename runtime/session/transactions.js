@@ -71,27 +71,55 @@ export function registerTransactions(methods, { api, platform }) {
     try { if (error && previous.offError) previous.offError(error); } catch (_) { /* inert */ }
     if (previous.destroy) previous.destroy();
   }
-  methods.set("ads.rewarded.show", {
-    op: "request",
-    check(args) {
-      if (!matches(args, { adUnitId: nonempty })) return INVALID;
-      if (active || settling) return "BUSY";
-      if (ad && unit !== args.adUnitId && platform === "douyin") return "UNSUPPORTED";
-      if (ad && unit !== args.adUnitId && !ad.offClose) return "BUSY";
-    },
+  function check(args) {
+    if (!matches(args, { adUnitId: nonempty })) return INVALID;
+    if (active || settling) return "BUSY";
+    if (ad && unit !== args.adUnitId && platform === "douyin") return "UNSUPPORTED";
+    if (ad && unit !== args.adUnitId && !ad.offClose) return "BUSY";
+  }
+  function prepare(adUnitId) {
+    if (ad && unit !== adUnitId) dispose();
+    if (!ad) {
+      ad = api.createRewardedVideoAd({ adUnitId });
+      unit = adUnitId;
+    }
+  }
+  methods.set("ads.rewarded.load", {
+    op: "request", check,
     call({ adUnitId }, send) {
-      if (ad && unit !== adUnitId) dispose();
-      if (!ad) {
-        ad = api.createRewardedVideoAd({ adUnitId });
-        unit = adUnitId;
+      prepare(adUnitId);
+      if (!ad || typeof ad.load !== "function") {
+        send(null, "UNSUPPORTED");
+        return;
       }
+      const attempt = { send };
+      active = attempt;
+      const done = (code) => {
+        if (active !== attempt) return;
+        active = null;
+        clearTimeout(attempt.timer);
+        if (attempt.send) attempt.send({ loaded: true }, code);
+      };
+      attempt.timer = setTimeout(() => done("TIMEOUT"), 30000);
+      try {
+        const task = ad.load();
+        if (task && typeof task.then === "function") task.then(() => done(), () => done("HOST_ERROR"));
+        else done("OUTCOME_UNKNOWN");
+      } catch (_) { done("HOST_ERROR"); }
+      return () => { attempt.send = null; };
+    },
+  });
+  methods.set("ads.rewarded.show", {
+    op: "request", check,
+    call({ adUnitId }, send) {
+      prepare(adUnitId);
       try {
         if (!ad || !ad.show || !ad.onClose) throw new Error("Missing rewarded API");
         // A queued callback can outlive offClose, even on the same placement.
         if (!onClose || ad.offClose) {
           if (onClose) ad.offClose(onClose);
           const close = (result) => {
-            if (close === onClose) finish(active, { completed: !!result && result.isEnded === true });
+            if (close === onClose && active && active.showing) finish(active, { completed: !!result && result.isEnded === true });
           };
           onClose = close;
           ad.onClose(close);
@@ -100,7 +128,7 @@ export function registerTransactions(methods, { api, platform }) {
           if (onError) ad.offError(onError);
           const error = () => {
             // An error alone does not prove native presentation has ended.
-            if (error === onError && active && active.send) active.send(null, "HOST_ERROR");
+            if (error === onError && active && active.showing && active.send) active.send(null, "HOST_ERROR");
           };
           onError = error;
           ad.onError(error);
@@ -109,7 +137,7 @@ export function registerTransactions(methods, { api, platform }) {
         dispose();
         throw error;
       }
-      const attempt = { send };
+      const attempt = { send, showing: true };
       active = attempt;
       attempt.timer = setTimeout(() => {
         if (active === attempt && attempt.send) attempt.send(null, "TIMEOUT");

@@ -366,3 +366,40 @@ test("services: a queued close from the same placement cannot reward a later sho
   current({ isEnded: false });
   assert.equal(client.poll()[0].data.completed, false);
 });
+
+test("rewarded preload shares the show lock and never settles a viewing", async (t) => {
+  let loaded, close, creates = 0;
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => {
+      creates++;
+      return {
+        load: () => new Promise((resolve) => { loaded = resolve; }),
+        onClose(fn) { close = fn; }, show() {},
+      };
+    };
+  });
+  const args = { adUnitId: "test" };
+  assert.ok(client.request("ads.rewarded.load", args).ok);
+  assert.equal(client.request("ads.rewarded.show", args).error.code, "BUSY");
+  loaded();
+  await client.host.settle();
+  assert.deepEqual(client.poll().map((item) => item.data), [{ loaded: true }]);
+  assert.ok(client.request("ads.rewarded.show", args).ok);
+  close({ isEnded: false });
+  assert.equal(client.poll()[0].data.completed, false);
+  assert.equal(creates, 1);
+});
+
+test("diagnostics and runtime metadata are bounded, including empty package lists", async (t) => {
+  const { query, command } = await project(t, "wechat")();
+  const info = query("runtime.info").data;
+  assert.equal(info.toolVersion, "0.5.0");
+  assert.equal(info.engineVersion, "1.14.2");
+  assert.equal(info.engineSubpackage, "engine");
+  assert.ok(info.pixelRatio > 0);
+  assert.deepEqual(query("package.list").data, { names: [], total: 0 });
+  assert.equal(query("package.list", { offset: -1 }).ok, false);
+  assert.ok(command("diagnostics.log", { message: "ok" }).ok);
+  assert.equal(command("diagnostics.log", { message: "test", level: "debug" }).ok, false);
+  assert.equal(command("diagnostics.log", { message: "a".repeat(513) }).ok, false);
+});

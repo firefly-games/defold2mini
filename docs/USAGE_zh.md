@@ -185,6 +185,20 @@ node bin/defold-minigame.mjs export ... \
 导出器将各目录复制到 `<名字>/`、写入 `game.json`，并在缺少 `game.js` 时自动补占位入口（小游戏目录型分包必需）：
 
 调用 sdk.request(self, "package.load", { name = "levels" }, callback)，成功后访问包内资源。
+
+用 `sdk.query("package.list", { offset = 0 })` 读取最多 64 个包名及总数。`package.status` 接收 name，返回 downloaded、loaded、prefetching、loading。先订阅再请求，按组件在 final 解绑。
+
+```lua
+local id, err = sdk.subscribe(self, "package.progress", { name = "levels" }, function(owner, event, issue)
+    if issue then return end
+    owner.phase, owner.percent = event.phase, event.progress
+end)
+```
+
+原生进度可缺失，按同一订阅的 prefetch / load 分别合并。以请求回调确认完成。提前退出用 sdk.stop(self, id)。微信和抖音可为目录分包配置 `"texts": ["note"]`，加载成功后 `sdk.query("package.text", { name = "levels", key = "note" })` 返回 text。仅接受声明的顶层 UTF-8 文本 note.txt，含外壳响应最多 4096 字节。TikTok 不提供此能力。
+
+`diagnostics.log` 命令接受 message 和可选 level（info / warn / error）。限 512 个 UTF-16 码元，只传脱敏文本。用 `ads.rewarded.load` 请求预加载广告位 adUnitId，完成仅表示加载成功，不发奖励。
+
 ### 微信主包直启和后续资源
 
 `--boot-layout main` 将 WASM 和 Defold Base 放入主包 `boot/`（替代默认 `engine` 分包）。`--package-config <文件>` 读取 JSON（源路径相对配置文件），配置主包资源、散文件分包（`from`）、Defold 命名 ZIP 归档（`archive`）及微信预下载策略（默认 `manual`，可选 `after-first-playable`）：

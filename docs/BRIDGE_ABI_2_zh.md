@@ -140,8 +140,8 @@ JS 精确匹配，返回 JSON 文本 `{"brand":"defold-minigame","abi":2}`。普
 |---|---|
 | 账号 | `account.check_session` 只检查状态。`account.login` 必须指定 `mode` 为 `silent` 或 `interactive`。不支持静默则拒绝，不能自动转交互。已登录成功必须有 code，仅匿名结果按未登录处理 |
 | 生命周期、分享 | `lifecycle.current` 返回可见性、初始与最近进入参数和版本。`lifecycle.changed` 通知变更。`share.configure` 提前保存同步内容，按平台区分主动分享、菜单与复制链接 |
-| 激励视频 | `ads.rewarded.show` 由服务持有底层实体和唯一关闭监听。抖音按全局单例互斥，重复展示返回 BUSY。show 成功只表示开始，关闭才完成。只有明确完整观看才返回 `completed:true`。停止等待或超时后仍锁定，直到确定关闭或原生安全重置。迟到关闭不得结算新请求 |
+| 激励视频 | `ads.rewarded.load` 预加载与展示互斥，加载不结算。`ads.rewarded.show` 由服务持有底层实体和唯一关闭监听。抖音按全局单例互斥，重复展示返回 BUSY。show 成功只表示开始，关闭才完成。只有明确完整观看才返回 `completed:true`。停止等待或超时后仍锁定，直到确定关闭或原生安全重置。迟到关闭不得结算新请求 |
 | 支付 | `payment.request` 的平台结果只供查询。超时、断桥或停止等待后通过业务订单核实。客户端不自动重发或发货 |
 | 音频、横幅等独立实例 | 专用包装在创建前分配引用并记录所属实例，创建、控制、释放均为具名服务方法。JS 按类型与存活状态验证引用。创建失败清理，释放幂等。响应不明且桥仍可用时按原引用清理。无通用 get/set/invoke |
-| 内容 | `startup.first_playable` 是同步幂等标记。request `package.prefetch` 和 `package.load` 接收 `{name}`。微信专用包装内部使用 query `content.info`、request `content.stage`、command `content.release`，仅接受已声明的 ZIP 包名。[M4](M4_zh.md) 规定挂载与迟到结果，内部路径不作为文件 API |
+| 内容 | `startup.first_playable` 是同步幂等标记。query `package.list` 分页返回声明包名，`package.status` 查询下载与激活，subscribe `package.progress` 按订阅和阶段合并。微信与抖音 query `package.text` 仅接受已激活包内显式声明的文本键。request `package.prefetch` 和 `package.load` 接收 `{name}`。微信专用包装内部使用 query `content.info`、request `content.stage`、command `content.release`，仅接受已声明的 ZIP 包名。[M4](M4_zh.md) 规定挂载与迟到结果，内部路径不作为文件 API |
 | 项目扩展 | `ext.*` 只登记受审的静态 JS 函数，显式校验模式、参数和平台策略。通用 SDK 按方法名调用。专用 Lua 包装在 Bob 之前引入。扩展属于随包受信代码，禁止绕过存储和文件限制，不承诺隔离恶意 JS |
