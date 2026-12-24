@@ -18,7 +18,9 @@
 |---|---|
 | `bin/`、`src/cli.mjs`、`src/core/` | CLI 和通用工具。底层工具不依赖具体业务 |
 | `src/engine/`、`src/exporter/` | 分析与合成、打包与发布。只有导出器拥有发布事务 |
-| `runtime/js/`、`runtime/<platform>/` | 零外部运行时依赖。公共模块的源码路径与导出路径一致，按静态清单复制。平台入口与模板单独维护 |
+| `runtime/` | 零外部运行时依赖。公共模块的源码路径与导出路径一致，按静态清单复制。根入口由统一模板生成 |
+| `src/exporter/templates/` | 开发者工具的项目预设。小游戏清单由 exporter 生成 |
+| `minigame/editor/` | Defold 编辑器的表单、Bob 与 CLI 调用。配置校验和产物写入由 Node CLI 负责 |
 | `minigame/` | 可独立消费的 Defold 库。全部必需资源位于 `library.include_dirs` 内 |
 | `example/`、根 `game.project`、`demo/` | 集成应用与独立样本。生产代码不反向依赖它们 |
 | `test/`、`scripts/` | 独立报文样本、单元测试、模拟宿主、构建验证与文档工具 |

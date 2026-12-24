@@ -1,0 +1,14 @@
+{
+  "wechat": {
+    "appId": "touristappid",
+    "outputDir": "build/minigame/wechat"
+  },
+  "douyin": {
+    "appId": "example-douyin",
+    "outputDir": "build/minigame/douyin"
+  },
+  "tiktok": {
+    "appId": "example-tiktok",
+    "outputDir": "build/minigame/tiktok"
+  }
+}

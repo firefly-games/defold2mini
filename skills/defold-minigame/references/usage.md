@@ -49,13 +49,14 @@ Exit codes: `0` success, `1` export refused (reason + hint), `2` CLI usage error
 | Option | Meaning |
 |---|---|
 | `--platform` | `wechat`, `douyin`, or `tiktok` (one target per export) |
-| `--appid` | Platform App ID (Client Key for TikTok) |
-| `--output` | Empty folder or previous export; must not overlap `--bundle` |
+| `--appid` | Platform App ID (Client Key for TikTok). The profile can provide it |
+| `--output` | Empty folder or prior export for this platform, outside `--bundle`. The profile can provide it |
 
 ### Optional
 
 | Option | Default | Meaning |
 |---|---|---|
+| `--config <file>` | none | Read defaults for the selected platform from JSON. Explicit CLI flags take precedence |
 | `--name` | bundle executable name | Project name in the developer tool |
 | `--orientation` | `auto` | `portrait`, `landscape`, or `auto` (from `display.width`/`height`) |
 | `--heap-size <MB>` | project `html5.heap_size` | Initial WASM heap (32–2048 MiB) |
@@ -75,6 +76,14 @@ Exit codes: `0` success, `1` export refused (reason + hint), `2` CLI usage error
 | `--no-brotli` | off | Ship uncompressed `dmengine.wasm` |
 | `--force` | off | Overwrite hand-edited owned files and reset developer-tool project configs |
 | `--json` | off | Machine-readable result to stdout, diagnostics to stderr |
+
+### Shared editor and CI profiles
+
+Choose a **Mini Game** target in Defold's **Project → Bundle** menu. Each form saves its platform profile in [minigame.export.json](https://github.com/firefly-games/defold2mini/blob/main/minigame.export.json) at the project root. The editor and CLI use the same profile. Paths in `outputDir` and `packageConfig` are relative to the profile file.
+
+**Save and Export** bundles a single-threaded HTML5 Release build with the editor's Bob and calls the Node CLI. To export after Defold's native HTML5 Release command, install or merge the [root hook](https://github.com/firefly-games/defold2mini/blob/main/hooks.editor_script) and enable automatic export for the desired platforms in their forms. The editor reports the CLI result in its console.
+
+In CI, run Bob and then pass the bundle or its parent containing exactly one bundle as `--bundle`. Use `--config minigame.export.json --platform <platform>` to select the shared profile. Set Bob's `--all-packages` explicitly when the build needs named archives. The editor and CLI `build` also accept `allPackages` in the profile. See the [example](https://github.com/firefly-games/defold2mini/blob/main/example/README.md).
 
 ## 4. What an export contains
 game.js imports js/boot_config.js, js/defold_engine.js and js/bootstrap.js. WASM and archive files live in engine/ by default or boot/ with WeChat main layout.

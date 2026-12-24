@@ -11,7 +11,8 @@ import { execa } from "execa";
 import { logger } from "../src/core/logger.mjs";
 import { isFile } from "../src/core/fs.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
-import { buildBobArguments, locateBundle } from "../src/engine/bob_builder.mjs";
+import { buildBobArguments } from "../src/engine/bob_builder.mjs";
+import { locateBundle } from "../src/engine/bundle_reader.mjs";
 import { inspectBundle } from "../src/exporter/exporter.mjs";
 
 async function verify({ bob, java, ref }) {

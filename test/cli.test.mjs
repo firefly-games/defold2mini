@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
 import { main } from "../src/cli.mjs";
 import { createLogger } from "../src/core/logger.mjs";
 import { REPO_ROOT, loadSupportMatrix } from "../src/core/meta.mjs";
-import { buildBundle, buildBobArguments, locateBundle } from "../src/engine/bob_builder.mjs";
+import { buildBundle, buildBobArguments } from "../src/engine/bob_builder.mjs";
+import { locateBundle } from "../src/engine/bundle_reader.mjs";
 import { DEFOLD_VERSION, makeBundle } from "./helpers/bundle_fixture.mjs";
 import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
 
@@ -67,6 +68,60 @@ test("export writes a project and prints the sizes and next steps", (t) => {
   assert.match(result.out, /Open .* in WeChat DevTools/);
   assert.match(result.out, /No validation record for this engine build/);
   assert.ok(existsSync(join(workspace.outputDir("wechat"), "game.json")));
+});
+
+test("export reads a selected profile relative to its file and flags override its defaults", (t) => {
+  const workspace = makeWorkspace(t);
+  const dir = join(workspace.root, "profile folder");
+  mkdirSync(dir);
+  const config = join(dir, "minigame.export.json");
+  const profile = {
+    wechat: { appId: "profile-id", outputDir: "out", orientation: "portrait", bootLayout: "main", autoExport: false },
+    douyin: { appId: "different-id", outputDir: "other" },
+  };
+  writeFileSync(config, JSON.stringify(profile));
+  const bundleOutput = join(workspace.root, "html5 output");
+  cpSync(workspace.bundleDir, join(bundleOutput, "HelloMiniGame"), { recursive: true });
+  const args = ["export", "--bundle", bundleOutput, "--platform", "wx", "--config", config, "--no-brotli"];
+  const result = run([...args, "--orientation", "landscape", "--appid", APP_ID]);
+  assert.equal(result.code, 0, result.err);
+  const game = JSON.parse(readFileSync(join(dir, "out/game.json"), "utf8"));
+  assert.deepEqual(game, { deviceOrientation: "landscape", iOSHighPerformance: true, subpackages: [] });
+  assert.equal(JSON.parse(readFileSync(join(dir, "out/project.config.json"), "utf8")).appid, APP_ID);
+  assert.equal(existsSync(join(dir, "other")), false);
+
+  assert.match(run([...args, "--platform", "tiktok"]).err, /has no tiktok profile/);
+  writeFileSync(config, JSON.stringify({ ...profile, douyin: { bootLayout: "main" } }));
+  assert.match(run(args).err, /douyin.*bootLayout/);
+});
+
+test("export refuses to guess between multiple bundles in the Bob output directory", (t) => {
+  const workspace = makeWorkspace(t);
+  const bundleOutput = join(workspace.root, "html5 output");
+  for (const name of ["first", "second"]) {
+    cpSync(workspace.bundleDir, join(bundleOutput, name), { recursive: true });
+  }
+  const result = run(["export", "--bundle", bundleOutput, "--platform", "tiktok",
+    "--appid", APP_ID, "--output", workspace.outputDir("out"), "--no-brotli"]);
+  assert.equal(result.code, 1);
+  assert.match(result.err, /multiple HTML5 bundles/);
+});
+
+test("Bob output discovery does not follow links out of the specified container", (t) => {
+  const workspace = makeWorkspace(t);
+  const bundleOutput = join(workspace.root, "html5 output");
+  mkdirSync(bundleOutput);
+  const alias = join(bundleOutput, "linked bundle");
+  symlinkSync(workspace.bundleDir, alias, "junction");
+  assert.throws(() => locateBundle(bundleOutput), /no HTML5 bundle/);
+  assert.equal(locateBundle(alias), alias);
+});
+
+test("the Defold 1.14.2 Release hook passes its native output directory to the CLI", (t) => {
+  const lua = ["luajit", "lua5.1", "lua"].find((name) => spawnSync(name, ["-v"]).status === 0);
+  if (!lua) return t.skip("no Lua interpreter is installed");
+  const result = spawnSync(lua, ["test/lua/editor_hook.lua"], { cwd: REPO_ROOT, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
 });
 
 test("--subpackage name=dir adds a subpackage and the summary lists it", (t) => {

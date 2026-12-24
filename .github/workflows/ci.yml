@@ -68,3 +68,51 @@ jobs:
           git archive f1942c5a48f1ec5e796c84c72d077ff3eb107bcc | tar -x -C build/baseline
           node scripts/verify_rollback.mjs build/baseline
           npm run verify:consumer
+
+  example-export:
+    name: Defold 1.14.2 example
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: npm ci
+      - name: Build the single-threaded Release HTML5 bundle
+        run: |
+          set -euo pipefail
+          mkdir -p build/ci
+          curl --fail --location --retry 3 -o build/ci/bob.jar \
+            https://github.com/defold/defold/releases/download/1.14.2/bob.jar
+          echo '360254ced485cd1ed35c56143acefc3954ee3753745e110699643c9fc9cdf7c9  build/ci/bob.jar' | sha256sum --check
+          java -jar build/ci/bob.jar --root . --platform wasm-web --architectures wasm-web \
+            --variant release --bundle-output build/default/ci-html5 resolve build bundle
+      - name: Verify independent Defold library consumption
+        run: npm run verify:defold -- --bob build/ci/bob.jar
+      - name: Export the example for all three platforms
+        run: |
+          set -euo pipefail
+          for platform in wechat douyin tiktok; do
+            node bin/defold-minigame.mjs export --bundle build/default/ci-html5 --config minigame.export.json \
+              --platform "$platform" --json > "build/ci/$platform.json"
+          done
+          node bin/defold-minigame.mjs export --bundle build/default/ci-html5 --config minigame.export.json \
+            --platform wechat --boot-layout main --output build/minigame/wechat-main --json > build/ci/wechat-main.json
+          node -e 'for (const file of process.argv.slice(1)) {
+            const { report } = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
+            if (!report.engineValidation) throw new Error(file + " did not use an engine in the support matrix");
+          }' build/ci/*.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: minigame-example
+          path: |
+            build/minigame
+            build/ci/*.json
+          include-hidden-files: true
+          if-no-files-found: error

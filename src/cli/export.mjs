@@ -3,6 +3,7 @@ import { UsageError } from "../core/errors.mjs";
 import { formatBytes } from "../core/meta.mjs";
 import { exportBundle } from "../exporter/exporter.mjs";
 import { PLATFORM_NAMES, getPlatform } from "../platforms.mjs";
+import { readExportProfile } from "./export_profiles.mjs";
 
 function collectOption(value, previous) {
   return [...previous, value];
@@ -12,6 +13,7 @@ function collectOption(value, previous) {
 export function withExportOptions(command) {
   return command
     .option("--platform <name>", `Target platform: ${PLATFORM_NAMES.join(" | ")}`)
+    .option("--config <file>", "Read export defaults for the selected platform from JSON")
     .option("--appid <id>", "App ID from the platform console (TikTok: the Client Key)")
     .option("--output <dir>", "Destination folder: empty, or one this tool exported before")
     .option("--name <text>", "Project name shown in the developer tool")
@@ -47,9 +49,15 @@ function parseSubpackageSpecs(values) {
   });
 }
 
-/** Translate Commander option names to the exporter API. Values are validated there. */
+/**
+ * Translate Commander options to exporter options, overriding profile defaults explicitly.
+ * @param {object} parsed Options from the export or build command.
+ * @returns {object} Exporter options and any Bob archive selection from the profile.
+ * @throws {UsageError | ExportError} An option or profile could not be read.
+ */
 export function toExportOptions(parsed) {
-  return {
+  const profile = readExportProfile(parsed.config, parsed.platform);
+  const flags = {
     platform: parsed.platform,
     appId: parsed.appid,
     outputDir: parsed.output,
@@ -73,13 +81,14 @@ export function toExportOptions(parsed) {
     startTimeoutMs: parsed.startTimeoutMs,
     force: parsed.force === true,
   };
+  return { ...profile, ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value !== undefined)) };
 }
 
 /** Configure the export command for an already built HTML5 bundle. */
 export function createExportCommand({ logger }) {
   return withExportOptions(new Command("export")
     .description("Convert a Defold HTML5 bundle")
-    .requiredOption("--bundle <dir>", "Folder that contains dmloader.js"))
+    .requiredOption("--bundle <dir>", "HTML5 bundle folder, or Bob output containing one bundle"))
     .action((options) => {
       const result = exportBundle({ ...toExportOptions(options), bundleDir: options.bundle });
       writeExportResult(result, options.json, logger);

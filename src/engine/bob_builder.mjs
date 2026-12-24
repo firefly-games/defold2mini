@@ -3,8 +3,8 @@
  * powered by `execa` (`execaSync`).
  */
 
-import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { locateBundle } from "./bundle_reader.mjs";
 
 import { execaSync } from "execa";
 
@@ -27,19 +27,6 @@ export function buildBobArguments({ bobJar, projectDir, bundleOutput, variant = 
     ...extraArguments,
     "resolve", "build", "bundle",
   ];
-}
-
-/** Finds the folder bob wrote: the one that contains dmloader.js. */
-export function locateBundle(bundleOutput) {
-  if (isFile(join(bundleOutput, "dmloader.js"))) return bundleOutput;
-  if (isDirectory(bundleOutput)) {
-    for (const entry of readdirSync(bundleOutput)) {
-      const candidate = join(bundleOutput, entry);
-      if (isFile(join(candidate, "dmloader.js"))) return candidate;
-    }
-  }
-
-  throw new ExportError(`bob.jar finished, but no HTML5 bundle was found under ${bundleOutput}`);
 }
 
 /**

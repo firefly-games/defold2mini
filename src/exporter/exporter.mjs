@@ -103,7 +103,6 @@ export function exportPreparedBundle(prepared, bundleDir) {
   // 5. Assemble package
   const orientation = resolveOrientation(config.orientation, bundle.dmloader);
   const templateValues = {
-    ORIENTATION: orientation,
     NAME: config.name || bundle.exeName,
     APPID: config.appId,
   };
@@ -112,6 +111,7 @@ export function exportPreparedBundle(prepared, bundleDir) {
     bundle,
     matrix,
     engineModule,
+    orientation,
     templateValues,
   });
   const assemblyWarnings = [];

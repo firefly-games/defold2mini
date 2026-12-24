@@ -1,0 +1,3 @@
+local build = require("minigame.editor.build")
+
+return { on_bundle_finished = build.on_bundle_finished }

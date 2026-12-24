@@ -47,13 +47,14 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 | 参数 | 说明 |
 |---|---|
 | `--platform` | `wechat`、`douyin` 或 `tiktok`（每次针对一个平台） |
-| `--appid` | 平台 App ID（TikTok 填 Client Key） |
-| `--output` | 空目录或本工具导出过的目录，不能与 `--bundle` 互相包含 |
+| `--appid` | 平台 App ID（TikTok 填 Client Key）。可由 `--config` 提供 |
+| `--output` | 空目录或同平台的既有导出目录，不能与 `--bundle` 互相包含。可由 `--config` 提供 |
 
 ### 可选参数
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
+| `--config <文件>` | 无 | 读取所选平台的导出配置，显式 CLI 参数优先 |
 | `--name` | 包的可执行名 | 开发者工具中显示的工程名 |
 | `--orientation` | `auto` | `portrait`、`landscape` 或 `auto`（按 `display.width`/`height` 判断） |
 | `--heap-size <MB>` | 工程 `html5.heap_size` | WebAssembly 初始堆（32–2048 MiB） |
@@ -73,6 +74,14 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 | `--no-brotli` | 关闭 | 不压缩 `dmengine.wasm` |
 | `--force` | 关闭 | 覆盖手工改过的自有文件并重置工程配置文件 |
 | `--json` | 关闭 | JSON 结果写入 stdout，诊断信息写入 stderr |
+
+### Defold 编辑器和 CI 共用配置
+
+安装项目内的 Node CLI 后，在 **Project → Bundle** 里选择对应的 **Mini Game** 菜单。表单将三套独立配置保存到工程根目录的 [minigame.export.json](../minigame.export.json)，其中 `outputDir` 和 `packageConfig` 相对于该文件。**Save and Export** 使用编辑器内置 Bob 构建 `wasm-web` Release，再调用同一 CLI。CLI 会按项目源码和项目内 npm 安装的顺序查找入口，也可以在表单里指定本机的 Node 和 CLI 路径。
+
+接入库 ZIP 的项目如需启用原生 HTML5 Release 打包后的自动导出，将 [示例钩子](../hooks.editor_script) 接入工程根目录的 `hooks.editor_script`，并在对应平台的表单勾选自动导出。已有钩子时，把 `minigame.editor.build` 的回调加到现有 `on_bundle_finished`。该开关默认关闭。自动导出失败会在编辑器控制台单独报告，Defold 保留 HTML5 打包自身的状态。
+
+CI 先跑 Bob，再显式运行 `export --bundle <Bob 输出目录> --config minigame.export.json --platform <平台>`。Bob 输出目录下有多个 HTML5 包时，给出包含 `dmloader.js` 的具体目录。需要命名归档时，显式给 Bob 加 `--all-packages`；编辑器表单和 CLI `build` 可从配置读取 `allPackages`。普通分包配置不会自动改变 Bob 的归档方式。参见 [example](../example/README.md)。
 
 ## 4. 导出产物
 主包 game.js 静态导入 js/boot_config.js、js/defold_engine.js 和 js/bootstrap.js。默认 engine 分包容纳 WASM 和归档。微信 main 布局改用主包 boot/。

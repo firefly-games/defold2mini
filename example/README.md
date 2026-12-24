@@ -2,6 +2,23 @@
 
 Open the repository [game.project](../game.project) in Defold 1.14.2. This is the sole maintained bridge test application. The independent island game is a product demo. All test scenes, including the optional second level, are under `example/`.
 
+## Editor and CI
+
+Run `npm ci` from the repository root. In Defold, open **Project → Bundle → Mini Game — WeChat**, **Douyin** or **TikTok**. Each form saves its own profile in [minigame.export.json](../minigame.export.json). **Save and Export** builds the single-threaded Release bundle and exports to that profile's directory. The default identifiers are for testing. Replace them locally when testing features that require a registered game.
+
+The root [hooks.editor_script](../hooks.editor_script) enables the optional post-bundle integration. Check **After HTML5 Release bundling** for each platform you want to export after using Defold's native **HTML5 Application** bundle command. The **Build HTML5** Debug preview leaves these outputs alone. Check the editor console for the export outcome, since Defold reports the HTML5 bundle outcome separately.
+
+The [CI example job](../.github/workflows/ci.yml) builds the same game once with Bob and explicitly exports it for all three targets, including both WeChat layouts. It also checks that a separate project can consume the Defold library ZIP. The packages and CLI JSON reports are available in the workflow artifact.
+
+```sh
+java -jar bob.jar --root . --platform wasm-web --architectures wasm-web \
+  --variant release --bundle-output build/default/ci-html5 resolve build bundle
+node bin/defold-minigame.mjs export --bundle build/default/ci-html5 \
+  --config minigame.export.json --platform wechat --output build/ci/wechat
+```
+
+Use a clean output for each side when comparing editor and CLI output. An ordinary re-export retains developer tool settings from an existing package. For byte comparisons of the export process, use the same HTML5 input. Independent Defold 1.14.2 builds can serialize equivalent shader reflection records in a different order inside the archives.
+
 ## WeChat
 
 From the repository root, with the matching Bob and JDK 25, build the SDK, extras and ZIP together.

@@ -77,14 +77,9 @@ test("every platform has a contract, a runtime entry, and the same values in the
     assert.deepEqual(platform.limits, limits);
     assert.deepEqual(platform.defaults, contract.defaults);
 
-    for (const file of ["game.js", "game.json.template", "project.config.json.template"]) {
-      assert.ok(existsSync(join(REPO_ROOT, "runtime", name, file)), `runtime/${name}/${file}`);
-    }
-    // The subpackage key is spelled differently per platform; the template must use the matrix's spelling.
-    const template = read(`runtime/${name}/game.json.template`);
-    assert.ok(template.includes(`"${contract.subpackageField}"`), `runtime/${name}/game.json.template uses ${contract.subpackageField}`);
-    const other = contract.subpackageField === "subpackages" ? "subPackages" : "subpackages";
-    assert.ok(!template.includes(`"${other}"`), `runtime/${name}/game.json.template must not use ${other}`);
+    const templates = join(REPO_ROOT, "src", "exporter", "templates", name);
+    assert.ok(existsSync(join(templates, "project.config.json.template")));
+    assert.equal(existsSync(join(templates, "project.private.config.json.template")), platform.hasPrivateConfig);
     assert.ok(platformRuntime.includes(contract.nativeWebAssembly), `host.js knows ${contract.nativeWebAssembly}`);
   }
 });

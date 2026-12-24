@@ -19,7 +19,8 @@ export function createBuildCommand({ logger, spawn }) {
     .option("--all-packages", "Build Defold Base and named content archives")
     .option("--settings <file>", "Bob project settings overlay"))
     .action((options) => {
-      const config = prepareExportConfig(toExportOptions(options));
+      const exportOptions = toExportOptions(options);
+      const config = prepareExportConfig(exportOptions);
       const temporary = mkdtempSync(join(tmpdir(), "defold-minigame-bundle-"));
       try {
         const bundleDir = buildBundle({
@@ -29,7 +30,7 @@ export function createBuildCommand({ logger, spawn }) {
           variant: options.variant,
           extraArguments: [
             ...(options.settings ? ["--settings", resolve(options.settings)] : []),
-            ...(options.allPackages ? ["--all-packages"] : []),
+            ...(options.allPackages || exportOptions.allPackages ? ["--all-packages"] : []),
           ],
           bundleOutput: temporary,
           spawn,

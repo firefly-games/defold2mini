@@ -1,0 +1,137 @@
+local build = require("minigame.editor.build")
+local ui = editor.ui
+local M = {}
+
+local titles = {
+    wechat = "WeChat",
+    douyin = "Douyin",
+    tiktok = "TikTok",
+}
+
+local function trim(value)
+    return value:match("^%s*(.-)%s*$")
+end
+
+local function add_field(rows, label, field)
+    rows[#rows + 1] = { ui.label({ text = label }), field }
+end
+
+local function text_field(rows, values, label, key)
+    add_field(rows, label, ui.string_field({
+        grow = true,
+        value = tostring(values[key] or ""),
+        on_value_changed = function(value)
+            values[key] = trim(value)
+        end,
+    }))
+end
+
+local function select_field(rows, values, label, key, choices)
+    add_field(rows, label, ui.select_box({
+        value = values[key] or choices[1],
+        options = choices,
+        on_value_changed = function(value)
+            values[key] = value
+        end,
+    }))
+end
+
+local function optional_number(profile, key, label, auto)
+    local input = profile[key]
+    if input ~= nil and not (auto and input == "auto") then
+        profile[key] = assert(tonumber(input), label .. " must be a number.")
+    end
+end
+
+local function configure(platform)
+    local profiles = build.load_profiles()
+    local values = profiles[platform] or {
+        outputDir = "build/minigame/" .. platform,
+    }
+    local tools = {
+        node = editor.prefs.get("defold2mini.node"),
+        cli = editor.prefs.get("defold2mini.cli"),
+    }
+    local rows = {}
+    text_field(rows, values, platform == "tiktok" and "Client Key" or "App ID", "appId")
+    text_field(rows, values, "Project name", "name")
+    text_field(rows, values, "Output directory", "outputDir")
+    select_field(rows, values, "Orientation", "orientation", { "auto", "portrait", "landscape" })
+    text_field(rows, values, "Pixel ratio (auto or number)", "pixelRatio")
+    text_field(rows, values, "Maximum pixel ratio", "maxPixelRatio")
+    text_field(rows, values, "Package config JSON", "packageConfig")
+    add_field(rows, "Defold archives", ui.check_box({
+        text = "Build Base and all named packages",
+        value = values.allPackages == true,
+        on_value_changed = function(value)
+            values.allPackages = value
+        end,
+    }))
+    if platform == "wechat" then
+        text_field(rows, values, "WeChat base library", "libVersion")
+        select_field(rows, values, "Boot layout", "bootLayout", { "engine-subpackage", "main" })
+    end
+    add_field(rows, "Automatic export", ui.check_box({
+        text = "After HTML5 Release bundling",
+        value = values.autoExport == true,
+        on_value_changed = function(value)
+            values.autoExport = value
+        end,
+    }))
+    text_field(rows, tools, "Node executable (optional)", "node")
+    text_field(rows, tools, "CLI entry (optional)", "cli")
+
+    local action = ui.show_dialog(ui.dialog({
+        title = "Mini Game — " .. titles[platform],
+        content = ui.grid({ children = rows, columns = { {}, { grow = true } }, padding = ui.PADDING.LARGE }),
+        buttons = {
+            ui.dialog_button({ text = "Cancel", cancel = true }),
+            ui.dialog_button({ text = "Save", result = "save" }),
+            ui.dialog_button({ text = "Save and Export", result = "export", default = true }),
+        },
+    }))
+    if not action then
+        return
+    end
+    for key, value in pairs(values) do
+        if value == "" then
+            values[key] = nil
+        end
+    end
+    optional_number(values, "pixelRatio", "Pixel ratio", true)
+    optional_number(values, "maxPixelRatio", "Maximum pixel ratio")
+    if action == "export" or values.autoExport then
+        assert(values.appId and values.outputDir, "Enter an app identifier and output directory.")
+    end
+    profiles[platform] = values
+    build.save_profiles(profiles)
+    editor.prefs.set("defold2mini.node", tools.node)
+    editor.prefs.set("defold2mini.cli", tools.cli)
+    if action == "export" then
+        build.build_and_export(platform, values)
+    end
+end
+
+function M.get_commands()
+    local commands = {}
+    for _, platform in ipairs(build.platforms) do
+        commands[#commands + 1] = {
+            id = "defold2mini.export-" .. platform,
+            label = "Mini Game — " .. titles[platform] .. "…",
+            locations = { "Bundle" },
+            run = function()
+                configure(platform)
+            end,
+        }
+    end
+    return commands
+end
+
+function M.get_prefs_schema()
+    return {
+        ["defold2mini.node"] = editor.prefs.schema.string({ default = "" }),
+        ["defold2mini.cli"] = editor.prefs.schema.string({ default = "", scope = editor.prefs.SCOPE.PROJECT }),
+    }
+end
+
+return M

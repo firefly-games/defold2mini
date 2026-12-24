@@ -16,6 +16,28 @@ import { ExportError } from "../core/errors.mjs";
 import { isDirectory, isFile } from "../core/fs.mjs";
 import { sha1 } from "../core/meta.mjs";
 
+/**
+ * Find the HTML5 bundle in Bob's output.
+ * @param {string} bundleOutput Bundle path or parent of a bundle.
+ * @returns {string} Directory containing dmloader.js.
+ * @throws {ExportError} No bundle found or the parent contains several candidates.
+ */
+export function locateBundle(bundleOutput) {
+  if (isFile(join(bundleOutput, "dmloader.js"))) return bundleOutput;
+  if (isDirectory(bundleOutput)) {
+    const candidates = readdirSync(bundleOutput, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(bundleOutput, entry.name))
+      .filter((path) => isFile(join(path, "dmloader.js")));
+    if (candidates.length === 1) return candidates[0];
+    if (candidates.length > 1) {
+      throw new ExportError(`multiple HTML5 bundles under ${bundleOutput}; choose a folder that contains dmloader.js`);
+    }
+  }
+
+  throw new ExportError(`no HTML5 bundle was found under ${bundleOutput} (missing dmloader.js)`);
+}
+
 function matchValue(text, pattern) {
   const match = pattern.exec(text);
   return match ? match[1] : null;

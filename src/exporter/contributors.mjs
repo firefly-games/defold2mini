@@ -11,6 +11,7 @@ import { createBootConfig } from "./boot_config.mjs";
 import { ASSETS_DIRECTORY, COMMON_RUNTIME_FILES, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, PROJECT_FILES } from "./package_layout.mjs";
 
 const RUNTIME_ROOT = join(REPO_ROOT, "runtime");
+const TEMPLATES_ROOT = join(REPO_ROOT, "src", "exporter", "templates");
 const WASM_FILE = "dmengine.wasm";
 const SUBPACKAGE_ENTRY = "game.js";
 
@@ -76,32 +77,34 @@ class PackageTree {
   }
 }
 
-function addRuntime(tree, { config, engineModule, templateValues }) {
+function addRuntime(tree, { config, engineModule, orientation }) {
   const { platform } = config;
-  const platformRoot = join(RUNTIME_ROOT, platform.name);
   for (const file of COMMON_RUNTIME_FILES) {
     tree.files.set(file, readFileSync(join(RUNTIME_ROOT, file)));
   }
-  tree.files.set("game.js", readFileSync(join(platformRoot, "game.js")));
+  const entry = readFileSync(join(RUNTIME_ROOT, "game.js.template"), "utf8");
+  tree.files.set("game.js", entry.replace("{{PLATFORM}}", platform.name));
   tree.files.set("js/defold_engine.js", engineModule.text);
 
-  const gameJson = JSON.parse(renderJsonTemplate(join(platformRoot, "game.json.template"), templateValues));
-  const subpackageEntry = readFileSync(join(RUNTIME_ROOT, "engine_game.js"));
+  const subpackages = [];
   if (tree.engineSubpackage) {
-    tree.files.set(`${tree.engineSubpackage}/game.js`, subpackageEntry);
-  } else {
-    gameJson[platform.subpackageField] = gameJson[platform.subpackageField]
-      .filter(({ name }) => name !== ENGINE_SUBPACKAGE);
+    tree.files.set(`${tree.engineSubpackage}/game.js`, readFileSync(join(RUNTIME_ROOT, "engine_game.js")));
+    subpackages.push({ root: `${tree.engineSubpackage}/`, name: tree.engineSubpackage });
   }
-  for (const subpackage of config.subpackages) {
-    gameJson[platform.subpackageField].push({ root: `${subpackage.name}/`, name: subpackage.name });
+  for (const { name } of config.subpackages) {
+    subpackages.push({ root: `${name}/`, name });
   }
+  const gameJson = {
+    deviceOrientation: orientation,
+    ...(platform.name === "wechat" && { iOSHighPerformance: true }),
+    [platform.subpackageField]: subpackages,
+  };
   tree.files.set("game.json", `${JSON.stringify(gameJson, null, 2)}\n`);
 }
 
 function addProjectConfig(tree, { config, templateValues }) {
   const { platform } = config;
-  const platformRoot = join(RUNTIME_ROOT, platform.name);
+  const platformRoot = join(TEMPLATES_ROOT, platform.name);
   for (const name of PROJECT_FILES) {
     if (name === "project.private.config.json" && !platform.hasPrivateConfig) continue;
     const rendered = renderJsonTemplate(join(platformRoot, `${name}.template`), templateValues);

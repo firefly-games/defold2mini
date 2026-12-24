@@ -12,6 +12,7 @@ import { ExportError } from "../core/errors.mjs";
 import { isDirectory, isFile, isInside } from "../core/fs.mjs";
 import { ASSETS_DIRECTORY, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, MANIFEST_NAME, PROJECT_FILES } from "./package_layout.mjs";
 import { getPlatform } from "../platforms.mjs";
+import { locateBundle } from "../engine/bundle_reader.mjs";
 
 const SUBPACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const RESERVED_NAMES = new Set([
@@ -278,5 +279,5 @@ export function bindBundle(config, bundleDir) {
     );
   }
 
-  return Object.freeze({ ...config, bundleDir });
+  return Object.freeze({ ...config, bundleDir: locateBundle(bundleDir) });
 }

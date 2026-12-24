@@ -64,9 +64,10 @@ if (process.env.LUAC51) {
   for (const root of ["minigame", "example", "demo"]) {
     for (const file of listFiles(join(REPO_ROOT, root))) {
       if (/(^|\/)(build|\.internal|dist|node_modules)\//.test(file)) continue;
-      if (/\.(lua|script|gui_script|render_script)$/.test(file)) run(compiler, ["-p", join(root, file)]);
+      if (/\.(lua|script|gui_script|render_script|editor_script)$/.test(file)) run(compiler, ["-p", join(root, file)]);
     }
   }
+  run(compiler, ["-p", "hooks.editor_script"]);
 }
 
 step(`Test suite (Node.js ${process.version}${lua ? `, ${lua}` : ""})`);
