@@ -1,7 +1,7 @@
-// Verify ownership before staging and again under the publication lock.
+// The lock covers destination reads, staging, budget checks and publication.
 
 import {
-  closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,
+  closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
@@ -50,21 +50,22 @@ function readManifest(outputDir) {
 
 function leftoverSiblings(outputDir) {
   const parent = dirname(outputDir);
-  const name = basename(outputDir);
+  const name = pathKey(basename(outputDir));
   if (!isDirectory(parent)) return [];
   return readdirSync(parent)
-    .filter((entry) => entry === `${name}.lock`
-      || entry.startsWith(`${name}.staging-`)
-      || entry.startsWith(`${name}.backup-`))
+    .filter((entry) => {
+      const key = pathKey(entry);
+      return key === name + ".lock" || key.startsWith(name + ".staging-") || key.startsWith(name + ".backup-");
+    })
     .map((entry) => join(parent, entry));
 }
 
 function checkDestination(outputDir, { force = false, shared = [], platform } = {}) {
-  if (!existsSync(outputDir)) return { fresh: true, manifest: null };
+  if (!existsSync(outputDir)) return { entries: [], manifest: null };
   if (!isDirectory(outputDir)) throw new ExportError(`the output path exists and is not a directory: ${outputDir}`);
 
-  const entries = readdirSync(outputDir).filter((entry) => !isOsMetadata(entry));
-  if (entries.length === 0) return { fresh: true, manifest: null };
+  const entries = readdirSync(outputDir);
+  if (entries.every(isOsMetadata)) return { entries, manifest: null };
 
   const manifest = readManifest(outputDir);
   if (!manifest || manifest.invalid) {
@@ -101,12 +102,23 @@ function checkDestination(outputDir, { force = false, shared = [], platform } = 
       { hint: "Move your own files to another top-level name, or pass --force to discard those changes." },
     );
   }
-  return { fresh: false, manifest };
+  return { entries, manifest };
 }
 
-function measureSidecars(outputDir, existingNames, priorNames) {
+const pathKey = (name) => name.normalize("NFC").toLowerCase();
+
+function checkConflicts(outputDir, entries, nextNames, priorNames) {
+  const nextKeys = new Set(Array.from(nextNames, pathKey));
+  for (const existing of entries) {
+    if (nextKeys.has(pathKey(existing)) && !priorNames.has(existing)) {
+      throw new ExportError("the export would replace a path it does not own: " + join(outputDir, existing));
+    }
+  }
+}
+
+function measureSidecars(outputDir, entries, priorNames) {
   let bytes = 0;
-  for (const name of existingNames.values()) {
+  for (const name of entries) {
     if (priorNames.has(name) || name.startsWith(".") || isOsMetadata(name)) continue;
     const full = join(outputDir, name);
     const paths = isDirectory(full) ? listFiles(full).map((file) => `${name}/${file}`) : [name];
@@ -119,18 +131,60 @@ function measureSidecars(outputDir, existingNames, priorNames) {
   return bytes;
 }
 
+function validatePaths(paths) {
+  const entries = new Map();
+  for (const path of paths) {
+    const parts = path.split("/");
+    let parent = "";
+    for (let index = 0; index < parts.length; index++) {
+      const name = parts[index];
+      if (!name || /[<>:"\\|?*\u0000-\u001f]|[. ]$/.test(name) ||
+          /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name)) {
+        throw new ExportError("invalid output path: " + path);
+      }
+      const full = parent + name;
+      const key = pathKey(full);
+      const directory = index < parts.length - 1;
+      const existing = entries.get(key);
+      if (existing && (existing.full !== full || !directory || !existing.directory)) {
+        throw new ExportError("conflicting output paths: " + existing.full + " and " + full);
+      }
+      if (!existing) entries.set(key, { full, directory });
+      parent = full + "/";
+    }
+  }
+}
+
+// Check the directory entry itself; a dangling link must also be left alone.
+function existsAt(path) {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+function readSharedFile(outputDir, name) {
+  const path = join(outputDir, name);
+  return existsSync(path) ? readFileSync(path, "utf8") : null;
+}
+
 /**
- * Publish an assembled tree under the destination lock. Restore prior managed files if publication fails.
+ * Publish files under the destination lock and restore prior files on failure.
  * @param {object} options
  * @param {string} options.outputDir Destination directory.
- * @param {Map<string, Buffer|string>} options.files Paths and contents to publish.
- * @param {object} options.manifest Metadata to include in the output ownership manifest.
- * @param {boolean} [options.force] Allow replacing files that fail the normal ownership check.
- * @param {string[]} [options.shared] Developer tool filenames the caller has already merged.
- * @param {function(number): void} [options.checkSidecars] Check retained file bytes before moving any existing files.
- * @returns {object} Manifest written to the destination.
+ * @param {Map<string, Buffer|string>} options.files Assembled files keyed by package path.
+ * @param {object} options.manifest Metadata for the ownership manifest.
+ * @param {boolean} [options.force] Allow replacing modified exporter-owned files.
+ * @param {string[]} [options.shared] Project settings owned jointly with the developer tool.
+ * @param {function(string, string, string): string} [options.mergeShared] Merge generated and current settings under the lock.
+ * @param {function(Map, number): object} options.checkBudget Validate the final files and retained byte count before writing.
+ * @returns {{manifest: object, sizes: object}} Published manifest and checked package sizes.
  */
-export function publishPackage({ outputDir, files, manifest, force = false, shared = [], checkSidecars }) {
+export function publishPackage({ outputDir, files, manifest, force = false, shared = [], mergeShared, checkBudget }) {
+  validatePaths([MANIFEST_NAME, ...files.keys()]);
   const leftovers = leftoverSiblings(outputDir);
   if (leftovers.length > 0) {
     throw new ExportError(
@@ -138,28 +192,54 @@ export function publishPackage({ outputDir, files, manifest, force = false, shar
       { hint: "Compare them with the output folder, archive what you need, then delete them and export again." },
     );
   }
-  checkDestination(outputDir, { force, shared, platform: manifest.platform });
-
   const token = `${process.pid}-${randomBytes(4).toString("hex")}`;
   const staging = `${outputDir}.staging-${token}`;
   const backup = `${outputDir}.backup-${token}`;
   const lock = `${outputDir}.lock`;
-
   const artifacts = [];
-  const topLevel = new Set([MANIFEST_NAME]);
+  const topLevel = new Set(Array.from(files.keys(), (path) => path.split("/")[0]));
+  topLevel.add(MANIFEST_NAME);
+  const snapshots = new Map();
+  const movedIn = [];
+  const movedOut = [];
+  let staged = false;
+  let backedUp = false;
+  let recoveryNeeded = false;
+
   ensureDirectory(dirname(outputDir));
-  ensureDirectory(staging);
+  let lockHandle;
   try {
-    for (const [path, content] of files) {
-      if (path.startsWith("/") || path.split("/").includes("..")) {
-        throw new Error(`refusing to write outside the output directory: ${path}`);
+    lockHandle = openSync(lock, "wx");
+  } catch (error) {
+    if (error.code === "EEXIST") throw new ExportError(`another export holds the lock ${lock}`);
+    throw error;
+  }
+
+  try {
+    const destinationOptions = { force, shared, platform: manifest.platform };
+    const original = checkDestination(outputDir, destinationOptions);
+    const priorNames = new Set(original.manifest?.managed);
+    checkConflicts(outputDir, original.entries, topLevel, priorNames);
+
+    files = new Map(files);
+    if (!force && original.manifest && mergeShared) {
+      for (const name of shared) {
+        if (!files.has(name)) continue;
+        const previous = readSharedFile(outputDir, name);
+        snapshots.set(name, previous);
+        if (previous !== null) files.set(name, mergeShared(name, files.get(name), previous));
       }
+    }
+    const sidecarBytes = measureSidecars(outputDir, original.entries, priorNames);
+    let sizes = checkBudget(files, sidecarBytes);
+    mkdirSync(staging);
+    staged = true;
+    for (const [path, content] of files) {
       const data = typeof content === "string" ? Buffer.from(content, "utf8") : content;
       const full = join(staging, path);
       ensureDirectory(dirname(full));
       writeFileSync(full, data);
       artifacts.push({ path, size: data.length, sha256: sha256(data) });
-      topLevel.add(path.split("/")[0]);
     }
     artifacts.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     const finalManifest = {
@@ -178,61 +258,67 @@ export function publishPackage({ outputDir, files, manifest, force = false, shar
       }
     }
 
-    let lockHandle;
-    try {
-      lockHandle = openSync(lock, "wx");
-    } catch (error) {
-      if (error.code === "EEXIST") {
-        throw new ExportError(`another export holds the lock ${lock}`);
-      }
-      throw error;
+    const current = checkDestination(outputDir, destinationOptions);
+    if (JSON.stringify(current.manifest) !== JSON.stringify(original.manifest)) {
+      throw new ExportError("export ownership changed during staging; retry the export");
     }
+    checkConflicts(outputDir, current.entries, topLevel, priorNames);
+    const retainedBytes = measureSidecars(outputDir, current.entries, priorNames);
+    if (retainedBytes !== sidecarBytes) sizes = checkBudget(files, retainedBytes);
 
-    const movedIn = [];
-    const movedOut = [];
-    try {
-      const current = checkDestination(outputDir, { force, shared, platform: manifest.platform });
-      ensureDirectory(outputDir);
-      const existingNames = new Map(readdirSync(outputDir).map((name) => [name.toLowerCase(), name]));
-      const priorNames = new Set(current.manifest ? current.manifest.managed : []);
-      for (const name of topLevel) {
-        const existing = existingNames.get(name.toLowerCase());
-        if (existing && !priorNames.has(existing)) {
-          throw new ExportError(`the export would replace a path it does not own: ${join(outputDir, existing)}`);
-        }
+    ensureDirectory(outputDir);
+    mkdirSync(backup);
+    backedUp = true;
+    const owned = new Set([...priorNames, ...topLevel]);
+    const present = new Set(current.entries);
+    for (const name of owned) {
+      if (snapshots.has(name) && readSharedFile(outputDir, name) !== snapshots.get(name)) {
+        throw new ExportError(name + " changed during export; retry to keep the latest settings");
       }
-      if (checkSidecars) {
-        checkSidecars(measureSidecars(outputDir, existingNames, priorNames));
+      const existing = join(outputDir, name);
+      if (present.has(name)) {
+        renameSync(existing, join(backup, name));
+        movedOut.push(name);
       }
-      mkdirSync(backup);
-      const owned = new Set([...(current.manifest ? current.manifest.managed : []), ...topLevel]);
-      for (const name of owned) {
-        const existing = join(outputDir, name);
-        if (existsSync(existing)) {
-          renameSync(existing, join(backup, name));
-          movedOut.push(name);
-        }
+    }
+    for (const name of topLevel) {
+      const destination = join(outputDir, name);
+      if (existsAt(destination)) {
+        throw new ExportError(name + " appeared during publication; retry the export");
       }
-      for (const name of topLevel) {
-        renameSync(join(staging, name), join(outputDir, name));
-        movedIn.push(name);
-      }
-    } catch (error) {
-      for (const name of movedIn) rmSync(join(outputDir, name), { recursive: true, force: true });
-      for (const name of movedOut) {
-        try { renameSync(join(backup, name), join(outputDir, name)); } catch (_) { /* left in the backup */ }
-      }
+      renameSync(join(staging, name), destination);
+      movedIn.push(name);
+    }
+    return { manifest: finalManifest, sizes };
+  } catch (error) {
+    const failures = [];
+    for (const name of movedIn.reverse()) {
+      try { renameSync(join(outputDir, name), join(staging, name)); }
+      catch (failure) { failures.push(failure); }
+    }
+    for (const name of movedOut.reverse()) {
+      const destination = join(outputDir, name);
       try {
-        if (existsSync(backup) && readdirSync(backup).length === 0) rmSync(backup, { recursive: true, force: true });
-      } catch (_) { /* keep the backup */ }
-      throw error;
+        if (existsAt(destination)) throw new Error("recovery destination is occupied: " + name);
+        renameSync(join(backup, name), destination);
+      } catch (failure) { failures.push(failure); }
+    }
+    if (failures.length) {
+      recoveryNeeded = true;
+      throw new ExportError(`publication failed and rollback was incomplete: ${error.message}`, {
+        hint: `Inspect the output and recovery files in ${backup} and ${staging} before retrying.`,
+      });
+    }
+    throw error;
+  } finally {
+    try {
+      if (!recoveryNeeded) {
+        if (backedUp) rmSync(backup, { recursive: true, force: true });
+        if (staged) rmSync(staging, { recursive: true, force: true });
+      }
     } finally {
       closeSync(lockHandle);
       rmSync(lock, { force: true });
     }
-    rmSync(backup, { recursive: true, force: true });
-    return finalManifest;
-  } finally {
-    rmSync(staging, { recursive: true, force: true });
   }
 }

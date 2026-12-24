@@ -1,6 +1,6 @@
 // The boot config is derived from the files already added to the package.
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } from "node:zlib";
 
@@ -9,7 +9,6 @@ import { defu } from "defu";
 import { ExportError } from "../core/errors.mjs";
 import { isDirectory, listFiles } from "../core/fs.mjs";
 import { REPO_ROOT } from "../core/meta.mjs";
-import { MANIFEST_NAME } from "./publisher.mjs";
 import { ASSETS_DIRECTORY, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY } from "./config.mjs";
 
 const RUNTIME_ROOT = join(REPO_ROOT, "runtime");
@@ -137,17 +136,15 @@ function addProjectConfig(tree, { config, templateValues }) {
     const effective = name === "project.config.json" && config.libVersion !== null
       ? `${JSON.stringify({ ...JSON.parse(rendered), libVersion: config.libVersion }, null, 2)}\n`
       : rendered;
-    tree.files.set(name, mergeExisting(name, effective, config, tree.warnings));
+    tree.files.set(name, effective);
   }
 }
 
-function mergeExisting(name, rendered, config, warnings) {
-  const path = join(config.outputDir, name);
-  const ours = existsSync(join(config.outputDir, MANIFEST_NAME));
-  if (config.force || !ours || !existsSync(path)) return rendered;
+/** Merge the current developer tool settings with the generated defaults. */
+export function mergeProjectConfig(name, rendered, previous, config, warnings) {
   let existing;
   try {
-    existing = JSON.parse(readFileSync(path, "utf8"));
+    existing = JSON.parse(previous);
   } catch (_) {
     existing = null;
   }

@@ -44,7 +44,7 @@ export function locateBundle(bundleOutput) {
 
 /**
  * @param {{ projectDir: string, bobJar: string, bundleOutput: string, java?: string, variant?: string,
- *           extraArguments?: string[], spawn?: Function, logger?: object }} options
+ *           extraArguments?: string[], spawn?: Function, logger?: object, diagnosticsOnly?: boolean }} options
  * @returns {string} the HTML5 bundle directory
  */
 export function buildBundle(options) {
@@ -68,15 +68,16 @@ export function buildBundle(options) {
   });
   if (options.logger) options.logger.warn(`running: ${java} ${args.join(" ")}`);
 
+  const stdio = options.diagnosticsOnly ? ["ignore", process.stderr, process.stderr] : "inherit";
   const customRunner = options.spawn;
   let status;
   let error;
   if (customRunner) {
-    const result = customRunner(java, args, { cwd: projectDir, stdio: "inherit" });
+    const result = customRunner(java, args, { cwd: projectDir, stdio });
     status = result.status;
     error = result.error;
   } else {
-    const result = execaSync(java, args, { cwd: projectDir, stdio: "inherit", reject: false });
+    const result = execaSync(java, args, { cwd: projectDir, stdio, reject: false });
     status = result.exitCode;
     error = result.failed && result.exitCode == null ? result : null;
   }

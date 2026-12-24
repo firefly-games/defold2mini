@@ -68,11 +68,11 @@ Exit codes: `0` success, `1` export refused (reason + hint), `2` CLI usage error
 | `--all-packages` | off | Forward Defold 1.14.2's Bob flag to build Base + named archives |
 | `--settings <file>` | none | Bob project settings overlay (for `build`) |
 | `--loading-text <text>` | per platform | Host loading indicator text (empty string disables) |
-| `--engine-arg <arg>` | none | Extra engine CLI argument (repeatable) |
+| `--engine-arg <arg>` | none | Extra engine CLI argument (repeatable). Use `--engine-arg=<arg>` when it matches a tool flag |
 | `--total-limit-mb <MB>` | platform limit | Override total limit (e.g. `30` for Douyin with virtual payment) |
 | `--no-brotli` | off | Ship uncompressed `dmengine.wasm` |
 | `--force` | off | Overwrite hand-edited owned files and reset developer-tool project configs |
-| `--json` | off | Machine-readable JSON output |
+| `--json` | off | Machine-readable result to stdout, diagnostics to stderr |
 
 ## 4. What an export contains
 game.js imports js/boot_config.js, js/defold_engine.js and js/bootstrap.js. WASM and archive files live in engine/ by default or boot/ with WeChat main layout.

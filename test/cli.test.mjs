@@ -4,7 +4,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync }
 import { join } from "node:path";
 import test from "node:test";
 
-import { parseArguments, main } from "../src/cli.mjs";
+import { main } from "../src/cli.mjs";
 import { createLogger } from "../src/core/logger.mjs";
 import { REPO_ROOT, loadSupportMatrix } from "../src/core/meta.mjs";
 import { buildBundle, buildBobArguments, locateBundle } from "../src/engine/bob_builder.mjs";
@@ -28,31 +28,32 @@ function run(argv, options = {}) {
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
-test("parses flags, values, inline values, and repeatable options", () => {
-  const { positional, options } = parseArguments([
-    "export", "--bundle", "b", "--platform=wechat", "--engine-arg", "--a", "--engine-arg=--b", "--no-brotli",
-  ]);
-  assert.deepEqual(positional, ["export"]);
-  assert.equal(options.bundle, "b");
-  assert.equal(options.platform, "wechat");
-  assert.deepEqual(options.engineArg, ["--a", "--b"]);
-  assert.deepEqual(
-    parseArguments(["export", "--subpackage", "levels=res/levels", "--subpackage=voices=/abs/a=b"]).options.subpackage,
-    ["levels=res/levels", "voices=/abs/a=b"],
-  );
-  assert.equal(options.brotli, false);
-  assert.throws(() => parseArguments(["--nope"]), /unknown option --nope/);
-  assert.throws(() => parseArguments(["--bundle"]), /--bundle needs a value/);
+test("subcommands own their arguments and forward engine flags without consuming CLI options", (t) => {
+  const ws = makeWorkspace(t);
+  const args = ["export", "--bundle", ws.bundleDir, "--platform=wechat", "--appid", APP_ID,
+    "--output", ws.outputDir("wechat"), "--no-brotli", "--json"];
+  const exported = run([...args, "--engine-arg", "--a", "--engine-arg=--json"]);
+  assert.equal(exported.code, 0, exported.err);
+  assert.equal(JSON.parse(exported.out).platform, "wechat");
+  const boot = readFileSync(join(ws.outputDir("wechat"), "js/boot_config.js"), "utf8");
+  const config = JSON.parse(boot.slice("export default ".length).trim().replace(/;$/, ""));
+  assert.deepEqual(config.extraEngineArguments, ["--a", "--json"]);
+  assert.equal(run([...args, "--engine-arg", "--json"]).code, 2);
+  assert.match(run(["inspect", "--force", "--bundle", ws.bundleDir]).err, /unknown option.*--force/);
+  assert.equal(run(["inspect", "--bundle"]).code, 2);
 });
 
 test("prints the version from the support matrix and the help text", () => {
   assert.deepEqual(run(["--version"]), { code: 0, out: loadSupportMatrix().toolVersion, err: "" });
   const help = run(["--help"]);
   assert.equal(help.code, 0);
-  for (const word of ["export", "build", "inspect", "--platform", "wechat | douyin | tiktok", "--appid"]) {
+  for (const word of ["export", "build", "inspect"]) {
     assert.ok(help.out.includes(word), word);
   }
   assert.equal(run([]).code, 2);
+  assert.match(run(["build", "--help"]).out, /--bob/);
+  assert.match(run(["export", "--help"]).out, /--platform/);
+  assert.doesNotMatch(run(["inspect", "--help"]).out, /--bob|--platform|--force/);
 });
 
 test("export writes a project and prints the sizes and next steps", (t) => {
@@ -95,7 +96,7 @@ test("--subpackage name=dir adds a subpackage and the summary lists it", (t) => 
   const reserved = run([...base, "--subpackage", `engine=${levels}`]);
   assert.equal(reserved.code, 1);
   assert.match(reserved.err, /used by the export itself/);
-  assert.ok(run(["--help"]).out.includes("--subpackage <name>=<dir>"));
+  assert.ok(run(["export", "--help"]).out.includes("--subpackage <name>=<dir>"));
 });
 
 test("TikTok next steps name ttmg, and --json prints machine-readable output", (t) => {
@@ -258,4 +259,53 @@ test("inspection and export reject legacy input and do not inherit SHA evidence"
   assert.match(result.out, /No validation record/);
   assert.doesNotMatch(result.out, /have run in the simulator/);
   assert.notEqual(run([...args, "--allow-missing-bridge"]).code, 0);
+});
+
+test("build validates export options before invoking Bob", (t) => {
+  const ws = makeWorkspace(t);
+  const output = ws.outputDir("wechat");
+  const inputs = ["build", "--project", ws.root, "--bob", "unused.jar", "--appid", APP_ID, "--output", output];
+  for (const [flags, message] of [
+    [["--platform", "constructor"], /unknown platform/],
+    [["--platform", "wechat", "--start-timeout-ms", "abc"], /startup timeout/],
+    [["--platform", "wechat", "--variant", "profile"], /variant/],
+  ]) {
+    let invocations = 0;
+    const result = run([...inputs, ...flags], { spawn() { invocations++; } });
+    assert.notEqual(result.code, 0);
+    assert.match(result.err, message);
+    assert.equal(invocations, 0);
+    assert.equal(existsSync(output), false);
+  }
+});
+
+test("JSON build assigns both Bob output streams to diagnostics", (t) => {
+  const ws = makeWorkspace(t);
+  writeFileSync(join(ws.root, "game.project"), "[project]\ntitle = Hello\n");
+  const jar = join(ws.root, "bob.jar");
+  writeFileSync(jar, "");
+  const result = run(["build", "--project", ws.root, "--bob", jar, "--platform", "wechat",
+    "--appid", APP_ID, "--output", ws.outputDir("wechat"), "--brotli-quality", "4", "--json"], {
+    spawn(_java, args, { stdio }) {
+      assert.deepEqual(stdio, ["ignore", process.stderr, process.stderr]);
+      const output = args[args.indexOf("--bundle-output") + 1];
+      cpSync(ws.bundleDir, join(output, "Hello"), { recursive: true });
+      return { status: 0 };
+    },
+  });
+  assert.equal(result.code, 0, result.err);
+  assert.equal(JSON.parse(result.out).platform, "wechat");
+});
+
+test("legacy options before a command select the same scoped action", (t) => {
+  const ws = makeWorkspace(t);
+  const normal = run(["inspect", "--bundle", ws.bundleDir, "--json"]);
+  assert.equal(normal.code, 0);
+  assert.deepEqual(run(["--json", "--bundle", ws.bundleDir, "inspect"]), normal);
+  assert.deepEqual(run(["--bundle=" + ws.bundleDir, "inspect", "--json"]), normal);
+  const result = run(["--name", "inspect", "--platform", "wechat", "export", "--bundle", ws.bundleDir,
+    "--appid", APP_ID, "--output", ws.outputDir("wechat"), "--brotli-quality", "4"]);
+  assert.equal(result.code, 0, result.err);
+  const config = JSON.parse(readFileSync(join(ws.outputDir("wechat"), "project.config.json"), "utf8"));
+  assert.equal(config.projectname, "inspect");
 });

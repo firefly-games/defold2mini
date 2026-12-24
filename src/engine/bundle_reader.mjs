@@ -10,6 +10,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { ExportError } from "../core/errors.mjs";
 import { isDirectory, isFile } from "../core/fs.mjs";
 import { sha1 } from "../core/meta.mjs";
@@ -143,6 +145,18 @@ function findExecutable(directory) {
   return { exeName, glueName: glue[0], wasmName: `${exeName}.wasm`, hasThreadedVariant: threadedOnly.length > 0 };
 }
 
+const archiveName = z.string().regex(/^[A-Za-z0-9._-]+$/).refine((name) => name !== "." && name !== "..");
+const archiveByteCount = z.int().nonnegative();
+const archiveSchema = z.object({
+  content: z.array(z.object({
+    name: archiveName,
+    size: archiveByteCount,
+    sha1: z.string().regex(/^(?:[a-f0-9]{40})?$/i).optional(),
+    pieces: z.array(z.object({ name: archiveName, offset: archiveByteCount })).min(1),
+  })).min(1),
+  total_size: archiveByteCount.optional(),
+});
+
 function readArchive(directory, dmloader) {
   const archiveDirectory = join(directory, "archive");
   const descriptionPath = join(archiveDirectory, "archive_files.json");
@@ -162,42 +176,39 @@ function readArchive(directory, dmloader) {
   } catch (error) {
     throw new ExportError(`archive/archive_files.json is not valid JSON: ${error.message}`);
   }
-  if (!description || !Array.isArray(description.content) || description.content.length === 0) {
-    throw new ExportError("archive/archive_files.json lists no archive files");
+  const parsed = archiveSchema.safeParse(description);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new ExportError(`archive/archive_files.json has invalid ${issue.path.join(".") || "contents"}: ${issue.message}`);
   }
 
   const files = [];
+  const seenFiles = new Set();
   const seenPieces = new Set();
-  for (const entry of description.content) {
-    if (!entry || typeof entry.name !== "string" || !Array.isArray(entry.pieces) || entry.pieces.length === 0) {
-      throw new ExportError("archive/archive_files.json contains a malformed entry");
-    }
-    if (!/^[A-Za-z0-9._-]+$/.test(entry.name)) {
-      throw new ExportError(`unexpected archive file name '${entry.name}'`);
-    }
+  for (const entry of parsed.data.content) {
+    if (seenFiles.has(entry.name)) throw new ExportError(`archive file ${entry.name} is listed twice`);
+    seenFiles.add(entry.name);
     const pieces = [];
     let total = 0;
     for (const piece of entry.pieces) {
-      if (typeof piece.name !== "string" || !/^[A-Za-z0-9._-]+$/.test(piece.name)) {
-        throw new ExportError(`unexpected archive piece name '${piece && piece.name}'`);
-      }
-      if (seenPieces.has(piece.name)) throw new ExportError(`archive piece ${piece.name} is listed twice`);
-      seenPieces.add(piece.name);
+      const pieceKey = piece.name.toLowerCase();
+      if (seenPieces.has(pieceKey)) throw new ExportError(`archive piece ${piece.name} conflicts with another piece`);
+      seenPieces.add(pieceKey);
       const piecePath = join(archiveDirectory, piece.name);
       if (!isFile(piecePath)) throw new ExportError(`archive piece archive/${piece.name} is missing`);
       const data = readFileSync(piecePath);
-      const offset = Number(piece.offset) || 0;
+      const { offset } = piece;
       if (offset !== total) {
         throw new ExportError(`archive piece ${piece.name} starts at ${offset}, expected ${total}`);
       }
       total += data.length;
       pieces.push({ name: piece.name, offset, size: data.length, data });
     }
-    const size = Number(entry.size);
-    if (Number.isFinite(size) && size !== total) {
+    const { size } = entry;
+    if (size !== total) {
       throw new ExportError(`${entry.name} is ${total} bytes on disk, but archive_files.json records ${size}`);
     }
-    if (typeof entry.sha1 === "string" && entry.sha1 !== "") {
+    if (entry.sha1) {
       const digest = sha1(Buffer.concat(pieces.map((piece) => piece.data)));
       if (digest !== entry.sha1.toLowerCase()) {
         throw new ExportError(`${entry.name} does not match the hash in archive_files.json`);
@@ -205,5 +216,9 @@ function readArchive(directory, dmloader) {
     }
     files.push({ name: entry.name, size: total, pieces });
   }
-  return { files, totalSize: files.reduce((sum, file) => sum + file.size, 0) };
+  const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+  if (parsed.data.total_size !== undefined && parsed.data.total_size !== totalSize) {
+    throw new ExportError("archive_files.json records a total_size that differs from the sum of its files");
+  }
+  return { files, totalSize };
 }

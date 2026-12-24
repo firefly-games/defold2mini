@@ -23,7 +23,8 @@ const LOCALISED_TEXT = {
 };
 
 export function normalisePlatform(value) {
-  const name = ALIASES[String(value || "").toLowerCase()];
+  const key = String(value || "").toLowerCase();
+  const name = Object.hasOwn(ALIASES, key) ? ALIASES[key] : null;
   if (!name) {
     throw new ExportError(
       `unknown platform '${value}'`,

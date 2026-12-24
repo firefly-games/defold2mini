@@ -92,7 +92,9 @@ export function writeSyntheticBundle(options) {
     content.push(entry);
     totalSize += whole.length;
   }
-  const description = JSON.stringify({ content, total_size: totalSize });
+  const archiveDescription = { content, total_size: totalSize };
+  options.changeArchiveDescription?.(archiveDescription);
+  const description = JSON.stringify(archiveDescription);
   writeFileSync(join(directory, "archive", "archive_files.json"), description);
 
   const glueBuffer = Buffer.from(glue, "utf8");

@@ -5,8 +5,8 @@ import { formatBytes, loadSupportMatrix, sha256 } from "../core/meta.mjs";
 import { readBundle } from "../engine/bundle_reader.mjs";
 import { composeEngineModule } from "../engine/module_composer.mjs";
 import { scanWasm, evaluateWasm } from "../engine/wasm_scanner.mjs";
-import { parseExportConfig, resolveOrientation } from "./config.mjs";
-import { PROJECT_FILES, assemblePackage } from "./contributors.mjs";
+import { bindBundle, prepareExportConfig, resolveOrientation } from "./config.mjs";
+import { PROJECT_FILES, assemblePackage, mergeProjectConfig } from "./contributors.mjs";
 import { publishPackage } from "./publisher.mjs";
 import { measurePackage, enforcePackageLimits } from "./size_guard.mjs";
 
@@ -61,7 +61,12 @@ export function inspectBundle(bundleDir) {
  * @throws {ExportError} The input, package limits or publication checks failed.
  */
 export function exportBundle(rawOptions) {
-  const config = parseExportConfig(rawOptions);
+  return exportPreparedBundle(prepareExportConfig(rawOptions), rawOptions.bundleDir);
+}
+
+/** Export a bundle using options checked before Bob ran. */
+export function exportPreparedBundle(prepared, bundleDir) {
+  const config = bindBundle(prepared, bundleDir);
   const matrix = loadSupportMatrix();
   const { platform } = config;
   const warnings = [];
@@ -82,10 +87,8 @@ export function exportBundle(rawOptions) {
   }
 
   // 3. Engine version
+  if (config.engineOverrideRequested) throw new ExportError("ABI 2 requires strict engine checks");
   const engineVersion = bundle.dmloader.engineVersion;
-  if (rawOptions.allowMissingBridge || rawOptions.allowWasmFeatures?.length) {
-    throw new ExportError("ABI 2 requires strict engine checks");
-  }
   if (!engineRecord) {
     warnings.push(
       `Defold ${engineVersion || "(unknown version)"} is not in the support matrix; `
@@ -111,35 +114,19 @@ export function exportBundle(rawOptions) {
     engineVersion,
     templateValues,
   });
-  warnings.push(...tree.warnings);
-
-  // 6. Measure & enforce package limits
-  const sizes = measurePackage(tree, { config, bundle, engineModule });
-  enforcePackageLimits(sizes, config);
-
-  if (!config.brotli) {
-    warnings.push("the engine binary is not Brotli-compressed; the package is larger than it needs to be");
-  }
-  const effectiveHeap = config.heapSizeBytes || bundle.dmloader.heapSizeBytes || 0;
-  if (effectiveHeap > 512 * 1024 * 1024) {
-    warnings.push(`the WebAssembly heap starts at ${formatBytes(effectiveHeap)}; low-memory phones may refuse it`);
-  }
-
-  // 7. Publish transactionally
-  const manifest = publishPackage({
+  const assemblyWarnings = [];
+  const { manifest, sizes } = publishPackage({
     outputDir: config.outputDir,
     files: tree.files,
     force: config.force,
     shared: PROJECT_FILES,
-    checkSidecars: (bytes) => {
-      enforcePackageLimits(sizes, config, bytes);
-      if (bytes > 0) {
-        sizes.sidecars = bytes;
-        sizes.main += bytes;
-        sizes.startup += bytes;
-        sizes.total += bytes;
-        warnings.push(`package size estimates include ${formatBytes(bytes)} of retained files outside declared subpackages`);
-      }
+    mergeShared: (name, generated, previous) => mergeProjectConfig(name, generated, previous, config, assemblyWarnings),
+    checkBudget: (files, bytes) => {
+      const measured = measurePackage({ ...tree, files }, { config, bundle, engineModule });
+      enforcePackageLimits(measured, config, bytes);
+      if (!bytes) return measured;
+      const { main, startup, total } = measured;
+      return { ...measured, main: main + bytes, startup: startup + bytes, total: total + bytes, sidecars: bytes };
     },
     manifest: {
       toolVersion: matrix.toolVersion,
@@ -157,6 +144,16 @@ export function exportBundle(rawOptions) {
       },
     },
   });
+
+  warnings.push(...assemblyWarnings, ...tree.warnings);
+  if (!config.brotli) warnings.push("the engine binary is not Brotli-compressed; the package is larger than it needs to be");
+  const effectiveHeap = config.heapSizeBytes || bundle.dmloader.heapSizeBytes || 0;
+  if (effectiveHeap > 512 * 1024 * 1024) {
+    warnings.push(`the WebAssembly heap starts at ${formatBytes(effectiveHeap)}; low-memory phones may refuse it`);
+  }
+  if (sizes.sidecars) {
+    warnings.push(`package size estimates include ${formatBytes(sizes.sidecars)} of retained files outside declared subpackages`);
+  }
 
   return {
     outputDir: config.outputDir,

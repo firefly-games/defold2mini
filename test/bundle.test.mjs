@@ -144,3 +144,17 @@ test("refuses the unrendered engine template", () => {
     assert.throws(() => parseDmloader(readLoaderTemplate(defoldVersion)), /unrendered/);
   }
 });
+
+test("rejects malformed archive records and duplicate logical file names", (t) => {
+  for (const [changeArchiveDescription, message] of [
+    [(doc) => { doc.content[0].pieces[0] = null; }, /content\.0\.pieces\.0/],
+    [(doc) => { doc.content[0].pieces[0].offset = "invalid"; }, /pieces\.0\.offset/],
+    [(doc) => { doc.content[0].size = -1; }, /content\.0\.size/],
+    [(doc) => { doc.content[1].name = doc.content[0].name; }, /archive file .* is listed twice/],
+    [(doc) => { doc.content[1].pieces[0].name = doc.content[0].pieces[0].name.toUpperCase(); }, /conflicts with another piece/],
+    [(doc) => { doc.total_size++; }, /total_size/],
+  ]) {
+    const { directory } = bundle(t, { changeArchiveDescription });
+    assert.throws(() => readBundle(directory), { name: "ExportError", message });
+  }
+});

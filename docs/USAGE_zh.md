@@ -68,11 +68,11 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 | `--all-packages` | 关闭 | `build` 向 Defold 1.14.2 Bob 透传该项，生成 Base 与命名归档 |
 | `--settings <文件>` | 无 | `build` 时传入 Bob 项目设置覆盖文件 |
 | `--loading-text <文字>` | 平台默认 | 启动加载提示文案（空字符串则隐藏） |
-| `--engine-arg <参数>` | 无 | 追加引擎启动参数（可重复） |
+| `--engine-arg <参数>` | 无 | 追加引擎启动参数，可重复。若与工具选项同名，使用 `--engine-arg=<参数>` |
 | `--total-limit-mb <MB>` | 平台上限 | 覆盖总包上限（如抖音开通虚拟支付为 `30`） |
 | `--no-brotli` | 关闭 | 不压缩 `dmengine.wasm` |
 | `--force` | 关闭 | 覆盖手工改过的自有文件并重置工程配置文件 |
-| `--json` | 关闭 | 输出 JSON 结果 |
+| `--json` | 关闭 | JSON 结果写入 stdout，诊断信息写入 stderr |
 
 ## 4. 导出产物
 主包 game.js 静态导入 js/boot_config.js、js/defold_engine.js 和 js/bootstrap.js。默认 engine 分包容纳 WASM 和归档。微信 main 布局改用主包 boot/。

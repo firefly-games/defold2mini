@@ -97,9 +97,14 @@ test("every file the skill links to is in the skill", () => {
 });
 
 test("the skill names options the exporter has and functions the SDK has", () => {
-  const help = spawnSync(process.execPath, [join(REPO_ROOT, "bin", "defold-minigame.mjs"), "--help"], { encoding: "utf8" });
-  assert.equal(help.status, 0);
-  const known = new Set(help.stdout.match(/--[a-z][a-z-]*/g));
+  const known = new Set();
+  for (const command of [[], ["build"], ["export"], ["inspect"]]) {
+    const help = spawnSync(process.execPath, [
+      join(REPO_ROOT, "bin", "defold-minigame.mjs"), ...command, "--help",
+    ], { encoding: "utf8" });
+    assert.equal(help.status, 0, help.stderr);
+    for (const option of help.stdout.match(/--[a-z][a-z-]*/g) ?? []) known.add(option);
+  }
   // Options of git, npx, and ttmg that the skill also shows.
   for (const other of ["--branch", "--depth", "--yes", "--client-key"]) known.add(other);
   const options = [...new Set(skill.match(/--[a-z][a-z-]*/g))];

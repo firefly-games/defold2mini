@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -335,6 +337,9 @@ test("stops when an earlier export left a lock or a staging folder behind", (t) 
   workspace.export("wechat");
   writeFileSync(`${output}.lock`, "");
   assert.throws(() => workspace.export("wechat"), /an earlier export did not finish/);
+  unlinkSync(`${output}.lock`);
+  mkdirSync(join(dirname(output), "OUT-WECHAT.backup-recovery"));
+  assert.throws(() => workspace.export("wechat"), /backup-recovery/);
 });
 
 test("a failed export leaves the previous export intact", (t) => {
@@ -736,5 +741,130 @@ test("a release record requires both engine fingerprints", (t) => {
     assert.equal(result.report.engineInSupportMatrix, false);
     assert.equal(result.manifest.engine.inSupportMatrix, false);
     assert.ok(result.warnings.some((message) => /WASM binary.*verified release/.test(message)));
+  }
+});
+
+test("portable output paths cannot alias or be both files and directories", (t) => {
+  const ws = makeWorkspace(t);
+  writeFileSync(join(ws.root, "fixture.txt"), "same bytes");
+  const config = join(ws.root, "packages.json");
+  for (const targets of [
+    ["assets/Tile.txt", "assets/tile.txt"],
+    ["assets/Images/a.txt", "assets/images/b.txt"],
+    ["assets/scene", "assets/scene/data.txt"],
+  ]) {
+    writeFileSync(config, JSON.stringify({ main: targets.map((to) => ({ from: "fixture.txt", to })) }));
+    assert.throws(() => ws.export("wechat", { packageConfig: config }), /conflicting output paths/);
+    assert.equal(existsSync(ws.outputDir("wechat")), false);
+  }
+});
+
+test("re-export merges the settings present when the lock is acquired", (t) => {
+  const ws = makeWorkspace(t);
+  const { outputDir } = ws.export("wechat");
+  const path = join(outputDir, "project.config.json");
+  const originalOpen = fs.openSync;
+  t.mock.method(fs, "openSync", (file, ...args) => {
+    const handle = originalOpen(file, ...args);
+    if (file === outputDir + ".lock") {
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path)), editorNote: "locked revision" }));
+    }
+    return handle;
+  });
+  syncBuiltinESMExports();
+  try {
+    ws.export("wechat");
+    assert.equal(JSON.parse(readFileSync(path)).editorNote, "locked revision");
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
+
+test("publication rollback restores independent paths after one restoration step fails", (t) => {
+  const ws = makeWorkspace(t);
+  const { outputDir } = ws.export("wechat");
+  const oldEntry = readFileSync(join(outputDir, "game.js"));
+  const oldConfig = readFileSync(join(outputDir, "project.config.json"));
+  const originalRename = fs.renameSync;
+  let manifestAtFailure;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (from.includes(".staging-") && to === join(outputDir, "project.config.json")) {
+      manifestAtFailure = existsSync(join(outputDir, MANIFEST_NAME));
+      throw new Error("injected publish failure");
+    }
+    if (to.includes(".staging-") && from === join(outputDir, "game.js")) throw new Error("injected rollback failure");
+    return originalRename(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => ws.export("wechat", { bootLayout: "main" }), /rollback was incomplete/);
+    assert.equal(manifestAtFailure, false);
+    assert.deepEqual(readFileSync(join(outputDir, "game.js")), oldEntry);
+    assert.deepEqual(readFileSync(join(outputDir, "project.config.json")), oldConfig);
+    const backup = readdirSync(dirname(outputDir)).find((entry) => entry.includes(".backup-"));
+    assert.ok(backup);
+    assert.deepEqual(readFileSync(join(dirname(outputDir), backup, "game.js")), oldEntry);
+    assert.equal(existsSync(outputDir + ".lock"), false);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
+
+test("a settings edit made during staging survives a refused re-export", (t) => {
+  const ws = makeWorkspace(t);
+  const { outputDir } = ws.export("wechat");
+  const project = join(outputDir, "project.config.json");
+  const previousManifest = readFileSync(join(outputDir, MANIFEST_NAME));
+  const originalWrite = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (path, ...args) => {
+    originalWrite(path, ...args);
+    if (path.includes(".staging-") && path.endsWith(MANIFEST_NAME)) {
+      originalWrite(project, JSON.stringify({ ...JSON.parse(readFileSync(project)), editorNote: "newer revision" }));
+    }
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => ws.export("wechat", { bootLayout: "main" }), /changed during export/);
+    assert.equal(JSON.parse(readFileSync(project)).editorNote, "newer revision");
+    assert.deepEqual(readFileSync(join(outputDir, MANIFEST_NAME)), previousManifest);
+    assert.equal(existsSync(join(outputDir, "boot")), false);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
+
+test("publication rechecks managed files, sidecar limits and new user paths after staging", (t) => {
+  for (const kind of ["managed file", "sidecar", "new path"]) {
+    const ws = makeWorkspace(t);
+    const original = ws.export("wechat");
+    const { outputDir } = original;
+    const originalManifest = readFileSync(join(outputDir, MANIFEST_NAME));
+    const originalWrite = fs.writeFileSync;
+    const file = join(outputDir, { "managed file": "game.js", sidecar: "notes.txt", "new path": "boot" }[kind]);
+    const content = kind === "sidecar" ? Buffer.alloc(4096, 97) : Buffer.from("user contents");
+    t.mock.method(fs, "writeFileSync", (path, ...args) => {
+      originalWrite(path, ...args);
+      if (path.includes(".staging-") && path.endsWith(MANIFEST_NAME)) originalWrite(file, content);
+    });
+    syncBuiltinESMExports();
+    try {
+      const options = kind === "new path" ? { bootLayout: "main" } : {
+        totalLimitMb: (original.sizes.total + 1024) / (1024 * 1024),
+      };
+      const error = { "managed file": /modified after the last export/, sidecar: /retained main-package files/, "new path": /does not own/ }[kind];
+      assert.throws(() => ws.export("wechat", options), (failure) => {
+      assert.ok(failure instanceof ExportError);
+      assert.match(kind === "sidecar" ? failure.hint : failure.message, error);
+      return true;
+    });
+      assert.deepEqual(readFileSync(file), content);
+      assert.deepEqual(readFileSync(join(outputDir, MANIFEST_NAME)), originalManifest);
+    } finally {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    }
   }
 });

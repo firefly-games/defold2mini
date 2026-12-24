@@ -138,20 +138,13 @@ export function resolveOrientation(orientation, dmloader) {
   return displayWidth && displayHeight && displayWidth > displayHeight ? "landscape" : "portrait";
 }
 
-export function parseExportConfig(options) {
+/** Validate package options before build or export. The bundle directory is bound later. */
+export function prepareExportConfig(options) {
   if (!options || typeof options !== "object") throw new ExportError("export options are required");
   const platform = getPlatform(options.platform);
 
-  if (!options.bundleDir) throw new ExportError("the HTML5 bundle directory is required (--bundle)");
   if (!options.outputDir) throw new ExportError("the output directory is required (--output)");
-  const bundleDir = resolve(String(options.bundleDir));
   const outputDir = resolve(String(options.outputDir));
-  if (isInside(bundleDir, outputDir) || isInside(outputDir, bundleDir)) {
-    throw new ExportError(
-      "the output directory and the HTML5 bundle must not contain one another",
-      { hint: "Export to a folder outside the bundle, for example ../minigame-wechat." },
-    );
-  }
 
   const appId = String(options.appId || "").trim();
   if (appId === "") {
@@ -245,9 +238,13 @@ export function parseExportConfig(options) {
     throw new ExportError("content archives and prefetch policies are currently supported on WeChat only");
   }
 
+  const startTimeoutMs = options.startTimeoutMs === undefined ? 45000 : Number(options.startTimeoutMs);
+  if (!Number.isFinite(startTimeoutMs) || startTimeoutMs <= 0) {
+    throw new ExportError("the startup timeout must be a positive number of milliseconds");
+  }
+
   return Object.freeze({
     platform,
-    bundleDir,
     outputDir,
     assetsDir,
     mainFiles: packageConfig.main,
@@ -266,9 +263,24 @@ export function parseExportConfig(options) {
     brotli: options.brotli !== false,
     brotliQuality,
     loadingText: options.loadingText === undefined ? platform.text.loadingText : String(options.loadingText),
-    startTimeoutMs: Number.isFinite(Number(options.startTimeoutMs)) && Number(options.startTimeoutMs) > 0
-      ? Number(options.startTimeoutMs) : 45000,
+    startTimeoutMs,
     extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
     force: options.force === true,
+    engineOverrideRequested: Boolean(options.allowMissingBridge || options.allowWasmFeatures?.length),
   });
+}
+
+/** Bind the HTML5 bundle after checking that its directory and the destination are disjoint. */
+export function bindBundle(config, bundleDir) {
+  if (!bundleDir) throw new ExportError("the HTML5 bundle directory is required (--bundle)");
+  bundleDir = resolve(String(bundleDir));
+  const { outputDir } = config;
+  if (isInside(bundleDir, outputDir) || isInside(outputDir, bundleDir)) {
+    throw new ExportError(
+      "the output directory and the HTML5 bundle must not contain one another",
+      { hint: "Export to a folder outside the bundle, for example ../minigame-wechat." },
+    );
+  }
+
+  return Object.freeze({ ...config, bundleDir });
 }
