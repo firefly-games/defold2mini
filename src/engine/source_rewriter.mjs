@@ -12,15 +12,21 @@ import { ExportError } from "../core/errors.mjs";
 
 function walkAst(node, visit) {
   if (!node || typeof node !== "object") return;
+
   visit(node);
+
   for (const value of Object.values(node)) {
     if (!value || typeof value !== "object") continue;
+
+    if (typeof value.type === "string") {
+      walkAst(value, visit);
+      continue;
+    }
+
     if (Array.isArray(value)) {
       for (const item of value) {
         if (item && typeof item.type === "string") walkAst(item, visit);
       }
-    } else if (typeof value.type === "string") {
-      walkAst(value, visit);
     }
   }
 }
@@ -46,7 +52,9 @@ export function rewriteDirectEvalCalls(source, replacementIdentifier, label = "t
   let count = 0;
 
   walkAst(ast, (node) => {
-    if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "eval") {
+    if (node.type === "CallExpression" &&
+      node.callee.type === "Identifier" &&
+      node.callee.name === "eval") {
       magic.overwrite(node.callee.start, node.callee.end, replacementIdentifier);
       count += 1;
     }
@@ -72,6 +80,7 @@ export function rewriteDuplicateParameters(source, label = "dmloader.js") {
     ) {
       return;
     }
+
     const seen = new Set();
     let renamedInFunction = false;
     for (const param of node.params) {
@@ -80,16 +89,19 @@ export function rewriteDuplicateParameters(source, label = "dmloader.js") {
         seen.add(param.name);
         continue;
       }
+
       let candidate = param.name === "_" ? "_unused" : `${param.name}_unused`;
       let suffix = 2;
       while (seen.has(candidate)) {
         candidate = param.name === "_" ? `_unused${suffix}` : `${param.name}_unused${suffix}`;
         suffix += 1;
       }
+      
       seen.add(candidate);
       magic.overwrite(param.start, param.end, candidate);
       renamedInFunction = true;
     }
+
     if (renamedInFunction) count += 1;
   });
 

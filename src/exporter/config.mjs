@@ -49,6 +49,7 @@ const packageConfigSchema = z.strictObject({
 
 function parsePackageConfig(file, outputDir) {
   if (!file) return { main: [], subpackages: [] };
+
   const path = resolve(file);
   let raw;
   try {
@@ -56,6 +57,7 @@ function parsePackageConfig(file, outputDir) {
   } catch (error) {
     throw new ExportError(`cannot read package config ${path}: ${error.message}`);
   }
+
   const parsed = packageConfigSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -76,6 +78,7 @@ function parsePackageConfig(file, outputDir) {
     }
     return { from, to: entry.to };
   });
+
   const subpackages = Object.entries(config.subpackages || {}).map(([name, entry]) => ({
     name,
     texts: entry.texts,
@@ -89,6 +92,7 @@ function parsePackageConfig(file, outputDir) {
 function normaliseSubpackages(requested, outputDir) {
   if (requested === undefined || requested === null) return [];
   if (!Array.isArray(requested)) throw new ExportError("subpackages must be a list of { name, dir }");
+  
   const subpackages = [];
   const seen = new Set();
   for (const entry of requested) {

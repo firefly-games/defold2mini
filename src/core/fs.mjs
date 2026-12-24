@@ -36,6 +36,7 @@ export function isFile(path) {
 /** Lists every file below `root` as a POSIX-style relative path, sorted. */
 export function listFiles(root) {
   if (!existsSync(root)) return [];
+
   const entries = readdirSync(root, { recursive: true, withFileTypes: true });
   const files = [];
   for (const entry of entries) {
@@ -43,6 +44,7 @@ export function listFiles(root) {
     const parent = entry.parentPath ?? entry.path ?? root;
     files.push(relative(root, join(parent, entry.name)).split(sep).join("/"));
   }
+  
   return files.sort();
 }
 

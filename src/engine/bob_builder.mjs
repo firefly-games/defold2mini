@@ -38,6 +38,7 @@ export function locateBundle(bundleOutput) {
       if (isFile(join(candidate, "dmloader.js"))) return candidate;
     }
   }
+
   throw new ExportError(`bob.jar finished, but no HTML5 bundle was found under ${bundleOutput}`);
 }
 
@@ -51,6 +52,7 @@ export function buildBundle(options) {
   if (!isFile(join(projectDir, "game.project"))) {
     throw new ExportError(`no game.project was found in ${projectDir}`);
   }
+
   const bobJar = resolve(String(options.bobJar || ""));
   if (!isFile(bobJar)) {
     throw new ExportError(
@@ -58,6 +60,7 @@ export function buildBundle(options) {
       { hint: "Pass standalone bob.jar or the Defold editor's packages/defold-<sha>.jar via --bob." },
     );
   }
+
   const bundleOutput = resolve(String(options.bundleOutput));
   const java = options.java || "java";
   const args = buildBobArguments({
@@ -84,8 +87,10 @@ export function buildBundle(options) {
       { hint: "bob.jar needs the JDK version listed in the Defold manual (OpenJDK 25 for Defold 1.14). Pass --java to select it." },
     );
   }
+
   if (status !== 0) {
     throw new ExportError(`Bob exited with status ${status}`);
   }
+  
   return locateBundle(bundleOutput);
 }

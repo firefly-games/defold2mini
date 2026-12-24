@@ -177,9 +177,11 @@ function formatParserError(error) {
  */
 export function scanWasm(bytes) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("scanWasm expects a Uint8Array");
+
   if (bytes.length < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
     throw new Error("not a WebAssembly binary: missing \\0asm magic");
   }
+
   const version = bytes[4] | (bytes[5] << 8) | (bytes[6] << 16) | (bytes[7] << 24);
   if (version !== 1) throw new Error(`unsupported WebAssembly binary version ${version}`);
 
@@ -275,6 +277,7 @@ export function scanWasm(bytes) {
           features.gc = true;
           break;
         }
+
         const params = entry.params || [];
         const returns = entry.returns || [];
         for (const type of params) classifyType(type, features);
@@ -407,6 +410,7 @@ export function scanWasm(bytes) {
       .filter((index) => index >= 0 && index < definedFunctionTypes.length)
       .map((index) => definedFunctionTypes[index]),
   ];
+  
   for (const typeIndex of boundaryTypes) {
     const signature = functionSignatures[typeIndex];
     if (
@@ -433,15 +437,18 @@ function classifyOperator(operator, features, opcodes, functionSignatures) {
     opcodes.simd += 1;
     return;
   }
+
   if (code >= 0xfe00 && code < 0xff00) {
     features.threads = true;
     opcodes.atomics += 1;
     return;
   }
+
   if (code >= 0xfb00 && code < 0xfc00) {
     features.gc = true;
     return;
   }
+
   if (code >= 0xfc00 && code < 0xfd00) {
     opcodes.fc += 1;
     const subop = code & 0xff;
@@ -455,6 +462,7 @@ function classifyOperator(operator, features, opcodes, functionSignatures) {
     features.exceptionHandling = true;
     opcodes.exceptions += 1;
   }
+
   if (TAIL_CALL_OPCODES.has(code)) features.tailCall = true;
   if (SIGN_EXT_OPCODES.has(code)) features.signExtension = true;
   if (REFERENCE_OPCODES.has(code)) features.referenceTypes = true;
@@ -470,6 +478,7 @@ function classifyOperator(operator, features, opcodes, functionSignatures) {
       classifyType(operator.blockType, features);
     }
   }
+
   if (operator.selectType) classifyType(operator.selectType, features);
   if ((operator.memoryAddress && operator.memoryAddress.memoryIndex > 0) || operator.memoryIndex > 0) {
     features.multiMemory = true;
@@ -483,12 +492,14 @@ export function evaluateWasm(scan) {
     const label = FEATURE_LABELS[feature] || feature;
     errors.push(`the engine uses ${label}, which mini-game hosts do not load reliably`);
   }
+
   if (!scan.complete) {
     errors.push(
       `${scan.functions.undecodable} of ${scan.functions.defined} function bodies could not be decoded `
       + `(${scan.functions.firstDecodeError}); the feature scan is incomplete`,
     );
   }
+
   if (!scan.memory) warnings.push("the engine declares no linear memory");
   return { ok: errors.length === 0, errors, warnings };
 }

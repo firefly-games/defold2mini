@@ -27,6 +27,7 @@ export function parseDmloader(text) {
       { hint: "Export from a bundle produced by Defold, not from the engine source template." },
     );
   }
+
   const heap = matchValue(text, /custom_heap_size\s*:\s*(\d+)/);
   const wasmSize = matchValue(text, /\bwasm_size\s*:\s*(\d+)/);
   const wasmJsSize = matchValue(text, /\bwasmjs_size\s*:\s*(\d+)/);
@@ -36,6 +37,7 @@ export function parseDmloader(text) {
   if (argumentsBlock) {
     for (const match of argumentsBlock.matchAll(/"((?:[^"\\]|\\.)*)"/g)) engineArguments.push(match[1]);
   }
+  
   return {
     engineVersion: matchValue(text, /engineVersion\s*:\s*"([^"]*)"/) || "",
     engineSdkSha1: matchValue(text, /engineSdkSha1\s*:\s*"([^"]*)"/) || "",

@@ -158,6 +158,7 @@ export function parseArguments(argv) {
   } catch (error) {
     throw mapCommanderError(error);
   }
+  
   return {
     command: program.args[0] || null,
     positional: program.args,
@@ -181,6 +182,7 @@ export function main(argv, { spawn, logger = defaultLogger } = {}) {
     logger.log(loadSupportMatrix().toolVersion);
     return 0;
   }
+  
   if (options.help || positional.length === 0) {
     logger.log(helpText);
     return positional.length === 0 && !options.help ? 2 : 0;
