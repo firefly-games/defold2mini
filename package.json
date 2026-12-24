@@ -30,6 +30,7 @@
   },
   "scripts": {
     "verify:consumer": "node scripts/verify_consumer.mjs",
+    "verify:defold": "node scripts/verify_defold_consumer.mjs",
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs",
     "site:build": "node website/build.mjs",

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { renderMustache, writeSyntheticBundle } from "../../scripts/lib/defold_release.mjs";
+import { renderMustache, writeSyntheticBundle } from "../../scripts/lib/html5_fixture.mjs";
 import { engineStandInWasm } from "./wasm_builder.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

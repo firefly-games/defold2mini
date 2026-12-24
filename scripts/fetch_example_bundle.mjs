@@ -30,7 +30,8 @@ import ini from "ini";
 
 import { logger } from "../src/core/logger.mjs";
 import { sha1 } from "../src/core/meta.mjs";
-import { DefoldReleaseClient, renderMustache } from "./lib/defold_release.mjs";
+import { DefoldReleaseClient } from "./lib/defold_release.mjs";
+import { renderMustache } from "./lib/html5_fixture.mjs";
 
 const SITE = "https://defold.com";
 const client = new DefoldReleaseClient();

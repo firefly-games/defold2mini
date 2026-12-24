@@ -29,7 +29,8 @@ import { logger } from "../src/core/logger.mjs";
 import { formatBytes } from "../src/core/meta.mjs";
 import { exportBundle, inspectBundle } from "../src/exporter/exporter.mjs";
 import { PLATFORM_NAMES } from "../src/platforms.mjs";
-import { DefoldReleaseClient, writeSyntheticBundle } from "./lib/defold_release.mjs";
+import { DefoldReleaseClient } from "./lib/defold_release.mjs";
+import { writeSyntheticBundle } from "./lib/html5_fixture.mjs";
 
 const client = new DefoldReleaseClient();
 

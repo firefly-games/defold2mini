@@ -8,9 +8,9 @@
 
 | 风险与定位 | 当时的输入及观察 | 新设计与验收 |
 |---|---|---|
-| P0 · [索引读取](../runtime/common/js/idb_store.js) | TikTok 模拟宿主先保存进度。第二次启动仅首次读取 `:index` 抛错，未主动存档时索引已经变化。第三次健康启动仍无法读到进度。另测写入配额不足时仍能进入 running | M1 区分缺失、读错与损坏。失败时原索引及 blob 不变，重启恢复。独立报告读写健康 |
+| P0 · [索引读取](../runtime/js/idb_store.js) | TikTok 模拟宿主先保存进度。第二次启动仅首次读取 `:index` 抛错，未主动存档时索引已经变化。第三次健康启动仍无法读到进度。另测写入配额不足时仍能进入 running | M1 区分缺失、读错与损坏。失败时原索引及 blob 不变，重启恢复。独立报告读写健康 |
 | P0 · [业务清库](../minigame/minigame.lua) | TikTok 默认 storage 及微信、抖音显式 storage，均先跨重启读到原值。通过旧桥调用 clearStorageSync 后再重启均读不到。微信、抖音默认 fs 不在本次复现内 | M3 移除全量清理，隔离业务键，拒绝从扩展绕过。参见 [TikTok 存储接口](https://developers.tiktok.com/docs/en/mini-games-sdk-storage) |
-| P0 · [平台选择](../runtime/common/js/platform_runtime.js) | 将微信包放到有兼容别名的 TikTok 模拟环境。错误匹配后已创建画布、请求分包并触发 mkdirSync 风险标记。抖音包也先分配资源才报错。未观察真机崩溃 | M1 强冲突先拒绝。反转[旧测试](../test/platform_runtime.test.mjs)里配置优先的冲突预期 |
+| P0 · [平台选择](https://github.com/firefly-games/defold2mini/blob/v0.4.0/runtime/common/js/platform_runtime.js) | 将微信包放到有兼容别名的 TikTok 模拟环境。错误匹配后已创建画布、请求分包并触发 mkdirSync 风险标记。抖音包也先分配资源才报错。未观察真机崩溃 | M1 强冲突先拒绝。反转[旧测试](https://github.com/firefly-games/defold2mini/blob/v0.4.0/test/platform_runtime.test.mjs)里配置优先的冲突预期 |
 | P0 · [广告模拟](../test/sim/host.mjs) | 将抖音两次创建改成返回同一个对象。两个句柄各订阅并展示，底层一次关闭产生两条成功通知。没有实际发奖 | M3 依据[抖音激励视频文档](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/open-ability/ad/incentive-ads)按原生单例互斥，测超时后的迟到关闭 |
 
 ## 2. 运行环境事实与决策

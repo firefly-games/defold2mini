@@ -22,7 +22,7 @@
 
 | 责任归属 | 管理的状态 | 交界处 |
 |---|---|---|
-| `src/engine`、`src/exporter` | 引擎识别、AST 改写、包布局、发布事务 | 生成纯数据配置、引擎入口和选定平台文件。沿用 `COMMON_RUNTIME_FILES`，不执行用户 glue |
+| `src/engine`、`src/exporter` | 引擎识别、AST 改写、包布局、发布事务 | 生成纯数据配置、引擎入口和选定平台文件。公共模块按 [静态文件清单](../src/exporter/package_layout.mjs)原路径复制，不执行用户 glue |
 | 平台入口与 `bootstrap.js` | 唯一启动任务、生命周期快照、首个可玩标记、清理顺序 | 入口显式传配置、宿主作用域和引擎函数。模块导入时不调用宿主 API |
 | 平台适配与 `env/`、`idb_store.js` | 宿主引用、画布、输入、音频、网络、持久化 | 只有平台适配代码识别全局命名空间，保留 API 接收者。引擎使用局部浏览器绑定 |
 | `packages.js`、`engine.js` | 前者管理分包、归档、暂存，后者驱动官方 session、WASM 和 FS | 引擎接收局部绑定、归档、实例化函数和受限脚本入口。只向内容逻辑提供所需 FS 操作 |
@@ -40,7 +40,7 @@
 - 从现有清单复制公共文件和目标平台实现，检查引用闭合、越界、包体和用户文件保护。导出只处理编译后的 archive，不向其中写入 Lua。SDK 在 Bob 构建前随游戏引入。
 - `bridgeAbi` 目标为 2。新引擎入口和纯数据配置采用 `runtimeSchema` 2。沿用输出所有权清单和引擎存档格式。包内配置与运行时混版直接失败。游戏 SDK 不匹配只禁用 SDK。
 
-固定调用顺序见 [exportBundle](../src/exporter/exporter.mjs) 与 [assemblePackage](../src/exporter/contributors.mjs)。inspect 和 export 共享读取、WASM 扫描及支持矩阵匹配。组包过程中 PackageTree 持有本次文件、归档、告警和分包报告，发布只经 publishPackage。Node 内部类与深路径导入不属于 CLI 和 Lua ABI。原先直接依赖 MiniGameExporter 的仓内脚本改为调用 exportBundle(options) 和 inspectBundle(directory)。
+固定调用顺序见 [exportBundle](../src/exporter/exporter.mjs) 与 [assemblePackage](../src/exporter/contributors.mjs)。inspect 和 export 共享读取、WASM 扫描及支持矩阵匹配。组包过程中 PackageTree 持有本次文件、归档、告警和分包报告，启动配置由已准备好的引擎与包路径生成，发布只经 publishPackage。Node 内部类与深路径导入不属于 CLI 和 Lua ABI。原先直接依赖 MiniGameExporter 的仓内脚本改为调用 exportBundle(options) 和 inspectBundle(directory)。
 
 ### 启动和失败
 
@@ -50,7 +50,7 @@
 4. **驱动 session。** 交付归档，等待官方 runtime 和 storage 信号，按官方顺序 preload 并调用 main。以 main 正常返回且未报告失败为 running。storage 信号和持久化健康分别记录。
 5. **只启动一次。** 同一入口重复调用共享任务。异步阶段只接受首次有效完成，超时或失败后忽略迟到回调并清理已分配的资源。同步读文件和 JS 执行只测耗时与大小，同线程定时器无法中断它们。清理可重复，不承诺进程内重启 WASM。
 
-[runEngine](../runtime/session/engine.js) 的超时、失败和首帧标记归一次启动所有。浏览器环境只在本地绑定宿主，DOM 监听表仅处理同一环境的窗口、文档及画布事件，XHR 与 WebSocket 各有独立监听表。它们不转发业务事件。应用订阅仍使用 ABI 2。
+[runEngine](../runtime/js/engine.js) 的超时、失败和首帧标记归一次启动所有。浏览器环境只在本地绑定宿主，DOM 监听表仅处理同一环境的窗口、文档及画布事件，XHR 与 WebSocket 各有独立监听表。它们不转发业务事件。应用订阅仍使用 ABI 2。
 
 分别记录 main 返回、首次帧回调、实际可见、业务可玩。`startup.first_playable` 是幂等标记，允许在 main 内提前设置。仅在已运行且已可玩时触发一次自动预取。没有信号就保持按需加载。
 

@@ -18,7 +18,7 @@
 |---|---|
 | `bin/`、`src/cli.mjs`、`src/core/` | CLI 和通用工具。底层工具不依赖具体业务 |
 | `src/engine/`、`src/exporter/` | 分析与合成、打包与发布。只有导出器拥有发布事务 |
-| `runtime/common/`、`runtime/session/`、`runtime/<platform>/` | 零外部运行时依赖。沿用静态公共文件清单和目标平台模板 |
+| `runtime/js/`、`runtime/<platform>/` | 零外部运行时依赖。公共模块的源码路径与导出路径一致，按静态清单复制。平台入口与模板单独维护 |
 | `minigame/` | 可独立消费的 Defold 库。全部必需资源位于 `library.include_dirs` 内 |
 | `example/`、根 `game.project`、`demo/` | 集成应用与独立样本。生产代码不反向依赖它们 |
 | `test/`、`scripts/` | 独立报文样本、单元测试、模拟宿主、构建验证与文档工具 |
@@ -32,7 +32,7 @@
 
 纯设计变更核对 Markdown 路径、锚点、示例、跨文档一致性和差异范围。新文件加入暂存区后执行 `git diff --cached --check`。涉及站点输入或生成件时同时检查对应输出。
 
-实施阶段按 `package.json` 使用 Node ≥ 22.12.0。首次或锁文件变化时安装依赖。当前候选版另跑 npm run verify:consumer 和整包回退，见 [M5](M5_zh.md)。
+实施阶段按 `package.json` 使用 Node ≥ 22.12.0。首次或锁文件变化时安装依赖。当前候选版另跑 npm run verify:consumer、npm run verify:defold 和整包回退，见 [M5](M5_zh.md)。
 
 ```bash
 git status --short --branch

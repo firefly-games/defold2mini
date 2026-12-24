@@ -10,7 +10,7 @@
 
 将 [SDK、pump 及脚本](../minigame/sdk.lua) 放在 Defold 项目的 `minigame/` 下，随 Bob 一起构建。同步使用只需 require。异步使用在常驻集合放一个 `/minigame/pump.go`，每个发起组件在 `on_message` 转交消息，在 `final` 调用 `sdk.detach(self)`。参照 [GO](../example/apitest.script)、[GUI](../example/apitest.gui_script) 和 [ABI 2](BRIDGE_ABI_2_zh.md)。组件地址与实例标识只保留在 Lua。不得修改 `self.__minigame_instance`。
 
-[方法表](../runtime/session/services.js) 的五个方法都接收空对象。首次探测才创建传输状态。
+[方法表](../runtime/js/services.js) 的五个方法都接收空对象。首次探测才创建传输状态。
 
 | 方法 | M2 行为 |
 |---|---|
@@ -22,7 +22,7 @@
 
 ## 配额与复现
 
-[传输层](../runtime/session/transport.js) 限制请求 32、订阅 8、服务资源 0。单次请求与单项结果各 4096 字节，JSON 报文从根深度 0 计至 12。JS 队列与 Lua 投递各 64 项、65536 字节，每批最多 16 项、16384 字节。JS 为每个活动 ID 预留一个终态位置和 192 字节。Lua 票据按 pump 累计 dt 存活 5 秒。队列上限约束编码数据量，实际堆占用还包括对象和临时分配。
+[传输层](../runtime/js/transport.js) 限制请求 32、订阅 8、服务资源 0。单次请求与单项结果各 4096 字节，JSON 报文从根深度 0 计至 12。JS 队列与 Lua 投递各 64 项、65536 字节，每批最多 16 项、16384 字节。JS 为每个活动 ID 预留一个终态位置和 192 字节。Lua 票据按 pump 累计 dt 存活 5 秒。队列上限约束编码数据量，实际堆占用还包括对象和临时分配。
 
 1. 配置 LuaJIT 和原生 Lua 5.1 编译器，设置 `REQUIRE_LUA=1` 与 `LUAC51`，运行 `npm run check`。接入静态检查仅覆盖随仓库交付的场景。Lua 场景覆盖空闲 120 帧零轮询、32 条结果分两帧交付、同址重建、解绑、票据过期和坏批次停桥。JS 测试覆盖重复完成、超限与终态保留。
 2. 构建[统一工程](../example/README.md)，每次更换探针标签。

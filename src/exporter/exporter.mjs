@@ -6,7 +6,8 @@ import { readBundle } from "../engine/bundle_reader.mjs";
 import { composeEngineModule } from "../engine/module_composer.mjs";
 import { scanWasm, evaluateWasm } from "../engine/wasm_scanner.mjs";
 import { bindBundle, prepareExportConfig, resolveOrientation } from "./config.mjs";
-import { PROJECT_FILES, assemblePackage, mergeProjectConfig } from "./contributors.mjs";
+import { assemblePackage, mergeProjectConfig } from "./contributors.mjs";
+import { PROJECT_FILES } from "./package_layout.mjs";
 import { publishPackage } from "./publisher.mjs";
 import { measurePackage, enforcePackageLimits } from "./size_guard.mjs";
 
@@ -111,7 +112,6 @@ export function exportPreparedBundle(prepared, bundleDir) {
     bundle,
     matrix,
     engineModule,
-    engineVersion,
     templateValues,
   });
   const assemblyWarnings = [];

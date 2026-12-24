@@ -4,10 +4,13 @@ import test from "node:test";
 
 import { parse } from "acorn";
 
+import { readFileSync } from "node:fs";
+
 import { listFiles, readText } from "../src/core/fs.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
 import { PLATFORM_NAMES } from "../src/platforms.mjs";
 import { exportBundle } from "../src/exporter/exporter.mjs";
+import { COMMON_RUNTIME_FILES } from "../src/exporter/package_layout.mjs";
 import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
 
 // Keep class implementations at module scope. A local subclass can adapt a
@@ -104,6 +107,14 @@ function checkGraph(modules) {
   for (const file of modules.keys()) visit(file, []);
 }
 
+test("runtime source paths match the export list and resolve before packaging", () => {
+  const root = join(REPO_ROOT, "runtime");
+  const sourceFiles = listFiles(join(root, "js")).map((file) => "js/" + file);
+  assert.deepEqual([...COMMON_RUNTIME_FILES].sort(), sourceFiles);
+  const modules = new Map(sourceFiles.map((file) => [file, dependencies(file, readText(join(root, file)))]));
+  checkGraph(modules);
+});
+
 const targets = PLATFORM_NAMES.map((platform) => [platform, "engine-subpackage"]);
 targets.push(["wechat", "main"]);
 for (const [platform, bootLayout] of targets) {
@@ -113,6 +124,9 @@ for (const [platform, bootLayout] of targets) {
     exportBundle({
       platform, bootLayout, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, brotliQuality: 4,
     });
+    for (const file of COMMON_RUNTIME_FILES) {
+      assert.deepEqual(readFileSync(join(outputDir, file)), readFileSync(join(REPO_ROOT, "runtime", file)), file);
+    }
     const modules = new Map();
     for (const file of listFiles(outputDir)) {
       if (!file.endsWith(".js")) continue;
@@ -158,16 +172,17 @@ test("tooling stays free of stateless class wrappers and default dependency chai
 });
 
 const documentedEntries = {
-  "runtime/session/bootstrap.js": ["start"],
-  "runtime/session/host.js": ["preflight"],
-  "runtime/session/engine.js": ["runEngine"],
-  "runtime/session/content.js": ["createContent"],
-  "runtime/session/services.js": ["sessionMethods"],
-  "runtime/session/arguments.js": ["invoke"],
-  "runtime/session/transport.js": ["createTransport"],
-  "runtime/common/js/env/audio.js": ["createAudioHost"],
-  "runtime/common/js/env/network.js": ["createNetworkConstructors"],
+  "runtime/js/bootstrap.js": ["start"],
+  "runtime/js/host.js": ["preflight"],
+  "runtime/js/engine.js": ["runEngine"],
+  "runtime/js/content.js": ["createContent"],
+  "runtime/js/services.js": ["sessionMethods"],
+  "runtime/js/arguments.js": ["invoke"],
+  "runtime/js/transport.js": ["createTransport"],
+  "runtime/js/env/audio.js": ["createAudioHost"],
+  "runtime/js/env/network.js": ["createNetworkConstructors"],
   "src/exporter/exporter.mjs": ["inspectBundle", "exportBundle"],
+  "src/exporter/boot_config.mjs": ["createBootConfig"],
   "src/exporter/publisher.mjs": ["publishPackage"],
 };
 

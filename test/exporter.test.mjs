@@ -10,7 +10,7 @@ import { ExportError } from "../src/core/errors.mjs";
 import { isInside, listFiles } from "../src/core/fs.mjs";
 import { loadSupportMatrix, sha256 } from "../src/core/meta.mjs";
 import { exportBundle, inspectBundle } from "../src/exporter/exporter.mjs";
-import { MANIFEST_NAME } from "../src/exporter/publisher.mjs";
+import { MANIFEST_NAME } from "../src/exporter/package_layout.mjs";
 import { DEFOLD_RELEASES, DEFOLD_VERSION, DEFOLD_VERSIONS, readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { engineStandInWasm, moduleWithCode } from "./helpers/wasm_builder.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";

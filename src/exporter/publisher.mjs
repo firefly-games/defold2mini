@@ -9,8 +9,8 @@ import { basename, dirname, join } from "node:path";
 import { ExportError } from "../core/errors.mjs";
 import { ensureDirectory, isDirectory, listFiles } from "../core/fs.mjs";
 import { sha256 } from "../core/meta.mjs";
+import { MANIFEST_NAME } from "./package_layout.mjs";
 
-export const MANIFEST_NAME = ".defold-mini-game-export.json";
 export const MANIFEST_SCHEMA = 1;
 export const GENERATOR = "defold-minigame";
 

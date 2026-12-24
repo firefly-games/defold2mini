@@ -1,6 +1,6 @@
 // Desktop-only ABI 2 queue cost. Run with node --expose-gc scripts/measure_transport.mjs.
 import { performance } from "node:perf_hooks";
-import { createTransport } from "../runtime/session/transport.js";
+import { createTransport } from "../runtime/js/transport.js";
 
 const poll = JSON.stringify({ v: 2, op: "poll" });
 for (const mode of ["idle", "burst", "stalled"]) {

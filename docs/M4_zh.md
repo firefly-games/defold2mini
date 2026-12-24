@@ -38,8 +38,8 @@ end
 
 ## 实现与故障处理
 
-- [分包加载器](../runtime/common/js/packages.js)按包名合并任务，停等只移除当前监听。前台加载等待同名预下载结束，再取得完整的激活超时预算。失败允许重试，迟到通知不会重开已结束的请求。
-- [内容服务](../runtime/session/content.js)只接收声明过的包名。内部 `content.info` 返回受限 URI 与 timeoutMs，`content.stage` 调用宿主加载并异步读取归档，校验长度后写入引擎临时文件，`content.release` 只删除对应暂存。引擎只传入所需写入、删除函数。缓存和在途读取以声明包数为上限，同一包只保留一份暂存。
+- [分包加载器](../runtime/js/package_loader.js)按包名合并任务，停等只移除当前监听。前台加载等待同名预下载结束，再取得完整的激活超时预算。失败允许重试，迟到通知不会重开已结束的请求。
+- [内容服务](../runtime/js/content.js)只接收声明过的包名。内部 `content.info` 返回受限 URI 与 timeoutMs，`content.stage` 调用宿主加载并异步读取归档，校验长度后写入引擎临时文件，`content.release` 只删除对应暂存。引擎只传入所需写入、删除函数。缓存和在途读取以声明包数为上限，同一包只保留一份暂存。
 - [挂载管理](../minigame/content_mount.lua)在原有 pump 内提交原生调用，重启首次获取先核对已有挂载。依据 [Defold 1.14.2 绑定](https://github.com/defold/defold/blob/1.14.2/engine/liveupdate/src/script_liveupdate.cpp#L64-L156)，挂载名为 hash，回调第四项是结果码，提交返回码须单独检查。首次微信实跑发现沿用字符串比较会误报 MOUNT_FAILED，现已用真实类型和工具画面复核。
 - 提交抛错或立即返回失败时在同一次 pump 更新尝试删除，报告 MOUNT_REJECTED。回调失败或未查到挂载报告 MOUNT_FAILED。同名 URI 冲突、无法确定挂载状态时保护原挂载。卸载失败保留挂载，删除失败保留待删除状态，可再次调用 unload_content。
 - 挂载超时使用 pump 累计 dt 和配置的启动超时值。超时只结束对应组件等待，原生工作仍可能继续。迟到成功时有新使用者则交付，无人使用则卸载并删除。若宿主永不回调，运行期内保留未决暂存，避免删除原生仍在使用的 ZIP。

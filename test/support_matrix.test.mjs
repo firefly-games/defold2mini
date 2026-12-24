@@ -23,7 +23,7 @@ const matrix = loadSupportMatrix();
 const read = readRepoText;
 const pkg = loadPackageJson();
 const lua = read("minigame/sdk.lua");
-const platformRuntime = read("runtime/session/host.js");
+const platformRuntime = read("runtime/js/host.js");
 
 const READMES = ["README.md", "README_zh.md"];
 const DOCUMENTS = [
@@ -50,7 +50,7 @@ test("the tool version is the same everywhere it is written", () => {
 test("both sides of the Lua bridge speak the ABI in the matrix", () => {
   assert.ok(Number.isInteger(matrix.bridgeAbi) && matrix.bridgeAbi >= 1);
   assert.ok(platformRuntime.includes(`config.bridgeAbi !== ${matrix.bridgeAbi}`));
-  assert.ok(read("runtime/session/transport.js").includes(`"abi":${matrix.bridgeAbi}}`));
+  assert.ok(read("runtime/js/transport.js").includes(`"abi":${matrix.bridgeAbi}}`));
   assert.ok(lua.includes(`ABI = ${matrix.bridgeAbi} }`));
 });
 

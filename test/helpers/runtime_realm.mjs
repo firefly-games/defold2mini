@@ -3,7 +3,7 @@
  * that do not need a whole exported package.
  */
 
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,8 +20,7 @@ export function runtimeRealm(t, platform, options = {}) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const userDataDir = options.userDataDir || join(root, "user");
   mkdirSync(userDataDir, { recursive: true });
-  cpSync(join(REPO_ROOT, "runtime", "common"), root, { recursive: true });
-  copyFileSync(join(REPO_ROOT, "runtime", "session", "host.js"), join(root, "js/host.js"));
+  cpSync(join(REPO_ROOT, "runtime", "js"), join(root, "js"), { recursive: true });
   const host = createHost({
     platform,
     packageDir: root,

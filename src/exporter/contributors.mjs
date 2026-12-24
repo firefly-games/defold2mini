@@ -1,5 +1,3 @@
-// The boot config is derived from the files already added to the package.
-
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } from "node:zlib";
@@ -9,38 +7,12 @@ import { defu } from "defu";
 import { ExportError } from "../core/errors.mjs";
 import { isDirectory, listFiles } from "../core/fs.mjs";
 import { REPO_ROOT } from "../core/meta.mjs";
-import { ASSETS_DIRECTORY, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY } from "./config.mjs";
+import { createBootConfig } from "./boot_config.mjs";
+import { ASSETS_DIRECTORY, COMMON_RUNTIME_FILES, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, PROJECT_FILES } from "./package_layout.mjs";
 
 const RUNTIME_ROOT = join(REPO_ROOT, "runtime");
 const WASM_FILE = "dmengine.wasm";
 const SUBPACKAGE_ENTRY = "game.js";
-
-export const PROJECT_FILES = Object.freeze(["project.config.json", "project.private.config.json"]);
-
-/** Runtime files copied verbatim into every export: [source under runtime, output path]. */
-export const COMMON_RUNTIME_FILES = Object.freeze([
-  ["common/js/environment.js", "js/environment.js"],
-  ["common/js/env/audio.js", "js/env/audio.js"],
-  ["common/js/env/canvas.js", "js/env/canvas.js"],
-  ["common/js/env/dom.js", "js/env/dom.js"],
-  ["common/js/env/input.js", "js/env/input.js"],
-  ["common/js/env/network.js", "js/env/network.js"],
-  ["common/js/idb_store.js", "js/idb_store.js"],
-  ["common/js/primitives.js", "js/primitives.js"],
-  ["common/js/packages.js", "js/package_loader.js"],
-  ["session/bootstrap.js", "js/bootstrap.js"],
-  ["session/engine.js", "js/engine.js"],
-  ["session/host.js", "js/host.js"],
-  ["session/packages.js", "js/packages.js"],
-  ["session/services.js", "js/services.js"],
-  ["session/transport.js", "js/transport.js"],
-  ["session/arguments.js", "js/arguments.js"],
-  ["session/content.js", "js/content.js"],
-  ["session/business.js", "js/business.js"],
-  ["session/objects.js", "js/objects.js"],
-  ["session/transactions.js", "js/transactions.js"],
-  ["session/project.js", "js/project.js"],
-]);
 
 const UPLOADABLE_EXTENSIONS = new Set((
   "png jpg jpeg gif svg js json cer obj dae fbx mtl stl 3ds mp3 pvr wav plist ttf fnt gz ccz m4a mp4 bmp atlas "
@@ -107,14 +79,14 @@ class PackageTree {
 function addRuntime(tree, { config, engineModule, templateValues }) {
   const { platform } = config;
   const platformRoot = join(RUNTIME_ROOT, platform.name);
-  for (const [source, target] of COMMON_RUNTIME_FILES) {
-    tree.files.set(target, readFileSync(join(RUNTIME_ROOT, source)));
+  for (const file of COMMON_RUNTIME_FILES) {
+    tree.files.set(file, readFileSync(join(RUNTIME_ROOT, file)));
   }
   tree.files.set("game.js", readFileSync(join(platformRoot, "game.js")));
   tree.files.set("js/defold_engine.js", engineModule.text);
 
   const gameJson = JSON.parse(renderJsonTemplate(join(platformRoot, "game.json.template"), templateValues));
-  const subpackageEntry = readFileSync(join(RUNTIME_ROOT, "common", "engine_game.js"));
+  const subpackageEntry = readFileSync(join(RUNTIME_ROOT, "engine_game.js"));
   if (tree.engineSubpackage) {
     tree.files.set(`${tree.engineSubpackage}/game.js`, subpackageEntry);
   } else {
@@ -208,7 +180,7 @@ function addLooseAssets(tree, { config }) {
 }
 
 function addSubpackages(tree, { config }) {
-  const subpackageEntry = readFileSync(join(RUNTIME_ROOT, "common", "engine_game.js"));
+  const subpackageEntry = readFileSync(join(RUNTIME_ROOT, "engine_game.js"));
   for (const subpackage of config.subpackages) {
     const skipped = new Set();
     let count = subpackage.dir ? tree.addLooseDirectory(subpackage.dir, subpackage.name, skipped) : 0;
@@ -246,42 +218,6 @@ function addSubpackages(tree, { config }) {
   }
 }
 
-function addBootConfig(tree, { config, bundle, matrix, engineModule, engineVersion }) {
-  const { platform } = config;
-  const bootConfig = {
-    schema: matrix.runtimeSchema,
-    toolVersion: matrix.toolVersion,
-    bridgeAbi: matrix.bridgeAbi,
-    platform: platform.name,
-    exeName: bundle.exeName,
-    engineVersion,
-    engineSdkSha1: bundle.dmloader.engineSdkSha1,
-    bootLayout: config.bootLayout,
-    engineSubpackage: tree.engineSubpackage,
-    subpackages: config.subpackages.map((subpackage) => subpackage.name),
-    contentArchives: tree.contentArchives,
-    packageTexts: config.subpackages.flatMap(({ name, texts }) => texts.map((key) => ({ name, key }))),
-    prefetchSubpackages: config.subpackages.filter((subpackage) => subpackage.prefetch).map((subpackage) => subpackage.name),
-    wasm: { candidates: [tree.wasmPath], size: bundle.wasm.length, packagedSize: tree.wasmData.length },
-    archive: tree.archive,
-    heapSizeBytes: config.heapSizeBytes,
-    loaderGeneration: engineModule.report.loaderGeneration,
-    highDpi: bundle.dmloader.highDpi,
-    pixelRatio: config.pixelRatio,
-    minPixelRatio: bundle.dmloader.minPixelRatio || 0,
-    maxPixelRatio: config.maxPixelRatio ?? (bundle.dmloader.maxPixelRatio > 0 ? bundle.dmloader.maxPixelRatio : 2),
-    engineAudio: config.engineAudio,
-    persistence: config.persistence === "auto"
-      ? matrix.platformContracts[platform.name].defaults.persistence : config.persistence,
-    loadingText: config.loadingText,
-    failureTitle: platform.text.failureTitle,
-    startTimeoutMs: config.startTimeoutMs,
-    extraEngineArguments: config.extraEngineArguments,
-  };
-  const source = `export default ${JSON.stringify(bootConfig, null, 2)};\n`;
-  tree.files.set("js/boot_config.js", source);
-}
-
 export function assemblePackage(context) {
   const tree = new PackageTree(context.config);
   addRuntime(tree, context);
@@ -290,6 +226,7 @@ export function assemblePackage(context) {
   addArchive(tree, context);
   addLooseAssets(tree, context);
   addSubpackages(tree, context);
-  addBootConfig(tree, context);
+  const bootConfig = createBootConfig(tree, context);
+  tree.files.set("js/boot_config.js", `export default ${JSON.stringify(bootConfig, null, 2)};\n`);
   return tree;
 }

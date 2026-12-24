@@ -10,7 +10,7 @@
 
 `local sdk = require "minigame.sdk"`。下表省略方法名两侧的引号。`query` 返回值与错误，`command` 返回布尔值与错误，`request` 和 `subscribe` 第一个参数为当前组件 self，末尾参数为 `function(self, data, err)`。立即拒绝返回 nil 和错误，后续不回调。异步组件必须转交消息并解绑，完整写法见 [GO](../example/apitest.script) 和 [GUI](../example/apitest.gui_script)。
 
-先查 `runtime.info` 的 capabilities 和 sharing。缺失方法返回 UNSUPPORTED，未声明字段或操作不符返回 INVALID_ARGUMENT。设备 API 存在仍可能因权限或宿主限制失败。服务参数保留宿主字段拼写，代码见[业务服务](../runtime/session/business.js)、[交易与激励](../runtime/session/transactions.js)和[资源服务](../runtime/session/objects.js)。
+先查 `runtime.info` 的 capabilities 和 sharing。缺失方法返回 UNSUPPORTED，未声明字段或操作不符返回 INVALID_ARGUMENT。设备 API 存在仍可能因权限或宿主限制失败。服务参数保留宿主字段拼写，代码见[业务服务](../runtime/js/business.js)、[交易与激励](../runtime/js/transactions.js)和[资源服务](../runtime/js/objects.js)。
 
 | 功能 | 方法与示例参数 | 范围和结果 |
 |---|---|---|
@@ -41,7 +41,7 @@ if ok then
 end
 ```
 
-在构建前审查 [project.js](../runtime/session/project.js)。默认迁移与扩展均为空。把 legacyKeys 设为 `Object.freeze({ score: "old_score" })` 后，显式调用 `sdk.command("storage.migrate", { key = "score" })`。仅允许清单中的普通旧键，不覆盖已存在的新值，不删除旧值。迁移标记保存在独立前缀，正常完成后业务删除不会令旧值复活。迁移值与标记分两次写入，写入结果不明时应核对再继续。新版本产生的业务进度不会反向同步旧键。
+在构建前审查 [project.js](../runtime/js/project.js)。默认迁移与扩展均为空。把 legacyKeys 设为 `Object.freeze({ score: "old_score" })` 后，显式调用 `sdk.command("storage.migrate", { key = "score" })`。仅允许清单中的普通旧键，不覆盖已存在的新值，不删除旧值。迁移标记保存在独立前缀，正常完成后业务删除不会令旧值复活。迁移值与标记分两次写入，写入结果不明时应核对再继续。新版本产生的业务进度不会反向同步旧键。
 
 项目扩展在同文件 entries 中逐项静态写入，例如下列只读项。平台、模式和参数验证缺一不可。受信代码不得绕过隔离访问原始存档、清库、读写文件或动态解析宿主路径。这里没有针对恶意 JS 的隔离沙箱。
 

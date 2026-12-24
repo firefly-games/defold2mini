@@ -5,7 +5,7 @@
 
 import { ExportError } from "../core/errors.mjs";
 import { formatBytes } from "../core/meta.mjs";
-import { ENGINE_SUBPACKAGE } from "./config.mjs";
+import { ENGINE_SUBPACKAGE } from "./package_layout.mjs";
 
 export function measurePackage(tree, { config, bundle, engineModule }) {
   let mainBytes = 0;

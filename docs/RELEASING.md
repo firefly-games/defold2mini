@@ -18,7 +18,7 @@ and `test/skill.test.mjs` fail when they do not.
 
 During acceptance, install from the local npm tarball and a library ZIP of the same source. Only after validation use the matching immutable tag for the library and the exact npm version for the CLI. Regenerate API docs, figures and skill references. Check the website and the sample project's library URL.
 
-Keep bridgeAbi in sync with sdk.lua, runtime/session/transport.js and host.js. Version the runtime schema and output ownership manifest independently. Complete [the cross-stage checklist](ACCEPTANCE_zh.md) before release. Archive both full packages and run scripts/verify_rollback.mjs against the extracted 0.4.0 baseline.
+Keep bridgeAbi in sync with sdk.lua, runtime/js/transport.js and host.js. Version the runtime schema and output ownership manifest independently. Complete [the cross-stage checklist](ACCEPTANCE_zh.md) before release. Archive both full packages and run scripts/verify_rollback.mjs against the extracted 0.4.0 baseline.
 
 ## 2. Validate the exact release source
 
@@ -36,6 +36,14 @@ figure, regenerate the files that are derived from them:
 node scripts/generate_api_docs.mjs
 node scripts/generate_diagrams.mjs
 ```
+
+Verify Defold library consumption with Git, tar, the matching Bob, and its JDK.
+
+```bash
+npm run verify:defold -- --bob <bob.jar> --java <java> --ref HEAD
+```
+
+The check uses the selected commit's source ZIP and a clean copy of the example project. Bob resolves the SDK from the ZIP over loopback, then builds and bundles the consumer project. The check requires the compiled SDK modules and pump to be present. Pass the exact candidate commit when collecting release evidence.
 
 Then, for every Defold version the release claims in `support-matrix.json`:
 

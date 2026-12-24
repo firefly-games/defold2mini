@@ -21,6 +21,10 @@ Import `build/wechat` as a game. Use **Run all** to run the automatic checks. Sw
 - For the same HTML bundle exported with `--boot-layout main`, use a second disposable output. For a standalone startup check, build this same project with `--settings example/plain.settings` instead of the WeChat settings and omit `--all-packages` and `--package-config`. Tap to increment the counter, close and reopen. This scene has no pump or SDK import.
 - For Douyin and TikTok use the normal build without the WeChat overlay, with `--package-config example/packages_portable.json`. ZIP and prefetch are WeChat-only. This portable configuration does not expose text assets.
 
+## Local Lua debugger
+
+[The debugger helper](debugger/debugger.script) is an optional component for desktop runs with the VS Code Defold Kit launch configuration. Attach it to an initial collection only while debugging locally. The maintained example launches without it.
+
 ## Tool replay
 
 Use [the release procedure](../docs/RELEASING.md) on a temporary export. Inject `--storage apitest.autorun=1 --lifecycle` and collect with `--verify-example` for a complete WeChat run. The check requires explicit automatic completion and one ZIP stage and release. If the capture ends before completion, keep the failed sample and retest in the foreground with a longer window. Always inspect the frames too. For debugging only, `--storage apitest.autorun_ids=delivery,save,kv` selects automatic tests. Manual actions are never triggered from storage.

@@ -9,8 +9,8 @@
 ## 实施与复现
 
 - `scripts/export_session.mjs`使用现有分析、静态文件清单、包体校验和事务发布。仅候选包选择 session 入口和配置 schema 2。当前运行时拒绝脚本执行。没有旧桥、轮询、登录和业务服务。
-- [平台预检](../runtime/session/host.js)完成后才创建环境。启动任务只创建一次。[分包](../runtime/session/packages.js)与[引擎](../runtime/session/engine.js)分别处理超时和迟到。官方胶水和 dmloader 共享作用域，显式导出入口。
-- [存档](../runtime/common/js/idb_store.js)保留 v0.4.0 键和目录。索引短暂读错重试一次，持续失败或格式不明时隔离。文件索引替换失败不再原地覆盖，缺少 renameSync 时报告写入失败。应用日志和返回的只读健康快照用于诊断。导出文件缺失时由包读取失败中止。
+- [平台预检](../runtime/js/host.js)完成后才创建环境。启动任务只创建一次。[分包](../runtime/js/packages.js)与[引擎](../runtime/js/engine.js)分别处理超时和迟到。官方胶水和 dmloader 共享作用域，显式导出入口。
+- [存档](../runtime/js/idb_store.js)保留 v0.4.0 键和目录。索引短暂读错重试一次，持续失败或格式不明时隔离。文件索引替换失败不再原地覆盖，缺少 renameSync 时报告写入失败。应用日志和返回的只读健康快照用于诊断。导出文件缺失时由包读取失败中止。
 - 从[统一工程](../example/README.md)选择无 SDK 场景。PROJECT 为仓库根目录，使用 JDK 25 和绝对路径。
 
 ```bash

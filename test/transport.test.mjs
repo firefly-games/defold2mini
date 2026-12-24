@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { createTransport } from "../runtime/session/transport.js";
+import { createTransport } from "../runtime/js/transport.js";
 
 const request = (id) => ({ op: "request", method: "once", args: {}, id });
 const subscribe = (id) => ({ op: "subscribe", method: "stream", args: {}, id });

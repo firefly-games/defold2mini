@@ -10,17 +10,13 @@ import { z } from "zod";
 
 import { ExportError } from "../core/errors.mjs";
 import { isDirectory, isFile, isInside } from "../core/fs.mjs";
-import { MANIFEST_NAME } from "./publisher.mjs";
+import { ASSETS_DIRECTORY, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, MANIFEST_NAME, PROJECT_FILES } from "./package_layout.mjs";
 import { getPlatform } from "../platforms.mjs";
-
-export const ENGINE_SUBPACKAGE = "engine";
-export const MAIN_BOOT_DIRECTORY = "boot";
-export const ASSETS_DIRECTORY = "assets";
 
 const SUBPACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const RESERVED_NAMES = new Set([
   ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, ASSETS_DIRECTORY, "js", "game.js", "game.json", "adapter.js",
-  "project.config.json", "project.private.config.json", MANIFEST_NAME,
+  ...PROJECT_FILES, MANIFEST_NAME,
 ].map((name) => name.toLowerCase()));
 
 const ORIENTATIONS = new Set(["portrait", "landscape", "auto"]);
