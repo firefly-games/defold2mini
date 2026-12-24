@@ -75,6 +75,11 @@ function invokeObject(object, action, op, args, send) {
   } else object[action]();
 }
 
+/**
+ * Add per-object services. The JS registry owns native objects and their listeners until release or bridge close.
+ * @param {Map<string, import("./transport").SessionService>} methods Session method table.
+ * @param {object} runtime Host bindings used to create resources and select platform-specific services.
+ */
 export function registerObjects(methods, { api, platform }) {
   const objects = new Map();
   let lastRef = 0;

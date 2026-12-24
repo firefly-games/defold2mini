@@ -21,14 +21,21 @@ import {
   createPerformanceShim,
 } from "./env/dom";
 
-class BrowserEnvironment {
+export class BrowserEnvironment {
+  /**
+   * Create the browser bindings and attach native input and lifecycle listeners.
+   * @param {object} runtime Preflight result. It retains ownership of the native listeners.
+   * @param {object} [config] Canvas and engine audio settings.
+   * @param {?object} [indexedDB] Session database facade exposed on window.
+   */
   constructor(runtime, config = {}, indexedDB = null) {
     this._api = runtime.api;
     this._global = runtime.global;
     this._platform = runtime.platform;
     const systemInfo = runtime.getSystemInfo();
     const logger = createLogger("adapter");
-    this._frameEndScheduled = false;
+    this._frameEndTimer = null;
+    this._disposed = false;
 
     // The canvas, document, and window share one registry so DOM bubbling that
     // the engine relies on (e.g. canvas touchend reaching document listeners) works.
@@ -54,7 +61,8 @@ class BrowserEnvironment {
     this.location = createLocationShim(this._platform);
     this.crypto = createCryptoShim(this._global);
 
-    const { XMLHttpRequest, WebSocket } = createNetworkConstructors(this._api);
+    const { XMLHttpRequest, WebSocket, dispose } = createNetworkConstructors(this._api);
+    this._disposeNetwork = dispose;
     this.XMLHttpRequest = XMLHttpRequest;
     this.WebSocket = WebSocket;
 
@@ -87,8 +95,15 @@ class BrowserEnvironment {
       : null;
     this.canvasHost.setKeyboard(this.keyboard);
 
+    const canvas = this.canvasHost.nativeCanvas;
+    const animationHost = runtime.animationHost || (
+      typeof canvas.requestAnimationFrame === "function" && typeof canvas.cancelAnimationFrame === "function" ? canvas : null
+    );
+    this._requestFrame = animationHost
+      ? animationHost.requestAnimationFrame.bind(animationHost)
+      : (tick) => setTimeout(() => tick(this.performance.now()), 16);
+    this.cancelAnimationFrame = animationHost ? animationHost.cancelAnimationFrame.bind(animationHost) : clearTimeout;
     this.requestAnimationFrame = (callback) => this._requestAnimationFrame(callback);
-    this.cancelAnimationFrame = (id) => this._cancelAnimationFrame(id);
 
     const canvasHost = this.canvasHost;
     this.screen = {
@@ -104,38 +119,28 @@ class BrowserEnvironment {
     this._bindLifecycle(runtime.lifecycle);
   }
 
-  _endOfFrame() {
-    this._frameEndScheduled = false;
-    this.touchInput.endOfFrame();
-  }
-
   _requestAnimationFrame(callback) {
-    const tick = (time) => {
+    return this._requestFrame((time) => {
+      if (this._disposed) return;
       try {
         return callback(time);
       } finally {
-        // Schedule an end-of-frame pass only when touch state needs advancing.
-        if (!this._frameEndScheduled && this.touchInput.hasPendingFrameWork()) {
-          this._frameEndScheduled = true;
-          setTimeout(() => this._endOfFrame(), 0);
+        if (!this._disposed && this._frameEndTimer === null && this.touchInput.hasPendingFrameWork()) {
+          this._frameEndTimer = setTimeout(() => {
+            this._frameEndTimer = null;
+            this.touchInput.endOfFrame();
+          }, 0);
         }
       }
-    };
-    if (typeof this._global.requestAnimationFrame === "function") return this._global.requestAnimationFrame(tick);
-    if (typeof requestAnimationFrame === "function") return requestAnimationFrame(tick);
-    if (typeof this.canvasHost.nativeCanvas.requestAnimationFrame === "function") {
-      return this.canvasHost.nativeCanvas.requestAnimationFrame(tick);
-    }
-    return setTimeout(() => tick(this.performance.now()), 16);
+    });
   }
 
-  _cancelAnimationFrame(id) {
-    if (typeof this._global.cancelAnimationFrame === "function") return this._global.cancelAnimationFrame(id);
-    if (typeof cancelAnimationFrame === "function") return cancelAnimationFrame(id);
-    if (typeof this.canvasHost.nativeCanvas.cancelAnimationFrame === "function") {
-      return this.canvasHost.nativeCanvas.cancelAnimationFrame(id);
-    }
-    return clearTimeout(id);
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    if (this._frameEndTimer !== null) clearTimeout(this._frameEndTimer);
+    this._disposeNetwork();
+    this.audio.closeAll();
   }
 
   _createWindow(indexedDB) {
@@ -271,9 +276,8 @@ class BrowserEnvironment {
       hostPixelRatio: this.canvasHost.hostPixelRatio,
       engineAudio: this.audio.enabled,
       closeAudio: this.audio.closeAll,
+      dispose: () => this.dispose(),
       keyboard: this.keyboard,
     };
   }
 }
-
-export { BrowserEnvironment };

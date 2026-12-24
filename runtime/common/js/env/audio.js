@@ -91,7 +91,11 @@ class MiniGameAudioContext {
   }
 }
 
-// Each browser environment owns one constructor and its live contexts.
+/**
+ * Bind the engine's AudioContext constructor and track contexts for suspend, resume and close.
+ * @param {object} options Host bindings, audio capability, platform policy and logger.
+ * @returns {object} Constructor and lifecycle controls for one browser environment.
+ */
 export function createAudioHost({ api, platform, capabilities, config, logger }) {
   const contexts = new Set();
   const setting = config.engineAudio;

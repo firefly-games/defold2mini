@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import { ExportError } from "../core/errors.mjs";
-import { formatBytes, loadSupportMatrix } from "../core/meta.mjs";
+import { formatBytes, loadSupportMatrix, sha256 } from "../core/meta.mjs";
 import { readBundle } from "../engine/bundle_reader.mjs";
 import { composeEngineModule } from "../engine/module_composer.mjs";
 import { scanWasm, evaluateWasm } from "../engine/wasm_scanner.mjs";
@@ -28,11 +28,21 @@ function analyzeBundle(directory, matrix) {
   const bundle = readBundle(directory);
   const scan = scanWasm(bundle.wasm);
   const policy = evaluateWasm(scan);
-  const engineRecord = matrix.engines.find((entry) => entry.defoldVersion === bundle.dmloader.engineVersion
-    && entry.engineSha1 === bundle.dmloader.engineSdkSha1) || null;
-  return { bundle, scan, policy, engineRecord };
+  const wasmSha256 = sha256(bundle.wasm);
+  const glueSha256 = sha256(bundle.glueText);
+  const engineRecord = matrix.engines.find((entry) =>
+    entry.defoldVersion === bundle.dmloader.engineVersion &&
+    entry.engineSha1 === bundle.dmloader.engineSdkSha1 &&
+    entry.architecture === "wasm-web" && entry.variant === "release" &&
+    entry.wasmSha256 === wasmSha256 && entry.glueSha256 === glueSha256) || null;
+  return { bundle, scan, policy, engineRecord, wasmSha256, glueSha256 };
 }
 
+/**
+ * Inspect loader compatibility and WASM features without publishing a package.
+ * @param {string} bundleDir Bob HTML5 output directory.
+ * @returns {object} Bundle data, feature policy and engine compatibility report.
+ */
 export function inspectBundle(bundleDir) {
   const matrix = loadSupportMatrix();
   const analysis = analyzeBundle(resolve(String(bundleDir)), matrix);
@@ -44,6 +54,12 @@ export function inspectBundle(bundleDir) {
   };
 }
 
+/**
+ * Build and publish a mini-game package. Publication owns the destination checks and rollback.
+ * @param {object} rawOptions Export options before path, platform and package config validation.
+ * @returns {object} Output path, package sizes, warnings, manifest and engine report.
+ * @throws {ExportError} The input, package limits or publication checks failed.
+ */
 export function exportBundle(rawOptions) {
   const config = parseExportConfig(rawOptions);
   const matrix = loadSupportMatrix();
@@ -51,7 +67,7 @@ export function exportBundle(rawOptions) {
   const warnings = [];
 
   // 1. Bundle
-  const { bundle, scan, policy, engineRecord } = analyzeBundle(config.bundleDir, matrix);
+  const { bundle, scan, policy, engineRecord, wasmSha256, glueSha256 } = analyzeBundle(config.bundleDir, matrix);
   if (bundle.hasThreadedVariant) {
     warnings.push("the bundle also contains a threaded engine; only the single-threaded wasm-web engine is exported");
   }
@@ -73,7 +89,7 @@ export function exportBundle(rawOptions) {
   if (!engineRecord) {
     warnings.push(
       `Defold ${engineVersion || "(unknown version)"} is not in the support matrix; `
-      + "the loader contract matched, but SDK SHA does not match the tested engine",
+      + "the WASM binary and JS glue must match the verified release, including the SDK SHA. Treat this build as unverified.",
     );
   }
 
@@ -157,6 +173,10 @@ export function exportBundle(rawOptions) {
       engineVersion,
       bootLayout: config.bootLayout,
       engineInSupportMatrix: engineRecord !== null,
+      engineVariant: engineRecord ? engineRecord.variant : null,
+      engineValidation: engineRecord ? engineRecord.validation : null,
+      wasmSha256,
+      glueSha256,
       engineModule: engineModule.report,
       wasm: {
         features: Object.keys(scan.features).filter((name) => scan.features[name]),

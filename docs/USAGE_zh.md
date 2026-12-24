@@ -56,7 +56,7 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 |---|---|---|
 | `--name` | 包的可执行名 | 开发者工具中显示的工程名 |
 | `--orientation` | `auto` | `portrait`、`landscape` 或 `auto`（按 `display.width`/`height` 判断） |
-| `--heap-size <MB>` | 工程 `html5.heap_size` | WebAssembly 初始堆（32–2048 MB） |
+| `--heap-size <MB>` | 工程 `html5.heap_size` | WebAssembly 初始堆（32–2048 MiB） |
 | `--pixel-ratio <auto\|数值>` | `auto` | 画布像素比（`auto` 在开 `display.high_dpi` 时取设备像素比，否则 `1`） |
 | `--max-pixel-ratio <数值>` | 工程 `html5.max_pixel_ratio`，默认 `2` | `auto` 模式像素比上限 |
 | `--engine-audio <auto\|on\|off>` | `auto` | 引擎 Web Audio 混音器（`auto` 在 TikTok 关闭） |
@@ -170,7 +170,7 @@ end
 | `--assets` 文件 | 主包 | 取决于游戏 |
 | `--subpackage` 文件 | 各自的分包 | 取决于游戏 |
 
-游戏归档暂不支持从 CDN 加载。超总包上限需压缩纹理、裁剪资源或使用 Defold Live Update（未验证）/ 下方微信外置内容归档。建议按实际占用调小 `html5.heap_size`（默认 256 MB 对微信 iOS 1–1.4 GB 内存限制及低端机偏高）。
+基础游戏归档随包分发。临近包体预算时，压缩纹理、裁剪闲置资源，再把非首屏内容拆到下方的微信外置内容归档。以最重场景校准 `html5.heap_size`，在目标机器上测冷启动、持续玩法和退场回落。见[微信性能验收方案](WECHAT_PERFORMANCE_zh.md)。
 
 ### 自己的分包
 

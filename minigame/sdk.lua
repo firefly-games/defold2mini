@@ -1,4 +1,4 @@
--- ABI 2. One module per game, component identity stays local to Lua.
+-- The SDK and pump share these tables within one Lua VM.
 local content = require "minigame.content_mount"
 local M = { VERSION = "0.5.0", ABI = 2 }
 local ready, failure, pump
@@ -7,11 +7,13 @@ local pending, tickets = {}, {}
 local MAX_REQUESTS, MAX_SUBSCRIPTIONS = 32, 8
 local BATCH_ITEMS, BATCH_BYTES = 16, 16384
 local DELIVERY_ITEMS, DELIVERY_BYTES, DELIVERY_SECONDS = 64, 65536, 5
-local next_id, next_ticket, tick, count, bytes = 0, 0, 0, 0, 0
+local next_id, next_ticket = 0, 0
+local ticket_count, ticket_bytes = 0, 0
+local pump_time = 0
 local message_name = hash("minigame_ready")
 local max_id = 9007199254740991
 
-local function problem(code)
+local function sdk_error(code)
     return { code = code, message = code }
 end
 
@@ -22,15 +24,15 @@ local function probe()
         if ok and type(data) == "string" then
             local decoded, info = pcall(json.decode, data)
             if decoded and type(info) == "table" and info.brand == "defold-minigame" then
-                if info.abi == M.ABI then ready = true else failure = problem("ABI_MISMATCH") end
+                if info.abi == M.ABI then ready = true else failure = sdk_error("ABI_MISMATCH") end
             end
         end
     end
-    if not ready and not failure then failure = problem("UNAVAILABLE") end
+    if not ready and not failure then failure = sdk_error("UNAVAILABLE") end
     return ready, failure
 end
 
-local function valid(value, depth, seen)
+local function is_bridge_value(value, depth, seen)
     if depth > 12 then return false end
     local kind = type(value)
     if kind == "number" then
@@ -47,7 +49,7 @@ local function valid(value, depth, seen)
             return false
         end
         size = size + 1
-        if not valid(child, depth + 1, seen) then return false end
+        if not is_bridge_value(child, depth + 1, seen) then return false end
     end
     seen[value] = nil
     if largest == 0 then return true end
@@ -56,7 +58,7 @@ local function valid(value, depth, seen)
     return true
 end
 
-local function fields(value, expected)
+local function has_field_count(value, expected)
     local n = 0
     for _ in pairs(value) do n = n + 1 end
     return n == expected
@@ -65,42 +67,44 @@ end
 local function is_error(err)
     if type(err) ~= "table" or type(err.code) ~= "string" or err.code == ""
         or type(err.message) ~= "string" then return false end
-    if err.hostCode == nil then return fields(err, 2) end
-    return fields(err, 3) and (type(err.hostCode) == "string" or type(err.hostCode) == "number")
+    if err.hostCode == nil then return has_field_count(err, 2) end
+    return has_field_count(err, 3) and (type(err.hostCode) == "string" or type(err.hostCode) == "number")
 end
 
-local function broken(op)
+local function fail_protocol(op)
     ready = false
-    failure = problem("PROTOCOL_ERROR")
+    failure = sdk_error("PROTOCOL_ERROR")
     if op == "query" or op == "poll" then return nil, failure end
-    return nil, problem("OUTCOME_UNKNOWN")
+    return nil, sdk_error("OUTCOME_UNKNOWN")
 end
 
-local function send(op, id, method, args)
+local function call_bridge(op, id, method, args)
     local available, err = probe()
     if not available then return nil, err end
     if op ~= "poll" and op ~= "stop" then
-        if type(method) ~= "string" or type(args) ~= "table" or not valid(args, 1, {}) then
-            return nil, problem("INVALID_ARGUMENT")
+        if type(method) ~= "string" or type(args) ~= "table" or not is_bridge_value(args, 1, {}) then
+            return nil, sdk_error("INVALID_ARGUMENT")
         end
     end
-    local ok, text = pcall(json.encode, { v = M.ABI, op = op, id = id, method = method, args = args })
-    if not ok then return nil, problem("INVALID_ARGUMENT") end
-    if #text > 4096 then return nil, problem("TOO_LARGE") end
+    local encoded, text = pcall(json.encode, { v = M.ABI, op = op, id = id, method = method, args = args })
+    if not encoded then return nil, sdk_error("INVALID_ARGUMENT") end
+    if #text > 4096 then return nil, sdk_error("TOO_LARGE") end
     local ran, raw = pcall(html5.run, text)
     local limit = op == "poll" and BATCH_BYTES or 4096
-    if not ran or type(raw) ~= "string" or #raw > limit then return broken(op) end
+    if not ran or type(raw) ~= "string" or #raw > limit then return fail_protocol(op) end
     local decoded, reply = pcall(json.decode, raw, { decode_null_as_userdata = true })
-    if not decoded or type(reply) ~= "table" or not fields(reply, 2) or not valid(reply, 0, {}) then return broken(op) end
+    if not decoded or type(reply) ~= "table" or not has_field_count(reply, 2) or not is_bridge_value(reply, 0, {}) then
+        return fail_protocol(op)
+    end
     if reply.ok == false and is_error(reply.error) and reply.data == nil then return nil, reply.error end
-    if reply.ok ~= true or reply.data == nil or reply.error ~= nil then return broken(op) end
+    if reply.ok ~= true or reply.data == nil or reply.error ~= nil then return fail_protocol(op) end
     if op ~= "query" and op ~= "poll" and (type(reply.data) ~= "table" or next(reply.data)) then
-        return broken(op)
+        return fail_protocol(op)
     end
     return reply.data, nil, #raw
 end
 
--- Resource operations are internal. Never allow a guessed reference to bypass ownership.
+-- Resource and content methods use dedicated SDK wrappers.
 local function reserved(method)
     if type(method) ~= "string" then return false end
     return method:match("^content%.") or method:match("^audio%.") or method:match("^club%.button%.") or method:match("^club%.page%.")
@@ -108,31 +112,31 @@ local function reserved(method)
 end
 
 local function command(method, args)
-    local _, err = send("command", nil, method, args)
+    local _, err = call_bridge("command", nil, method, args)
     return err == nil, err
 end
 
---- Reads synchronously. Returns the value or nil and an error.
+--- Check err before using the result. A successful query can return false.
 function M.query(method, args)
-    if reserved(method) then return nil, problem("FORBIDDEN") end
-    local data, err = send("query", nil, method, args)
+    if reserved(method) then return nil, sdk_error("FORBIDDEN") end
+    local data, err = call_bridge("query", nil, method, args)
     return data, err
 end
 
---- Executes a synchronous action. Returns ok and an optional error.
+--- Run a synchronous service command. The success flag reports command acceptance.
 function M.command(method, args)
-    if reserved(method) then return false, problem("FORBIDDEN") end
+    if reserved(method) then return false, sdk_error("FORBIDDEN") end
     return command(method, args)
 end
 
-local function reserve(self, op, callback)
-    if type(callback) ~= "function" then return nil, problem("INVALID_ARGUMENT") end
-    if next_id >= max_id then return nil, problem("BUSY") end
+local function reserve_callback(self, op, callback)
+    if type(callback) ~= "function" then return nil, sdk_error("INVALID_ARGUMENT") end
+    if next_id >= max_id then return nil, sdk_error("BUSY") end
     local n = 0
     for _, item in pairs(pending) do
         if item.op == op then n = n + 1 end
     end
-    if n >= (op == "request" and MAX_REQUESTS or MAX_SUBSCRIPTIONS) then return nil, problem("BUSY") end
+    if n >= (op == "request" and MAX_REQUESTS or MAX_SUBSCRIPTIONS) then return nil, sdk_error("BUSY") end
     next_id = next_id + 1
     local id = next_id
     self.__minigame_instance = self.__minigame_instance or {}
@@ -140,10 +144,10 @@ local function reserve(self, op, callback)
     return id
 end
 
-local function begin(self, op, method, args, callback)
-    local id, issue = reserve(self, op, callback)
+local function start_async_call(self, op, method, args, callback)
+    local id, issue = reserve_callback(self, op, callback)
     if not id then return nil, issue end
-    local _, err = send(op, id, method, args)
+    local _, err = call_bridge(op, id, method, args)
     if err then
         pending[id] = nil
         return nil, err
@@ -151,111 +155,110 @@ local function begin(self, op, method, args, callback)
     return id
 end
 
---- Requests a single result in this component. Returns an id or nil and an error.
+--- Send a request with one result. Forward on_message on the component that makes the request.
 function M.request(self, method, args, callback)
-    if reserved(method) then return nil, problem("FORBIDDEN") end
-    return begin(self, "request", method, args, callback)
+    if reserved(method) then return nil, sdk_error("FORBIDDEN") end
+    return start_async_call(self, "request", method, args, callback)
 end
 
---- Registers repeated events for this component until stop or detach. Returns an id or nil and an error.
+--- Subscribe from the component that will receive the events. Keep the id to stop delivery early.
 function M.subscribe(self, method, args, callback)
-    if reserved(method) then return nil, problem("FORBIDDEN") end
-    return begin(self, "subscribe", method, args, callback)
+    if reserved(method) then return nil, sdk_error("FORBIDDEN") end
+    return start_async_call(self, "subscribe", method, args, callback)
 end
 
-local function drop(ticket)
+local function discard_ticket(ticket)
     local record = tickets[ticket]
     tickets[ticket] = nil
-    count = count - 1
-    bytes = bytes - record.size
+    ticket_count = ticket_count - 1
+    ticket_bytes = ticket_bytes - record.size
 end
 
-local function stop(id)
+local function stop_delivery(id)
     local entry = pending[id]
-    local active = not entry.done
+    local needs_host_stop = not entry.terminal_queued
     pending[id] = nil
     for ticket, record in pairs(tickets) do
-        if record.item.id == id then drop(ticket) end
+        if record.item.id == id then discard_ticket(ticket) end
     end
     if entry.content then
         local ok, code = content.release(entry.content, entry.owner)
-        if not ok then return false, problem(code) end
+        if not ok then return false, sdk_error(code) end
         return true
     end
-    if not active then return true end
-    local _, err = send("stop", id)
+    if not needs_host_stop then return true end
+    local _, err = call_bridge("stop", id)
     return err == nil, err
 end
 
---- Stops the owning component's local delivery. Returns ok and an optional error.
+--- Discard queued callbacks for this id. The host operation may continue.
 function M.stop(self, id)
-    if type(id) ~= "number" or id < 1 or id % 1 ~= 0 then return false, problem("INVALID_ARGUMENT") end
+    if type(id) ~= "number" or id < 1 or id % 1 ~= 0 then return false, sdk_error("INVALID_ARGUMENT") end
     if not pending[id] then return true end
-    if pending[id].owner ~= self.__minigame_instance then return false, problem("FORBIDDEN") end
-    return stop(id)
+    if pending[id].owner ~= self.__minigame_instance then return false, sdk_error("FORBIDDEN") end
+    return stop_delivery(id)
 end
 
 local function remove_archive(name)
     return command("content.release", { name = name })
 end
 
---- Acquires a declared ZIP for this component. Returns an id or nil and an error.
--- The callback runs after mount verification. Unload after releasing dependent scenes.
+--- Acquire a declared ZIP. The callback runs after the pump confirms the mount.
 function M.load_content(self, name, callback)
-    if type(name) ~= "string" or type(callback) ~= "function" then return nil, problem("INVALID_ARGUMENT") end
+    if type(name) ~= "string" or type(callback) ~= "function" then return nil, sdk_error("INVALID_ARGUMENT") end
     for _, entry in pairs(pending) do
-        if entry.content == name and entry.owner == self.__minigame_instance then return nil, problem("BUSY") end
+        if entry.content == name and entry.owner == self.__minigame_instance then return nil, sdk_error("BUSY") end
     end
-    local info, err = send("query", nil, "content.info", { name = name })
+    local info, err = call_bridge("query", nil, "content.info", { name = name })
     if err then return nil, err end
     if type(info) ~= "table" or info.uri ~= "zip:/tmp/defold-minigame-content/" .. name .. ".zip"
         or type(info.timeoutMs) ~= "number" or info.timeoutMs <= 0 then
-        return broken("query")
+        return fail_protocol("query")
     end
-    local id, issue = reserve(self, "request", callback)
+    local id, issue = reserve_callback(self, "request", callback)
     if not id then return nil, issue end
-    local code = content.acquire(name, pending[id].owner, id, info, tick, remove_archive)
+    local code = content.acquire(name, pending[id].owner, id, info, pump_time, remove_archive)
     if code then
         pending[id] = nil
-        return nil, problem(code)
+        return nil, sdk_error(code)
     end
     pending[id].content = name
     return id
 end
 
---- Releases this component's interest. Returns ok and an optional unmount or deletion error.
+--- Release this component's use of a ZIP after unloading the scenes that depend on it.
 function M.unload_content(self, name)
-    if type(name) ~= "string" or name == "" then return false, problem("INVALID_ARGUMENT") end
+    if type(name) ~= "string" or name == "" then return false, sdk_error("INVALID_ARGUMENT") end
     local owner = self.__minigame_instance
     if not owner then return true end
     for id, entry in pairs(pending) do
         if entry.content == name and entry.owner == owner then
-            return stop(id)
+            return stop_delivery(id)
         end
     end
     local ok, code = content.release(name, owner)
-    if not ok then return false, problem(code) end
+    if not ok then return false, sdk_error(code) end
     return true
 end
 
 local Object = {}
 Object.__index = Object
 
-local function owns(object, self)
+local function owns_resource(object, self)
     return resources[object.ref] == object and self.__minigame_instance == object.owner and msg.url() == object.url
 end
 
-local function release(object)
+local function release_resource(object)
     resources[object.ref] = nil
     for id, entry in pairs(pending) do
-        if entry.resource == object then stop(id) end
+        if entry.resource == object then stop_delivery(id) end
     end
     return command(object.name .. ".release", { ref = object.ref })
 end
 
-local function create(self, name, options)
-    if type(options) ~= "table" or options.ref ~= nil then return nil, problem("INVALID_ARGUMENT") end
-    if next_ref >= max_id then return nil, problem("BUSY") end
+local function create_resource(self, name, options)
+    if type(options) ~= "table" or options.ref ~= nil then return nil, sdk_error("INVALID_ARGUMENT") end
+    if next_ref >= max_id then return nil, sdk_error("BUSY") end
     next_ref = next_ref + 1
     self.__minigame_instance = self.__minigame_instance or {}
     local object = setmetatable({
@@ -273,224 +276,228 @@ local function create(self, name, options)
     return object
 end
 
-local function control(object, self, action, args)
-    if not owns(object, self) then return false, problem("FORBIDDEN") end
+local function command_resource(object, self, action, args)
+    if not owns_resource(object, self) then return false, sdk_error("FORBIDDEN") end
     args.ref = object.ref
     return command(object.name .. "." .. action, args)
 end
 
-local function listen(object, self, op, action, args, callback)
-    if not owns(object, self) then return nil, problem("FORBIDDEN") end
+local function start_resource_call(object, self, op, action, args, callback)
+    if not owns_resource(object, self) then return nil, sdk_error("FORBIDDEN") end
     args.ref = object.ref
-    local id, err = begin(self, op, object.name .. "." .. action, args, callback)
+    local id, err = start_async_call(self, op, object.name .. "." .. action, args, callback)
     if id then pending[id].resource = object end
     return id, err
 end
 
---- Releases this instance's native resource and stops its callbacks. Repeated calls are safe.
+--- Release the host object and discard its queued callbacks. The creating component can call this again after release.
 function Object:destroy(owner)
     if not resources[self.ref] then return true end
-    if not owns(self, owner) then return false, problem("FORBIDDEN") end
-    return release(self)
+    if not owns_resource(self, owner) then return false, sdk_error("FORBIDDEN") end
+    return release_resource(self)
 end
 
---- Creates audio for this component. Returns a handle or nil and an error. Destroy or detach in final.
+--- Create an inner audio instance. For packaged audio, pass its path as options.src.
 function M.create_audio(self, options)
-    return create(self, "audio", options)
+    return create_resource(self, "audio", options)
 end
 
---- Creates ads.banner for this component. Returns a handle or nil and an error. Destroy or detach in final.
+--- Create a banner with options.adUnitId and options.style.
 function M.create_banner(self, options)
-    return create(self, "ads.banner", options)
+    return create_resource(self, "ads.banner", options)
 end
 
---- Creates ads.custom for this component. Returns a handle or nil and an error. Destroy or detach in final.
+--- Create a custom ad with options.adUnitId and options.style.
 function M.create_custom_ad(self, options)
-    return create(self, "ads.custom", options)
+    return create_resource(self, "ads.custom", options)
 end
 
---- Creates ads.interstitial for this component. Returns a handle or nil and an error. Destroy or detach in final.
+--- Create an interstitial for options.adUnitId.
 function M.create_interstitial(self, options)
-    return create(self, "ads.interstitial", options)
+    return create_resource(self, "ads.interstitial", options)
 end
 
---- Creates ads.splash for this component. Returns a handle or nil and an error. Destroy or detach in final.
+--- Create a splash ad for options.adUnitId when the host exposes that ad format.
 function M.create_splash(self, options)
-    return create(self, "ads.splash", options)
+    return create_resource(self, "ads.splash", options)
 end
 
---- Creates club.button for this component. Returns a handle or nil and an error. Destroy or detach in final.
+--- Create a WeChat Game Club button. Pass its type and layout in options.
 function M.create_club_button(self, options)
-    return create(self, "club.button", options)
+    return create_resource(self, "club.button", options)
 end
 
---- Creates club.page for this component. Returns a handle or nil and an error. Destroy or detach in final.
+--- Create a WeChat Game Club page manager. Pass the openlink when loading the page.
 function M.create_club_page(self, options)
-    return create(self, "club.page", options or {})
+    return create_resource(self, "club.page", options or {})
 end
 
---- Synchronous play on a live resource. Returns ok and an optional error.
+--- Start playback on an audio handle.
 function Object:play(owner)
-    return control(self, owner, "play", {})
+    return command_resource(self, owner, "play", {})
 end
 
---- Synchronous pause on a live resource. Returns ok and an optional error.
+--- Pause the audio at its current position.
 function Object:pause(owner)
-    return control(self, owner, "pause", {})
+    return command_resource(self, owner, "pause", {})
 end
 
---- Synchronous stop on a live resource. Returns ok and an optional error.
+--- Stop playback on an audio handle.
 function Object:stop(owner)
-    return control(self, owner, "stop", {})
+    return command_resource(self, owner, "stop", {})
 end
 
---- Synchronous seek on a live resource. Returns ok and an optional error.
+--- Jump to a position in seconds from the start of the audio.
 function Object:seek(owner, seconds)
-    return control(self, owner, "seek", { seconds = seconds })
+    return command_resource(self, owner, "seek", { seconds = seconds })
 end
 
---- Sets audio gain from zero to one. Returns ok and an optional error.
+--- Set audio volume between 0 and 1.
 function Object:set_volume(owner, volume)
-    return control(self, owner, "set_volume", { volume = volume })
+    return command_resource(self, owner, "set_volume", { volume = volume })
 end
 
---- Reads audio gain from a live instance. Returns a number or nil and an error.
+--- Read the current native audio volume. Zero is a valid result.
 function Object:get_volume(owner)
-    if not owns(self, owner) then return nil, problem("FORBIDDEN") end
-    local data, err = send("query", nil, self.name .. ".get_volume", { ref = self.ref })
+    if not owns_resource(self, owner) then return nil, sdk_error("FORBIDDEN") end
+    local data, err = call_bridge("query", nil, self.name .. ".get_volume", { ref = self.ref })
     return data, err
 end
 
---- Sets audio looping. Returns ok and an optional error.
+--- Pass true to repeat playback and false to play once.
 function Object:set_loop(owner, loop)
-    return control(self, owner, "set_loop", { loop = loop })
+    return command_resource(self, owner, "set_loop", { loop = loop })
 end
 
---- Reads current native layout. Returns a snapshot or nil and an error.
+--- Read a layout snapshot from a banner, custom ad or Game Club button.
 function Object:get_style(owner)
-    if not owns(self, owner) then return nil, problem("FORBIDDEN") end
-    local data, err = send("query", nil, self.name .. ".get_style", { ref = self.ref })
+    if not owns_resource(self, owner) then return nil, sdk_error("FORBIDDEN") end
+    local data, err = call_bridge("query", nil, self.name .. ".get_style", { ref = self.ref })
     return data, err
 end
 
---- Reads custom ad visibility. Returns a boolean or nil and an error.
+--- Read whether the custom ad is visible. False is a valid result.
 function Object:is_show(owner)
-    if not owns(self, owner) then return nil, problem("FORBIDDEN") end
-    local data, err = send("query", nil, self.name .. ".is_show", { ref = self.ref })
+    if not owns_resource(self, owner) then return nil, sdk_error("FORBIDDEN") end
+    local data, err = call_bridge("query", nil, self.name .. ".is_show", { ref = self.ref })
     return data, err
 end
 
---- Subscribes to custom ad hide events. Returns an id or nil and an error.
+--- Listen for the native custom ad hide event.
 function Object:on_hide(owner, callback)
-    return listen(self, owner, "subscribe", "on_hide", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_hide", {}, callback)
 end
 
---- Hides a custom ad asynchronously, or a banner or button synchronously.
+--- Hide a custom ad with a callback. Banner, splash and Game Club button handles return a synchronous result when supported.
 function Object:hide(owner, callback)
-    if self.name == "ads.custom" then return listen(self, owner, "request", "hide", {}, callback) end
-    return control(self, owner, "hide", {})
+    if self.name == "ads.custom" then return start_resource_call(self, owner, "request", "hide", {}, callback) end
+    return command_resource(self, owner, "hide", {})
 end
 
---- Synchronous style on a live resource. Returns ok and an optional error.
+--- Apply the supplied layout fields to a banner, custom ad or Game Club button. Omitted fields keep their current values.
 function Object:style(owner, style)
-    return control(self, owner, "style", { style = style })
+    return command_resource(self, owner, "style", { style = style })
 end
 
---- Shows a club button synchronously or requests ad/page display and returns a request id.
+--- Show a Game Club button synchronously. For ads and Game Club pages, pass a callback and receive a request id.
 function Object:show(owner, callback)
-    if self.name == "club.button" then return control(self, owner, "show", {}) end
-    return listen(self, owner, "request", "show", {}, callback)
+    if self.name == "club.button" then return command_resource(self, owner, "show", {}) end
+    return start_resource_call(self, owner, "request", "show", {}, callback)
 end
 
---- Requests page or ad loading. Only pages require an openlink. Returns an id or nil and an error.
+--- Use load(owner, callback) for an interstitial or splash ad. For a Game Club page, pass openlink before the callback.
 function Object:load(owner, openlink, callback)
     if self.name ~= "club.page" and type(openlink) == "function" and callback == nil then
         callback = openlink
         openlink = nil
     end
-    return listen(self, owner, "request", "load", { openlink = openlink }, callback)
+    return start_resource_call(self, owner, "request", "load", { openlink = openlink }, callback)
 end
 
---- Subscribes to play until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for the host to report that audio has started playing.
 function Object:on_play(owner, callback)
-    return listen(self, owner, "subscribe", "on_play", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_play", {}, callback)
 end
 
---- Subscribes to pause until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for the host to report that audio was paused.
 function Object:on_pause(owner, callback)
-    return listen(self, owner, "subscribe", "on_pause", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_pause", {}, callback)
 end
 
---- Subscribes to ended until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for the end of audio playback. For an explicit stop, use on_stop.
 function Object:on_ended(owner, callback)
-    return listen(self, owner, "subscribe", "on_ended", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_ended", {}, callback)
 end
 
---- Subscribes to error until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for a native object error. The event may contain errCode.
 function Object:on_error(owner, callback)
-    return listen(self, owner, "subscribe", "on_error", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_error", {}, callback)
 end
 
---- Subscribes to canplay until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for the host to report that the audio is ready to play.
 function Object:on_canplay(owner, callback)
-    return listen(self, owner, "subscribe", "on_canplay", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_canplay", {}, callback)
 end
 
---- Subscribes to stop until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for the host to report that audio was stopped.
 function Object:on_stop(owner, callback)
-    return listen(self, owner, "subscribe", "on_stop", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_stop", {}, callback)
 end
 
---- Subscribes to load until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for a native ad load event.
 function Object:on_load(owner, callback)
-    return listen(self, owner, "subscribe", "on_load", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_load", {}, callback)
 end
 
---- Subscribes to resize until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for a banner resize. The event can include width and height.
 function Object:on_resize(owner, callback)
-    return listen(self, owner, "subscribe", "on_resize", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_resize", {}, callback)
 end
 
---- Subscribes to close until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for an ad close event. The host may include isEnded.
 function Object:on_close(owner, callback)
-    return listen(self, owner, "subscribe", "on_close", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_close", {}, callback)
 end
 
---- Subscribes to tap until stop, destroy or detach. Returns an id or nil and an error.
+--- Listen for a Game Club button tap.
 function Object:on_tap(owner, callback)
-    return listen(self, owner, "subscribe", "on_tap", {}, callback)
+    return start_resource_call(self, owner, "subscribe", "on_tap", {}, callback)
 end
 
---- Releases pending work and resources for this component. Call from final.
+--- Call from final to stop this component's delivery and release its resources.
 function M.detach(self)
     for _, object in pairs(resources) do
-        if object.owner == self.__minigame_instance then release(object) end
+        if object.owner == self.__minigame_instance then release_resource(object) end
     end
     for id, entry in pairs(pending) do
-        if entry.owner == self.__minigame_instance then stop(id) end
+        if entry.owner == self.__minigame_instance then stop_delivery(id) end
     end
     content.detach(self.__minigame_instance)
     self.__minigame_instance = nil
 end
 
-local function notify(item, size)
-    local entry = pending[item.id]
-    if not entry then return end
-    if entry.stage then
-        pending[item.id] = nil
-        entry.callback(item.data, item.error, tick)
-        return
-    end
-    if item.kind ~= "event" then entry.done = true end
+local function post_component_ticket(entry, item, size)
+    if item.kind ~= "event" then entry.terminal_queued = true end
     next_ticket = next_ticket + 1
-    tickets[next_ticket] = { item = item, size = size, expires = tick + DELIVERY_SECONDS }
-    count = count + 1
-    bytes = bytes + size
+    tickets[next_ticket] = { item = item, size = size, expires = pump_time + DELIVERY_SECONDS }
+    ticket_count = ticket_count + 1
+    ticket_bytes = ticket_bytes + size
     local ok = pcall(msg.post, entry.url, message_name, { ticket = next_ticket })
-    if not ok then stop(item.id) end
+    if not ok then stop_delivery(item.id) end
 end
 
---- Forwards a pump message to the owning component. Returns true for SDK messages.
+local function route_bridge_item(item, size)
+    local entry = pending[item.id]
+    if not entry then return end
+    if entry.staging_request then
+        pending[item.id] = nil
+        entry.callback(item.data, item.error, pump_time)
+    else
+        post_component_ticket(entry, item, size)
+    end
+end
+
+--- Forward from the receiving component's on_message. Returns true for SDK messages, including expired tickets.
 function M.on_message(self, message_id, message, sender)
     if message_id ~= message_name then return false end
     local record = tickets[message.ticket]
@@ -498,30 +505,32 @@ function M.on_message(self, message_id, message, sender)
     local item = record.item
     local entry = pending[item.id]
     if not entry or entry.owner ~= self.__minigame_instance or entry.url ~= msg.url() then return true end
-    drop(message.ticket)
+    discard_ticket(message.ticket)
     if item.kind ~= "event" then pending[item.id] = nil end
     if entry.content and item.ok and not content.is_ready(entry.content, entry.owner) then
         content.release(entry.content, entry.owner)
-        item.data, item.error = nil, problem("MOUNT_UNKNOWN")
+        item.data, item.error = nil, sdk_error("MOUNT_UNKNOWN")
     end
     local ok = pcall(entry.callback, self, item.data, item.error)
     if not ok then print("[minigame] callback failed") end
     return true
 end
 
-local function batch_sizes(items)
+local function validate_poll_batch(items)
     if type(items) ~= "table" or #items > BATCH_ITEMS then return false end
     local ended, sizes, total = {}, {}, 0
-    if not fields(items, #items) then return false end
+    if not has_field_count(items, #items) then return false end
     for key = 1, #items do
         local item = items[key]
         if type(item) ~= "table" or type(item.id) ~= "number"
             or item.id < 1 or item.id % 1 ~= 0 or item.id > next_id or ended[item.id] then return false end
         local entry = pending[item.id]
-        if entry and (entry.content or entry.done or (entry.op == "request") ~= (item.kind == "result")) then return false end
+        if entry and (entry.content or entry.terminal_queued or (entry.op == "request") ~= (item.kind == "result")) then
+            return false
+        end
         if item.kind == "result" then
-            if type(item.ok) ~= "boolean" or not fields(item, 4) then return false end
-        elseif (item.kind ~= "end" and item.kind ~= "event") or not fields(item, 3) or item.ok ~= nil then
+            if type(item.ok) ~= "boolean" or not has_field_count(item, 4) then return false end
+        elseif (item.kind ~= "end" and item.kind ~= "event") or not has_field_count(item, 3) or item.ok ~= nil then
             return false
         end
         if item.kind == "end" or item.ok == false then
@@ -539,22 +548,23 @@ local function batch_sizes(items)
     return sizes
 end
 
--- Staging is internal to the resident pump. No game callback runs here.
+-- A stage reply is consumed by the pump before the native mount is submitted.
 local stage_owner = {}
-local function stage(name, complete)
-    local id, err = begin(stage_owner, "request", "content.stage", { name = name }, complete)
+local function request_archive_stage(name, complete)
+    local id, err = start_async_call(stage_owner, "request", "content.stage", { name = name }, complete)
     if id then
-        pending[id].stage = true
+        pending[id].staging_request = true
     else
-        complete(nil, err, tick)
+        complete(nil, err, pump_time)
     end
 end
 
-local function deliver_content(id, name, code)
-    if count >= DELIVERY_ITEMS or bytes + 192 > DELIVERY_BYTES then return false end
+local function post_mount_result(id, name, code)
+    if ticket_count >= DELIVERY_ITEMS or ticket_bytes + 192 > DELIVERY_BYTES then return false end
     local item = { id = id, kind = "result", ok = not code }
-    if code then item.error = problem(code) else item.data = { name = name } end
-    notify(item, 192)
+    if code then item.error = sdk_error(code) else item.data = { name = name } end
+    local entry = pending[id]
+    if entry then post_component_ticket(entry, item, 192) end
     return true
 end
 
@@ -565,44 +575,45 @@ end
 
 function M._update(dt)
     assert(pump == msg.url(), "Only the registered pump may poll")
-    tick = tick + dt
+    pump_time = pump_time + dt
     for ticket, record in pairs(tickets) do
-        if record.expires <= tick then
+        if record.expires <= pump_time then
             print("[minigame] delivery expired, check sdk.on_message")
-            stop(record.item.id)
+            stop_delivery(record.item.id)
         end
     end
-    content.update(tick, stage, deliver_content)
-    if count > DELIVERY_ITEMS - BATCH_ITEMS or bytes > DELIVERY_BYTES - BATCH_BYTES then return end
+    content.update(pump_time, request_archive_stage, post_mount_result)
+    if ticket_count > DELIVERY_ITEMS - BATCH_ITEMS or ticket_bytes > DELIVERY_BYTES - BATCH_BYTES then return end
     local active = false
     for _, entry in pairs(pending) do
-        if not entry.done and not entry.content then
+        if not entry.terminal_queued and not entry.content then
             active = true
             break
         end
     end
     if not active then return end
-    local data = send("poll")
-    local sizes = type(data) == "table" and fields(data, 1) and batch_sizes(data.items)
+    local data = call_bridge("poll")
+    local sizes = type(data) == "table" and has_field_count(data, 1) and validate_poll_batch(data.items)
     if not sizes then
-        broken("poll")
-        -- Bound failure notifications as well. Resume draining on the next update.
+        fail_protocol("poll")
+        -- Leave excess failures pending for the next update.
         for id, entry in pairs(pending) do
-            if count >= DELIVERY_ITEMS or bytes + 128 > DELIVERY_BYTES then break end
-            if not entry.done and not entry.content then
+            if ticket_count >= DELIVERY_ITEMS or ticket_bytes + 128 > DELIVERY_BYTES then break end
+            if not entry.terminal_queued and not entry.content then
                 local code = entry.op == "request" and "OUTCOME_UNKNOWN" or "PROTOCOL_ERROR"
-                notify({ kind = "end", id = id, error = problem(code) }, 128)
+                route_bridge_item({ kind = "end", id = id, error = sdk_error(code) }, 128)
             end
         end
         return
     end
-    for i, item in ipairs(data.items) do notify(item, sizes[i]) end
+    for i, item in ipairs(data.items) do route_bridge_item(item, sizes[i]) end
 end
 
 function M._shutdown()
     if pump ~= msg.url() then return end
-    for id in pairs(pending) do stop(id) end
-    for _, object in pairs(resources) do release(object) end
+    for id in pairs(pending) do stop_delivery(id) end
+    for _, object in pairs(resources) do release_resource(object) end
+    content.shutdown()
     pump = nil
 end
 

@@ -4,6 +4,13 @@ import { matches, nonempty, INVALID } from "./arguments";
 
 const pathFor = (name) => "/tmp/defold-minigame-content/" + name + ".zip";
 
+/**
+ * Manage game subpackages and ZIP staging. Lua owns mounted ZIPs and requests deletion after unmount.
+ * @param {ReturnType<typeof import("./host").preflight>} runtime Supplies the native package loader and file reader.
+ * @param {object} config Declared packages, ZIPs, text keys and timeouts from boot_config.js.
+ * @param {Function} trace Startup logger returning a timestamp and exposing now().
+ * @returns {object} Services to register on first bridge use. ZIP services require bindFiles() first.
+ */
 export function createContent(runtime, config, trace) {
   const timeout = config.startTimeoutMs;
   const loader = new PackageLoader(runtime, config, timeout, trace);
@@ -40,18 +47,26 @@ export function createContent(runtime, config, trace) {
     }
     const existing = reading.get(name);
     if (existing) {
-      existing.add(send);
-      return () => existing.delete(send);
+      existing.listeners.add(send);
+      return () => existing.detach(send);
     }
     const listeners = new Set([send]);
-    reading.set(name, listeners);
+    const operation = { listeners, detach };
+    reading.set(name, operation);
     const archive = archives.get(name);
     let timer;
-    function finish(code, data) {
-      if (reading.get(name) !== listeners) return;
+    let detachLoad;
+    function detach(listener) {
+      listeners.delete(listener);
+      if (listeners.size || reading.get(name) !== operation) return;
       reading.delete(name);
       clearTimeout(timer);
-      if (!listeners.size) return;
+      if (detachLoad) detachLoad();
+    }
+    function finish(code, data) {
+      if (reading.get(name) !== operation) return;
+      reading.delete(name);
+      clearTimeout(timer);
       if (!code) {
         try {
           const bytes = BinaryCodec.requireBytes(data);
@@ -66,8 +81,9 @@ export function createContent(runtime, config, trace) {
       }
       for (const listener of listeners) listener({ name }, code);
     }
-    request(name, (_, code) => {
-      if (code || !listeners.size) return finish(code);
+    detachLoad = request(name, (_, code) => {
+      if (reading.get(name) !== operation) return;
+      if (code) return finish(code);
       timer = setTimeout(() => finish("TIMEOUT"), timeout);
       try {
         const read = runtime.fs.readFile({
@@ -80,7 +96,7 @@ export function createContent(runtime, config, trace) {
         }
       } catch (_) { finish("HOST_ERROR"); }
     });
-    return () => listeners.delete(send);
+    return () => detach(send);
   }
 
   return {

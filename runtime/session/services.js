@@ -22,6 +22,15 @@ function options(source) {
   return result;
 }
 
+/**
+ * Build the per-session service table when Lua first uses the bridge.
+ * @param {ReturnType<typeof import("./host").preflight>} runtime Host bindings and lifecycle snapshot.
+ * @param {object} adapter Engine audio and display properties.
+ * @param {object} database IndexedDB facade, used here to report save health.
+ * @param {function(): void} markPlayable Idempotent startup callback.
+ * @param {object} config Data from boot_config.js.
+ * @returns {Map<string, import("./transport").SessionService>} Named services with their validation and cleanup.
+ */
 export function sessionMethods(runtime, adapter, database, markPlayable, config) {
   const { api, lifecycle } = runtime;
   const listeners = new Set();

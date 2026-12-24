@@ -2,7 +2,7 @@
 
 <!-- 本文件由 scripts/generate_api_docs.mjs 根据 minigame/sdk.lua 的注释生成，不要手工修改。 -->
 
-ABI 2 模块提供 16 个函数。异步受理失败返回 nil 和错误表。受理成功后在原组件调用 callback(self, result, err)。
+ABI 2 提供 16 个 Lua 函数，用于调用小游戏服务、管理组件回调和加载内容。
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -10,172 +10,174 @@ local sdk = require "minigame.sdk"
 
 用 runtime.info 检查能力。异步调用需要唯一的 pump.go，转发 on_message 并在 final 中 detach。
 
+同步查询返回数据，命令返回成功标记，失败时附错误表。异步请求和订阅受理时返回编号，失败时返回 nil 和错误表。回调在发起调用的组件中执行，签名为 callback(self, data, err)。
+
 ## 服务与组件
 
 ### `sdk.query(method, args)`
 
-同步查询已登记的服务，返回数据或 nil 和错误表。
+立即读取服务结果。false 也是有效结果，用 err 判断是否失败。
 
 ### `sdk.command(method, args)`
 
-执行同步命令，检查成功标记和错误表。
+执行同步服务命令。成功只表示命令已受理。
 
 ### `sdk.request(self, method, args, callback)`
 
-发起异步请求，返回请求编号或 nil 和错误表。
+发起一次请求，在发起请求的组件中转发 on_message 以接收结果。
 
 ### `sdk.subscribe(self, method, args, callback)`
 
-订阅服务事件，返回订阅编号或 nil 和错误表。
+在接收事件的组件中订阅。保存返回的编号，可提前停止投递。
 
 ### `sdk.stop(self, id)`
 
-由原组件停止请求或订阅，不能撤销已发生的宿主操作。
+丢弃该编号已排队的回调。宿主操作可能仍在执行。
 
 ### `sdk.load_content(self, name, callback)`
 
-获取内容并在确认挂载后回调。
+申请已声明的 ZIP，pump 确认挂载后回调。
 
 ### `sdk.unload_content(self, name)`
 
-在依赖场景卸载后释放本组件对内容的引用。
+先卸载依赖的场景，再释放本组件对 ZIP 的使用权。
 
 ### `sdk.create_audio(self, options)`
 
-创建宿主音频，src 指向包内资源。
+创建宿主音频实例。播放包内素材时，options.src 填素材路径。
 
 ### `sdk.create_banner(self, options)`
 
-创建横幅广告。
+用 options.adUnitId 和 options.style 创建横幅广告。
 
 ### `sdk.create_custom_ad(self, options)`
 
-创建自定义广告。
+用 options.adUnitId 和 options.style 创建自定义广告。
 
 ### `sdk.create_interstitial(self, options)`
 
-创建插屏广告。
+用 options.adUnitId 创建插屏广告。
 
 ### `sdk.create_splash(self, options)`
 
-创建开屏广告。
+用 options.adUnitId 创建开屏广告，需宿主支持这一广告类型。
 
 ### `sdk.create_club_button(self, options)`
 
-创建游戏圈按钮。
+创建微信游戏圈按钮，options 中传入按钮类型和布局。
 
 ### `sdk.create_club_page(self, options)`
 
-创建游戏圈页面。
+创建微信游戏圈页面管理器，加载页面时传入 openlink。
 
 ### `sdk.detach(self)`
 
-停止本组件的投递并释放资源，在 final 调用。
+在组件 final 中停止投递并释放本组件的资源。
 
 ### `sdk.on_message(self, message_id, message, sender)`
 
-在原组件转交消息并消费属于自己的票据。
+在接收组件的 on_message 里转交。SDK 消息返回 true，过期票据也会被消费。
 
 ## 宿主对象
 
-用创建时的 self 操作对象。按资源种类使用相应方法，离开场景时释放。
+把创建时的 self 传给对象方法。宿主支持的方法随资源类型而异。在 final 中调用 sdk.detach。on_* 方法返回订阅编号，可用 sdk.stop 停止投递。
 
 ### `object:destroy(owner)`
 
-由原组件销毁资源。
+释放宿主对象并清掉已排队的回调。创建组件可重复调用。
 
 ### `object:play(owner)`
 
-播放音频。
+开始播放音频。
 
 ### `object:pause(owner)`
 
-暂停音频。
+在当前位置暂停音频。
 
 ### `object:stop(owner)`
 
-停止音频。
+停止播放音频。
 
 ### `object:seek(owner, seconds)`
 
-跳转到指定秒数。
+跳转到距音频开头指定秒数的位置。
 
 ### `object:set_volume(owner, volume)`
 
-设置音量。
+设置 0 到 1 的音量。
 
 ### `object:get_volume(owner)`
 
-读取当前组件所持音频实例的音量。
+读取宿主的当前音量。0 是有效结果。
 
 ### `object:set_loop(owner, loop)`
 
-切换循环播放。
+传 true 循环播放，传 false 只播放一次。
 
 ### `object:get_style(owner)`
 
-读取样式。
+读取横幅广告、自定义广告或游戏圈按钮的布局快照。
 
 ### `object:is_show(owner)`
 
-查询可见性。
+读取自定义广告是否可见。false 是有效结果。
 
 ### `object:on_hide(owner, callback)`
 
-订阅隐藏事件。
+监听宿主发出的自定义广告隐藏事件。
 
 ### `object:hide(owner, callback)`
 
-请求隐藏。
+隐藏自定义广告时传回调。横幅、开屏和游戏圈按钮在宿主支持隐藏时同步返回。
 
 ### `object:style(owner, style)`
 
-更新样式。
+更新横幅广告、自定义广告或游戏圈按钮的指定布局字段。未传字段保留原值。
 
 ### `object:show(owner, callback)`
 
-请求显示。
+同步显示游戏圈按钮。显示广告或游戏圈页面时传回调，返回请求编号。
 
 ### `object:load(owner, openlink, callback)`
 
-加载指定链接。
+插屏或开屏用 load(owner, callback)。游戏圈页面在回调前传入 openlink。
 
 ### `object:on_play(owner, callback)`
 
-订阅播放事件。
+监听宿主报告音频已开始播放。
 
 ### `object:on_pause(owner, callback)`
 
-订阅暂停事件。
+监听宿主报告音频已暂停。
 
 ### `object:on_ended(owner, callback)`
 
-订阅自然播放结束。
+监听播放结束。主动停止对应 on_stop。
 
 ### `object:on_error(owner, callback)`
 
-订阅错误。
+监听宿主对象报错。事件可能带有 errCode。
 
 ### `object:on_canplay(owner, callback)`
 
-订阅音频可播放事件。
+监听宿主报告音频已可播放。
 
 ### `object:on_stop(owner, callback)`
 
-订阅停止事件。
+监听宿主报告音频已停止。
 
 ### `object:on_load(owner, callback)`
 
-订阅加载完成事件。
+监听宿主发出的广告加载事件。
 
 ### `object:on_resize(owner, callback)`
 
-订阅尺寸变化。
+监听横幅广告尺寸变化。事件可能带有 width 和 height。
 
 ### `object:on_close(owner, callback)`
 
-订阅关闭事件。
+监听广告关闭。宿主可能在事件中附带 isEnded。
 
 ### `object:on_tap(owner, callback)`
 
-订阅点击事件。
+监听游戏圈按钮点击。

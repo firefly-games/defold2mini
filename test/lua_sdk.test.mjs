@@ -96,7 +96,7 @@ test("ABI 2: shared GO/GUI transport through the actual session export", { skip 
     },
   });
   assertAllPassed(results, 17);
-  assert.equal(polls, 8);
+  assert.equal(polls, 9);
   assert.equal(checks, 37);
 });
 
@@ -173,7 +173,17 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
     platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
     bundleDir: ws.bundleDir, brotliQuality: 4, packageConfig, bootLayout: "main",
   });
-  const host = ws.host("wechat");
+  let holdRead = false;
+  let finishRead;
+  const host = ws.host("wechat", { extendApi(api) {
+    const fs = api.getFileSystemManager();
+    const readFile = fs.readFile.bind(fs);
+    fs.readFile = (options) => {
+      if (!holdRead || options.filePath !== "next/content.zip") return readFile(options);
+      holdRead = false;
+      finishRead = () => options.success({ data: fs.readFileSync(options.filePath) });
+    };
+  } });
   await host.require("game.js").default;
   const engine = host.gameGlobal.__sessionFixture;
   const files = engine.files;
@@ -181,6 +191,10 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
   const unlink = files.unlink;
   let retained = false;
   let immediate = 0;
+  let retainedDuringShutdown = false;
+  let lateReadDiscarded = false;
+  let stagedBeforeShutdown = false;
+  let stagedReleased = false;
   const { results } = await runLua({
     mode: "bridge", scenario: "scenario_mount.lua",
     onSignal(value) {
@@ -189,15 +203,34 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
         try { files.readFile(path); } catch (_) { immediate++; }
       }
       if (value === -2) retained = Buffer.from(files.readFile(path)).toString() === "fixture";
+      if (value === -4) retainedDuringShutdown = Buffer.from(files.readFile(path)).toString() === "fixture";
+      if (value === -5) holdRead = true;
+      if (value === -6 && finishRead) {
+        finishRead();
+        finishRead = undefined;
+        try { files.readFile(path); } catch (_) { lateReadDiscarded = true; }
+      }
+      if (value === -7 && finishRead) {
+        finishRead();
+        finishRead = undefined;
+        try { stagedBeforeShutdown = Buffer.from(files.readFile(path)).toString() === "fixture"; } catch (_) { /* assertion below */ }
+      }
+      if (value === -8) {
+        try { files.readFile(path); } catch (_) { stagedReleased = true; }
+      }
     },
     answer: (text) => engine.luaRun(text),
   });
   assertAllPassed(results, 20);
   assert.ok(retained);
+  assert.ok(retainedDuringShutdown);
+  assert.ok(lateReadDiscarded);
+  assert.ok(stagedBeforeShutdown);
+  assert.ok(stagedReleased);
   assert.equal(immediate, 2);
   assert.throws(() => files.readFile(path));
   assert.equal(host.count("loadSubpackage"), 1);
-  assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 8);
+  assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 12);
 });
 
 test("unified example exercises advertised host operations including live object methods", { skip }, async (t) => {

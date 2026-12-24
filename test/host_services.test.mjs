@@ -383,3 +383,61 @@ test("DOM dispatch snapshots additions but respects removal before delivery", (t
   window.dispatchEvent({ type: "resize" });
   assert.deepEqual(events, ["first", "first", "later"]);
 });
+
+test("canvas frame ids are cancelled by the canvas even if the host has a cancellation method", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  delete host.global.requestAnimationFrame;
+  const cancelled = [];
+  const pending = new Map();
+  const canvas = host.api.createCanvas();
+  host.global.GameGlobal.canvas = canvas;
+  canvas.requestAnimationFrame = function (callback) {
+    assert.equal(this, canvas);
+    pending.set(42, callback);
+    return 42;
+  };
+  canvas.cancelAnimationFrame = function (id) {
+    assert.equal(this, canvas);
+    cancelled.push(id);
+    pending.delete(id);
+  };
+  host.global.cancelAnimationFrame = () => { throw new Error("wrong scheduler"); };
+  const adapter = host.environment();
+  let calls = 0;
+  adapter.cancelAnimationFrame(adapter.requestAnimationFrame(() => { calls++; }));
+  for (const callback of pending.values()) callback(1);
+  assert.deepEqual(cancelled, [42]);
+  assert.equal(calls, 0);
+
+  adapter.requestAnimationFrame(() => { calls++; });
+  const queued = pending.get(42);
+  assert.equal(typeof queued, "function");
+  adapter.dispose();
+  queued(2);
+  assert.equal(calls, 0);
+});
+
+test("environment teardown closes a pending socket once and silences queued events", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  const callbacks = {};
+  let closed = 0;
+  host.api.connectSocket = () => ({
+    onOpen(fn) { callbacks.open = fn; },
+    onMessage(fn) { callbacks.message = fn; },
+    onError(fn) { callbacks.error = fn; },
+    onClose(fn) { callbacks.close = fn; },
+    close() { closed++; callbacks.close({ code: 1000 }); },
+  });
+  const env = host.environment();
+  const socket = new env.WebSocket("wss://example.test");
+  const events = [];
+  for (const name of ["open", "message", "error", "close"]) socket.addEventListener(name, () => events.push(name));
+  env.dispose();
+  env.dispose();
+  callbacks.open();
+  callbacks.message({ data: "late" });
+  callbacks.error({});
+  assert.equal(closed, 1);
+  assert.equal(socket.readyState, env.WebSocket.CLOSED);
+  assert.deepEqual(events, []);
+});

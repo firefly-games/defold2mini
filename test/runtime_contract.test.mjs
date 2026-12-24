@@ -156,3 +156,49 @@ test("tooling stays free of stateless class wrappers and default dependency chai
   assert.throws(() => dependencies("test", "function f() { return class extends A { run() {} }; }"), /nested class/);
   dependencies("test", "function f(api) { return class extends A { constructor() { super(api); } }; }");
 });
+
+const documentedEntries = {
+  "runtime/session/bootstrap.js": ["start"],
+  "runtime/session/host.js": ["preflight"],
+  "runtime/session/engine.js": ["runEngine"],
+  "runtime/session/content.js": ["createContent"],
+  "runtime/session/services.js": ["sessionMethods"],
+  "runtime/session/arguments.js": ["invoke"],
+  "runtime/session/transport.js": ["createTransport"],
+  "runtime/common/js/env/audio.js": ["createAudioHost"],
+  "runtime/common/js/env/network.js": ["createNetworkConstructors"],
+  "src/exporter/exporter.mjs": ["inspectBundle", "exportBundle"],
+  "src/exporter/publisher.mjs": ["publishPackage"],
+};
+
+function checkEntryDocs(file, source, entries) {
+  const comments = [];
+  const ast = parse(source, { sourceType: "module", ecmaVersion: 2023, onComment: comments });
+  for (const name of entries) {
+    const statement = ast.body.find((node) => node.type === "ExportNamedDeclaration" && node.declaration?.id?.name === name);
+    const at = file + " " + name;
+    assert.ok(statement, at + " is missing");
+    const doc = comments.find((comment) => comment.type === "Block" && comment.value.startsWith("*") &&
+      comment.end <= statement.start && !source.slice(comment.end, statement.start).trim());
+    assert.ok(doc, at + " requires JSDoc");
+    const paramNames = Array.from(doc.value.matchAll(/^[ \t]*\*[ \t]*@param[ \t]+\{[^\n]+\}[ \t]+\[?(\w+)(?=[ \t\]=]|$)/gm),
+      (match) => match[1]);
+    const params = statement.declaration.params.map((param) => param.type === "AssignmentPattern" ? param.left : param);
+    assert.equal(paramNames.length, params.length, at + " must document each parameter");
+    for (const [index, param] of params.entries()) {
+      if (param.type === "Identifier") assert.equal(paramNames[index], param.name, at + " parameter name");
+    }
+    assert.match(doc.value, /^[ \t]*\*[ \t]*@returns[ \t]+\{/m, at + " must document its return value");
+  }
+}
+
+test("cross-module entry points document parameters and return values", () => {
+  for (const [file, entries] of Object.entries(documentedEntries)) {
+    checkEntryDocs(file, readText(join(REPO_ROOT, file)), entries);
+  }
+
+  const input = "export function start(config) {}";
+  assert.throws(() => checkEntryDocs("fixture", input, ["start"]), /requires JSDoc/);
+  const incorrect = "/**\n * @param {object} options\n * @returns {object}\n */\n" + input;
+  assert.throws(() => checkEntryDocs("fixture", incorrect, ["start"]), /parameter name/);
+});

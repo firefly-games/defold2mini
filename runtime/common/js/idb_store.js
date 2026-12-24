@@ -204,7 +204,7 @@ function createStorageBackend(api, prefix) {
 }
 
 // The exporter resolves auto from the support matrix. Never switch stores here.
-function selectBackend({ api, fs }, { persistence }) {
+export function selectBackend({ api, fs }, { persistence }) {
   if (persistence === "fs") {
     const root = api.env && api.env.USER_DATA_PATH;
     if (typeof root === "string" && root) return createFsBackend(fs, root + "/defold-minigame/idb");
@@ -693,7 +693,7 @@ class Database {
  * Creates the object the engine sees as `indexedDB`.
  * @param {object} backend one of the backends above
  */
-function createIndexedDB(backend) {
+export function createIndexedDB(backend) {
   const databases = new Map();
   const health = { read: "unknown", write: "unknown", isolated: false };
 
@@ -788,5 +788,3 @@ function createIndexedDB(backend) {
     },
   };
 }
-
-export { createIndexedDB, selectBackend };

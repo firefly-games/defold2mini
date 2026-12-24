@@ -50,6 +50,22 @@ function valid(value, depth = 0) {
   return typeof value === "boolean" || typeof value === "string";
 }
 
+/**
+ * @typedef {object} SessionService
+ * @property {"query"|"command"|"request"|"subscribe"} op Accepted ABI operation.
+ * @property {function(object): (string|undefined|false|null)} [check] Return an error code to reject before calling the host.
+ * @property {Function} call Query and command calls receive args and limits. Queries return data.
+ *   Requests and subscriptions receive args and send(data, code) and may return a synchronous cleanup function.
+ * @property {function(): boolean} [available] Whether runtime.info should list the service.
+ * @property {function(object): string} [coalesce] Groups replaceable event snapshots by source within a subscription.
+ * @property {function(): void} [dispose] Releases resources owned by the service when the bridge closes.
+ */
+
+/**
+ * Dispatch ABI 2 messages and hold asynchronous results until Lua polls.
+ * @param {Map<string, SessionService>} methods Names and handlers for this session.
+ * @returns {{run: function(string): string, close: function(): void}} close() stops delivery and runs service cleanup.
+ */
 export function createTransport(methods) {
   const pending = new Map();
   let lastId = 0;

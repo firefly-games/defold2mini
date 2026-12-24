@@ -297,10 +297,11 @@ function printExportResult(result, logger) {
     logger.log("  2. Preview on a phone before you submit");
   }
   if (!report.engineInSupportMatrix) {
-    logger.log("  No validation record for this engine SHA.");
+    logger.log("  No validation record for this engine build.");
     return;
   }
-  const { devtoolCompile, realDevice } = platform.validation;
+  const devtoolCompile = report.engineValidation.devtool[platform.name];
+  const realDevice = report.engineValidation.realDevice[platform.name];
   if (devtoolCompile === "verified" && realDevice === "verified") {
     logger.log(`  Exports of this tool have run with ${platform.devtool} and on phones, iOS and Android.`);
     logger.log("  That was a test app: try your own game on a device before you submit.");

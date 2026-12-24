@@ -28,14 +28,6 @@ function run(argv, options = {}) {
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
-/** What the summary says about validation follows the support matrix, platform by platform. */
-function validationNote(platform) {
-  const { devtoolCompile, realDevice } = loadSupportMatrix().platformContracts[platform].validation;
-  if (devtoolCompile === "verified" && realDevice === "verified") return /have run with .* and on phones, iOS and Android/;
-  if (devtoolCompile === "verified") return /have run in the simulator of .*, and on no phone yet/;
-  return /simulated host only/;
-}
-
 test("parses flags, values, inline values, and repeatable options", () => {
   const { positional, options } = parseArguments([
     "export", "--bundle", "b", "--platform=wechat", "--engine-arg", "--a", "--engine-arg=--b", "--no-brotli",
@@ -72,7 +64,7 @@ test("export writes a project and prints the sizes and next steps", (t) => {
   assert.match(result.out, /main package\s+\d/);
   assert.match(result.out, /html5\.run\s+bridged to the minigame Lua module/);
   assert.match(result.out, /Open .* in WeChat DevTools/);
-  assert.match(result.out, validationNote("wechat"));
+  assert.match(result.out, /No validation record for this engine build/);
   assert.ok(existsSync(join(workspace.outputDir("wechat"), "game.json")));
 });
 
@@ -111,7 +103,7 @@ test("TikTok next steps name ttmg, and --json prints machine-readable output", (
   const text = run(["export", "--bundle", workspace.bundleDir, "--platform", "tiktok", "--appid", "client-key",
     "--output", workspace.outputDir("tiktok"), "--brotli-quality", "4"]);
   assert.match(text.out, /ttmg init/);
-  assert.match(text.out, validationNote("tiktok"));
+  assert.match(text.out, /No validation record for this engine build/);
   const json = run(["export", "--bundle", workspace.bundleDir, "--platform", "douyin", "--appid", "tt1",
     "--output", workspace.outputDir("douyin"), "--brotli-quality", "4", "--json"]);
   const parsed = JSON.parse(json.out);
@@ -135,12 +127,12 @@ test("inspect describes a bundle and writes nothing", (t) => {
   const result = run(["inspect", "--bundle", workspace.bundleDir]);
   assert.equal(result.code, 0);
   assert.match(result.out, /Executable\s+HelloMiniGame/);
-  assert.match(result.out, /Support matrix\s+listed/);
+  assert.match(result.out, /Support matrix\s+not listed/);
   assert.match(result.out, /Bridge\s+ABI 2, runtime schema 2/);
   assert.match(result.out, /Result\s+exportable/);
   const json = JSON.parse(run(["inspect", "--bundle", workspace.bundleDir, "--json"]).out);
   assert.equal(json.policy.ok, true);
-  assert.equal(json.inSupportMatrix, true);
+  assert.equal(json.inSupportMatrix, false);
 });
 
 test("the executable entry point works as a process", () => {

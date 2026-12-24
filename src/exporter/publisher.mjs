@@ -119,6 +119,17 @@ function measureSidecars(outputDir, existingNames, priorNames) {
   return bytes;
 }
 
+/**
+ * Publish an assembled tree under the destination lock. Restore prior managed files if publication fails.
+ * @param {object} options
+ * @param {string} options.outputDir Destination directory.
+ * @param {Map<string, Buffer|string>} options.files Paths and contents to publish.
+ * @param {object} options.manifest Metadata to include in the output ownership manifest.
+ * @param {boolean} [options.force] Allow replacing files that fail the normal ownership check.
+ * @param {string[]} [options.shared] Developer tool filenames the caller has already merged.
+ * @param {function(number): void} [options.checkSidecars] Check retained file bytes before moving any existing files.
+ * @returns {object} Manifest written to the destination.
+ */
 export function publishPackage({ outputDir, files, manifest, force = false, shared = [], checkSidecars }) {
   const leftovers = leftoverSiblings(outputDir);
   if (leftovers.length > 0) {

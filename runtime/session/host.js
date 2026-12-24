@@ -62,6 +62,15 @@ function validate(target, config) {
   }
 }
 
+/**
+ * Check the package and bind host methods before creating a canvas or attaching listeners.
+ * @param {"wechat"|"douyin"|"tiktok"} target Platform selected at export.
+ * @param {object} config Data from boot_config.js.
+ * @param {object} scope Game entry globals.
+ * @param {Function} boot Generated engine entry, checked here and called later by runEngine.
+ * @returns {object} Host bindings. The caller must call dispose() on startup failure.
+ * @throws {Error} The config or host lacks a required capability.
+ */
 export function preflight(target, config, scope, boot) {
   validate(target, config);
   const global = scope.GameGlobal || scope;
@@ -113,10 +122,12 @@ export function preflight(target, config, scope, boot) {
   const info = (name) => {
     try { return has(name) ? host[name]() : {}; } catch (_) { return {}; }
   };
+  const animationHost = [global, scope].find((candidate) =>
+    typeof candidate.requestAnimationFrame === "function" && typeof candidate.cancelAnimationFrame === "function");
   const launch = info("getLaunchOptionsSync") || {};
   const lifecycle = { launch, latest: launch, visible: true, version: 0 };
   return {
-    api, fs, global, lifecycle, platform: target,
+    api, fs, global, animationHost, lifecycle, platform: target,
     capabilities: {
       loading: has("showLoading") && has("hideLoading"),
       keyboard: has("showKeyboard") && has("hideKeyboard") && has("onKeyboardInput"),

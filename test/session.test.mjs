@@ -293,3 +293,27 @@ test("failed main releases already opened audio contexts", async (t) => {
   await assert.rejects(instance.require("game.js").default, /after audio/);
   assert.equal(instance.state.audioContexts[0].onstatechange, null);
 });
+
+
+test("startup failure cancels XHR and ignores synchronous and late callbacks", async (t) => {
+  const glue = readFakeGlue().replace("fakeEngineMain(args);", [
+    "fakeEngineMain(args);",
+    "var xhr = new XMLHttpRequest();",
+    'xhr.open("GET", "https://example.test");',
+    "xhr.onload = xhr.onerror = xhr.onabort = function () { window.lateNetwork = true; };",
+    "xhr.send();",
+    'Module.onAbort("stop during main");',
+  ].join("\n"));
+  let callbacks;
+  let aborts = 0;
+  const instance = candidate(t, "wechat", {}, { glue }).host({ extendApi(api) {
+    api.request = (options) => {
+      callbacks = options;
+      return { abort() { aborts++; options.fail({ errMsg: "aborted" }); } };
+    };
+  } });
+  await assert.rejects(instance.require("game.js").default, /stop during main/);
+  callbacks.success({ statusCode: 200, data: "late" });
+  assert.equal(aborts, 1);
+  assert.equal(instance.adapter.window.lateNetwork, undefined);
+});

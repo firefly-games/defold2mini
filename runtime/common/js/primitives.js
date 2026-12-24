@@ -14,7 +14,7 @@ const BASE64_LOOKUP = (() => {
   return table;
 })();
 
-function createLogger(tag) {
+export function createLogger(tag) {
   const prefix = `[DefoldMiniGame][${tag}]`;
   return {
     log(...args) { console.log(prefix, ...args); },
@@ -23,13 +23,13 @@ function createLogger(tag) {
   };
 }
 
-function positiveNumber(value, fallback) {
+export function positiveNumber(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : fallback;
 }
 
 // Local DOM listeners only. No application events or cross-session routing.
-class DomListeners {
+export class DomListeners {
   constructor(tag = "runtime") {
     this._tag = tag;
     this._listeners = new Map();
@@ -78,7 +78,7 @@ class DomListeners {
   }
 }
 
-const BinaryCodec = {
+export const BinaryCodec = {
   toBytes(value) {
     if (value instanceof Uint8Array) return value;
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
@@ -137,11 +137,4 @@ const BinaryCodec = {
     }
     return bytes;
   },
-};
-
-export {
-  BinaryCodec,
-  DomListeners,
-  createLogger,
-  positiveNumber,
 };

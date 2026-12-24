@@ -9,7 +9,7 @@ import { isInside, listFiles } from "../src/core/fs.mjs";
 import { loadSupportMatrix, sha256 } from "../src/core/meta.mjs";
 import { exportBundle, inspectBundle } from "../src/exporter/exporter.mjs";
 import { MANIFEST_NAME } from "../src/exporter/publisher.mjs";
-import { DEFOLD_RELEASES, DEFOLD_VERSION, DEFOLD_VERSIONS } from "./helpers/bundle_fixture.mjs";
+import { DEFOLD_RELEASES, DEFOLD_VERSION, DEFOLD_VERSIONS, readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { engineStandInWasm, moduleWithCode } from "./helpers/wasm_builder.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 
@@ -122,7 +122,8 @@ for (const platform of PLATFORMS) {
     const expected = platform === "wechat" ? [...EXPECTED_FILES, "project.private.config.json"].sort() : EXPECTED_FILES;
     assert.deepEqual(listFiles(output), expected);
     assert.equal(result.platform, platform);
-    assert.deepEqual(result.warnings, []);
+    assert.equal(result.warnings.length, 1);
+    assert.match(result.warnings[0], /verified release/);
 
     const gameJson = JSON.parse(readFileSync(join(output, "game.json"), "utf8"));
     const field = loadSupportMatrix().platformContracts[platform].subpackageField;
@@ -194,7 +195,7 @@ test("the manifest lists every file with its size and hash", (t) => {
   assert.equal(manifest.generator, "defold-minigame");
   assert.equal(manifest.platform, "wechat");
   assert.equal(manifest.engine.defoldVersion, DEFOLD_VERSION);
-  assert.equal(manifest.engine.inSupportMatrix, true);
+  assert.equal(manifest.engine.inSupportMatrix, false);
   assert.deepEqual(manifest.managed, [MANIFEST_NAME, "engine", "game.js", "game.json", "js",
     "project.config.json", "project.private.config.json"]);
   const onDisk = listFiles(output).filter((file) => file !== MANIFEST_NAME);
@@ -354,7 +355,7 @@ test("inspectBundle reports without writing", (t) => {
   const inspection = inspectBundle(workspace.bundleDir);
   assert.equal(inspection.bundle.exeName, "HelloMiniGame");
   assert.equal(inspection.policy.ok, true);
-  assert.equal(inspection.engineRecord.defoldVersion, DEFOLD_VERSION);
+  assert.equal(inspection.engineRecord, null);
   assert.deepEqual(readdirSync(workspace.root).sort(), ["bundle", "user"]);
 });
 
@@ -379,7 +380,8 @@ test("--assets copies loose files into the main package and warns about extensio
   unlinkSync(join(assets, "notes.psd"));
   const again = workspace.export("tiktok", { assetsDir: assets });
   assert.deepEqual(listFiles(join(output, "assets")), ["audio/bgm.mp3", "share.png"]);
-  assert.deepEqual(again.warnings, []);
+  assert.equal(again.warnings.length, 1);
+  assert.match(again.warnings[0], /verified release/);
 
   assert.throws(() => workspace.export("tiktok", { assetsDir: join(workspace.root, "nope") }), /assets directory does not exist/);
   assert.throws(() => workspace.export("tiktok", { assetsDir: output }), /must not contain one another/);
@@ -397,9 +399,10 @@ for (const defoldVersion of DEFOLD_VERSIONS) {
     assert.equal(result.report.engineModule.loaderGeneration, generation);
     assert.equal(result.manifest.engine.loaderGeneration, generation);
     assert.equal(result.manifest.engine.defoldVersion, defoldVersion);
-    assert.equal(result.manifest.engine.inSupportMatrix, true);
+    assert.equal(result.manifest.engine.inSupportMatrix, false);
     assert.equal(bootConfig(workspace.outputDir("wechat")).loaderGeneration, generation);
-    assert.deepEqual(result.warnings, []);
+    assert.equal(result.warnings.length, 1);
+    assert.match(result.warnings[0], /verified release/);
     const engine = readFileSync(join(workspace.outputDir("wechat"), "js/defold_engine.js"), "utf8");
     assert.ok(engine.includes(`generation: "${generation}"`));
   });
@@ -414,7 +417,7 @@ test("the developer tool's project files keep what the tool wrote into them", (t
 
   // Douyin's developer tool writes the file again, on one line, when it opens the project.
   writeFileSync(file, JSON.stringify(written));
-  assert.deepEqual(workspace.export("douyin").warnings, []);
+  assert.equal(workspace.export("douyin").warnings.length, 1);
 
   // Every developer tool stores what is changed in its project settings there.
   writeFileSync(file, JSON.stringify({
@@ -609,6 +612,20 @@ test("subpackages count towards the total limit and warn about extensions hosts 
   );
 });
 
+test("TikTok's ordinary subpackage can exceed the independent subpackage limit", (t) => {
+  const workspace = makeWorkspace(t);
+  const assets = join(workspace.root, "levels");
+  mkdirSync(assets);
+  const bytes = 5 * 1024 * 1024;
+  writeFileSync(join(assets, "scene.txt"), Buffer.alloc(bytes, 0x20));
+  const { outputDir, sizes } = workspace.export("tiktok", { subpackages: [{ name: "levels", dir: assets }] });
+  const game = JSON.parse(readFileSync(join(outputDir, "game.json"), "utf8"));
+  assert.deepEqual(game.subpackages.find(({ name }) => name === "levels"), { root: "levels/", name: "levels" });
+  assert.ok(existsSync(join(outputDir, "levels/game.js")));
+  assert.ok(sizes.subpackages.levels > bytes);
+  assert.ok(sizes.total >= sizes.main + sizes.subpackages.levels);
+});
+
 test("the project's html5.max_pixel_ratio is the default cap; the command line overrides it", (t) => {
   const projectCap = makeWorkspace(t, { defoldVersion: DEFOLD_VERSION, highDpi: true, minPixelRatio: 1.5, maxPixelRatio: 3 });
   projectCap.export("wechat");
@@ -685,5 +702,39 @@ test("a different platform cannot retire WeChat private project settings", (t) =
   for (const force of [false, true]) {
     assert.throws(() => ws.export("douyin", { outputDir, force }), /different platform/);
     assert.equal(readFileSync(path, "utf8"), privateSettings);
+  }
+});
+
+test("a release record requires both engine fingerprints", (t) => {
+  const matrix = loadSupportMatrix();
+  const engines = matrix.engines;
+  const engineSha1 = DEFOLD_RELEASES[DEFOLD_VERSION].sdkSha1;
+  const recorded = engines.find((record) => record.engineSha1 === engineSha1);
+  assert.ok(recorded);
+  const wasm = engineStandInWasm();
+  const glue = readFakeGlue();
+  const record = { ...recorded, wasmSha256: sha256(wasm), glueSha256: sha256(glue) };
+  matrix.engines = [record];
+  t.after(() => { matrix.engines = engines; });
+
+  const release = makeWorkspace(t, { wasm, glue });
+  assert.equal(inspectBundle(release.bundleDir).engineRecord, record);
+  const verified = release.export("wechat");
+  assert.equal(verified.report.engineVariant, "release");
+  assert.equal(verified.manifest.engine.inSupportMatrix, true);
+
+  const mismatches = [
+    { wasm: engineStandInWasm({ initialPages: 2 }), glue },
+    { wasm, glue: glue + "\n// Different build.\n" },
+  ];
+  for (const bundle of mismatches) {
+    const workspace = makeWorkspace(t, bundle);
+    const inspection = inspectBundle(workspace.bundleDir);
+    assert.equal(inspection.bundle.dmloader.engineSdkSha1, engineSha1);
+    assert.equal(inspection.engineRecord, null);
+    const result = workspace.export("wechat");
+    assert.equal(result.report.engineInSupportMatrix, false);
+    assert.equal(result.manifest.engine.inSupportMatrix, false);
+    assert.ok(result.warnings.some((message) => /WASM binary.*verified release/.test(message)));
   }
 });

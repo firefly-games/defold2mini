@@ -1,5 +1,5 @@
 /** Tracks downloaded and executed game subpackages for this process. */
-class PackageLoader {
+export class PackageLoader {
   constructor(runtime, config, timeout, trace) {
     this._api = runtime.api;
     this._timeout = timeout;
@@ -183,5 +183,3 @@ class PackageLoader {
     }
   }
 }
-
-export { PackageLoader };

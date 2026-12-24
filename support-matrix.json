@@ -84,6 +84,8 @@
       "engineSha1": "6e41e89fcfe6b560631b4387edbe3740c398f73c",
       "loaderGeneration": "session",
       "variant": "release",
+      "wasmSha256": "17c7d105292d21581cab33d51e0233c0d1f4788ed1821d8c5807102cd64835a2",
+      "glueSha256": "3b33f805b3efe699a51d7a348822ae6a40ef58832ceb2f50b6717d2fe77716ea",
       "architecture": "wasm-web",
       "analysedOn": "2026-12-23",
       "wasm": {

@@ -38,6 +38,11 @@ function registerPayment(methods, api, platform) {
   });
 }
 
+/**
+ * Register rewarded ads and payments. The service retains native attempt state after Lua stops waiting.
+ * @param {Map<string, import("./transport").SessionService>} methods Session method table.
+ * @param {object} runtime Bound host methods and platform policies for ads and payments.
+ */
 export function registerTransactions(methods, { api, platform }) {
   registerPayment(methods, api, platform);
   if (!api.createRewardedVideoAd) return;

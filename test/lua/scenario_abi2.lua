@@ -53,6 +53,8 @@ return function()
         hits = hits + 1
         sdk.detach(self)
     end))
+    update()
+    check_equal("empty poll with an active subscription posts nothing", #messages, 0)
     sleep(-1)
     update()
     flush(gui)

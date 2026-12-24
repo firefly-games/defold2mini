@@ -182,6 +182,19 @@ function configureEngine(dm, { runtime, config, adapter, trace }, state, finish)
   };
 }
 
+/**
+ * Feed the local archive to Defold and wait for its runtime and storage signals before main.
+ * @param {object} options
+ * @param {ReturnType<typeof import("./host").preflight>} options.runtime Validated host bindings.
+ * @param {object} options.config Data from boot_config.js.
+ * @param {object} options.adapter Browser bindings for this engine.
+ * @param {function(object): void} options.boot Generated engine entry.
+ * @param {Function} options.trace Startup logger returning a timestamp and exposing now().
+ * @param {{name: string, data: Uint8Array}[]} options.files Archive files in loader order.
+ * @param {function(string): string} options.runScript ABI entry used by html5.run.
+ * @param {?ReturnType<typeof import("./content").createContent>} options.content Optional package services.
+ * @returns {Promise<void>} Rejects if boot fails or the engine does not reach main before the timeout.
+ */
 export function runEngine(options) {
   const { runtime, config, adapter, boot, trace, files, runScript, content } = options;
   return new Promise((resolve, reject) => {

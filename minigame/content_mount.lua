@@ -114,6 +114,19 @@ function M.detach(owner)
     end
 end
 
+-- The pump has already stopped any requested JS stage. A native mount
+-- cannot be cancelled here. Its completion callback owns the final cleanup.
+function M.shutdown()
+    for _, record in pairs(records) do
+        for owner in pairs(record.users) do
+            record.users[owner] = nil
+        end
+        if record.state == "staging" then record.state = "deleting" end
+        local ok, code = cleanup(record)
+        if not ok then print("[minigame] ZIP release failed: " .. code) end
+    end
+end
+
 function M.update(now, stage, deliver)
     for name, record in pairs(records) do
         if record.state == "queued" then

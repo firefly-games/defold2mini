@@ -58,7 +58,7 @@ Exit codes: `0` success, `1` export refused (reason + hint), `2` CLI usage error
 |---|---|---|
 | `--name` | bundle executable name | Project name in the developer tool |
 | `--orientation` | `auto` | `portrait`, `landscape`, or `auto` (from `display.width`/`height`) |
-| `--heap-size <MB>` | project `html5.heap_size` | Initial WASM heap (32–2048 MB) |
+| `--heap-size <MB>` | project `html5.heap_size` | Initial WASM heap (32–2048 MiB) |
 | `--pixel-ratio <auto\|n>` | `auto` | Canvas pixel ratio (`auto` uses device ratio when `display.high_dpi` is set, else `1`) |
 | `--max-pixel-ratio <n>` | project `html5.max_pixel_ratio`, else `2` | Cap for automatic pixel ratio |
 | `--engine-audio <auto\|on\|off>` | `auto` | Engine Web Audio mixer (`auto` disables on TikTok) |
@@ -172,7 +172,7 @@ Exports enforce main and total limits before publishing:
 | `--assets` files | main package | depends on game |
 | `--subpackage` files | dedicated subpackages | depends on game |
 
-Game archives cannot load from a CDN. To stay under the total limit, compress textures, drop unused assets, or split content with Defold Live Update (untested) / WeChat content archives below. Set `html5.heap_size` to what your game actually needs (default 256 MB is heavy for WeChat iOS's 1–1.4 GB limit and low-end phones).
+Keep the base game archive in the package. Compress textures, remove unused assets and deliver optional content as WeChat content archives when needed. Set `html5.heap_size` against the heaviest scene and profile cold start, steady play and scene exit on target devices. See the [WeChat performance checklist](https://github.com/firefly-games/defold2mini/blob/main/docs/WECHAT_PERFORMANCE_zh.md).
 
 ### Your own subpackages
 

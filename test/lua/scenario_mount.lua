@@ -76,13 +76,13 @@ return function()
         current = key
         return sdk.unload_content(owners[key], "next")
     end
-    local function complete(ok, visible)
+    local function complete(ok, visible, should_update)
         local fn = callback
         callback = nil
         mounted = visible
         fn(nil, name, uri, ok and 0 or -1)
         fn(nil, name, uri, -1)
-        update()
+        if should_update ~= false then update() end
     end
     local function wait_submit()
         until_true(function() return callback ~= nil end)
@@ -167,6 +167,48 @@ return function()
     sdk.detach(owners.a)
     complete(true, true)
     check("detached waiter never receives late completion", not mounted and #events == 0)
+
+    assert(acquire("a"))
+    wait_submit()
+    complete(true, true)
+    check_equal("success was delivered before shutdown", table.remove(events), "a:next")
     current = "pump"
     sdk._shutdown()
+    check("pump shutdown releases delivered mount", not mounted)
+    sdk._attach()
+
+    assert(acquire("a"))
+    current = "pump"
+    sleep(-5)
+    sdk._update(0)
+    sdk._shutdown()
+    sleep(-6)
+    sdk._attach()
+    assert(acquire("b"))
+    wait_submit()
+    complete(true, true)
+    check_equal("new pump can stage the same ZIP", table.remove(events), "b:next")
+    current = "pump"
+    sdk._shutdown()
+    check("no cancelled waiter receives a result", #events == 0 and not mounted)
+
+    sdk._attach()
+    assert(acquire("a"))
+    current = "pump"
+    local submitted = adds
+    sleep(-5)
+    sdk._update(0)
+    sleep(-7)
+    sdk._shutdown()
+    sleep(-8)
+    check("unpolled ZIP reply did not submit a mount", adds == submitted and #events == 0)
+
+    sdk._attach()
+    assert(acquire("a"))
+    wait_submit()
+    current = "pump"
+    sdk._shutdown()
+    sleep(-4)
+    complete(true, true, false)
+    check("accepted native mount cleans up after pump shutdown", not mounted and #events == 0)
 end

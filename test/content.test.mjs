@@ -294,3 +294,23 @@ test("only declared text assets of active packages can be queried by key", async
   assert.throws(() => ws.export("wechat", { packageConfig: config }), /text asset/);
   assert.throws(() => ws.export("tiktok", { packageConfig: config }), /TikTok/);
 });
+
+test("the last stopped ZIP read frees the slot before the old callback returns", async (t) => {
+  const reads = [];
+  const { host, engine, request, call, poll } = await start(project(t, "main"), (api) => {
+    api.getFileSystemManager().readFile = (args) => { reads.push(args); };
+  });
+  assert.ok(request("content.stage").ok);
+  await host.settle();
+  assert.equal(reads.length, 1);
+  assert.ok(call({ op: "stop", id: 1 }).ok);
+  assert.ok(request("content.stage").ok);
+  await host.settle();
+  assert.equal(reads.length, 2);
+  reads[0].success({ data: bytes });
+  assert.deepEqual(poll(), []);
+  assert.throws(() => engine.files.readFile(path));
+  reads[1].success({ data: bytes });
+  assert.ok(poll()[0].ok);
+  assert.deepEqual(Buffer.from(engine.files.readFile(path)), bytes);
+});

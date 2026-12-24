@@ -5,8 +5,9 @@
 import { BinaryCodec, DomListeners } from "../primitives";
 
 class MiniGameXMLHttpRequest {
-  constructor(api) {
+  constructor(api, network) {
     this._api = api;
+    this._network = network;
     this.readyState = 0;
     this.status = 0;
     this.statusText = "";
@@ -27,11 +28,7 @@ class MiniGameXMLHttpRequest {
   }
 
   open(method, url) {
-    // abort() may synchronously invoke the old request's fail callback.
-    this._seq += 1;
-    if (this._task && !this._done) {
-      try { if (typeof this._task.abort === "function") this._task.abort(); } catch (_) { /* ignore */ }
-    }
+    this._cancelRequest();
     this._method = String(method || "GET").toUpperCase();
     this._url = String(url);
     this.responseURL = this._url;
@@ -73,6 +70,7 @@ class MiniGameXMLHttpRequest {
   overrideMimeType() {}
 
   send(body) {
+    if (this._network.disposed) throw new Error("Network disposed");
     if (typeof this._api.request !== "function") {
       this._finish(0, "request is not supported by this host", null, "error");
       return;
@@ -104,19 +102,30 @@ class MiniGameXMLHttpRequest {
     const data = BinaryCodec.toArrayBuffer(body);
     if (data !== undefined) options.data = data;
     if (this.timeout > 0) options.timeout = this.timeout;
+    this._network.requests.add(this);
     try {
       const task = this._api.request(options);
       if (seq === this._seq && !this._done) this._task = task || null;
+      else if (seq !== this._seq && task && typeof task.abort === "function") task.abort();
     } catch (error) {
       if (seq !== this._seq) return;
       this._finish(0, String((error && error.message) || error), null, "error");
     }
   }
 
+  _cancelRequest() {
+    // Invalidate callbacks before abort(), which may call fail synchronously.
+    this._seq += 1;
+    this._done = true;
+    this._network.requests.delete(this);
+    const task = this._task;
+    this._task = null;
+    try { if (task && typeof task.abort === "function") task.abort(); } catch (_) { /* callbacks are already inert */ }
+  }
+
   abort() {
     if (this._done) return;
-    this._done = true;
-    try { if (this._task && typeof this._task.abort === "function") this._task.abort(); } catch (_) { /* ignore */ }
+    this._cancelRequest();
     const seq = this._seq;
     this.readyState = 0;
     this._fire("abort");
@@ -128,6 +137,7 @@ class MiniGameXMLHttpRequest {
     this._done = true;
     const seq = this._seq;
     this._task = null;
+    this._network.requests.delete(this);
     this.status = status;
     this.statusText = statusText;
     if (eventName === "load") {
@@ -158,7 +168,9 @@ MiniGameXMLHttpRequest.LOADING = 3;
 MiniGameXMLHttpRequest.DONE = 4;
 
 class MiniGameWebSocket {
-  constructor(api, url, protocols) {
+  constructor(api, network, url, protocols) {
+    if (network.disposed) throw new Error("Network disposed");
+    this._network = network;
     this.url = String(url);
     this.readyState = 0;
     this.binaryType = "arraybuffer";
@@ -174,6 +186,7 @@ class MiniGameWebSocket {
     if (!this._task) {
       throw new Error("connectSocket did not return a socket task");
     }
+    network.sockets.add(this);
     this._task.onOpen(() => {
       if (this.readyState !== MiniGameWebSocket.CONNECTING) return;
       this.readyState = MiniGameWebSocket.OPEN;
@@ -189,8 +202,17 @@ class MiniGameWebSocket {
     this._task.onClose((res) => {
       if (this.readyState === MiniGameWebSocket.CLOSED) return;
       this.readyState = MiniGameWebSocket.CLOSED;
+      network.sockets.delete(this);
       this._fire("close", { code: (res && res.code) || 1000, reason: (res && res.reason) || "", wasClean: true });
     });
+  }
+
+  _dispose() {
+    this._network.sockets.delete(this);
+    if (this.readyState === MiniGameWebSocket.CLOSED) return;
+    const closing = this.readyState === MiniGameWebSocket.CLOSING;
+    this.readyState = MiniGameWebSocket.CLOSED;
+    try { if (!closing) this._task.close({ code: 1000 }); } catch (_) { /* callbacks are already inert */ }
   }
 
   send(data) {
@@ -223,13 +245,24 @@ MiniGameWebSocket.OPEN = 1;
 MiniGameWebSocket.CLOSING = 2;
 MiniGameWebSocket.CLOSED = 3;
 
-// Defold constructs these without a host argument. Bind only the receiver here.
+/**
+ * Bind Defold's browser constructors to this environment's host APIs.
+ * @param {object} api Preflight bindings for request and connectSocket.
+ * @returns {{XMLHttpRequest: Function, WebSocket: Function, dispose: function(): void}} Browser constructors and their shared network teardown.
+ */
 export function createNetworkConstructors(api) {
+  const network = { disposed: false, requests: new Set(), sockets: new Set() };
   class XMLHttpRequest extends MiniGameXMLHttpRequest {
-    constructor() { super(api); }
+    constructor() { super(api, network); }
   }
   class WebSocket extends MiniGameWebSocket {
-    constructor(url, protocols) { super(api, url, protocols); }
+    constructor(url, protocols) { super(api, network, url, protocols); }
   }
-  return { XMLHttpRequest, WebSocket };
+  function dispose() {
+    if (network.disposed) return;
+    network.disposed = true;
+    for (const request of network.requests) request._cancelRequest();
+    for (const socket of network.sockets) socket._dispose();
+  }
+  return { XMLHttpRequest, WebSocket, dispose };
 }

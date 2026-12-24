@@ -109,6 +109,8 @@ test("validation levels use the agreed words, and a tier is not ahead of its evi
     }
   }
   for (const engine of matrix.engines) {
+    assert.match(engine.wasmSha256, /^[a-f0-9]{64}$/);
+    assert.match(engine.glueSha256, /^[a-f0-9]{64}$/);
     assert.deepEqual(
       Object.keys(engine.validation).sort(),
       ["devtool", "realDevice", "staticContract", "wasmFeatureScan"],

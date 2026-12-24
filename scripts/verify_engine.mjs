@@ -122,6 +122,8 @@ async function main() {
       defoldVersion: version,
       engineSha1: sha1,
       variant: "release",
+      wasmSha256: inspection.wasmSha256,
+      glueSha256: inspection.glueSha256,
       architecture: "wasm-web",
       analysedOn: new Date().toISOString().slice(0, 10),
       wasm: {

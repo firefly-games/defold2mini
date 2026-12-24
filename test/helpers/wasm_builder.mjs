@@ -66,14 +66,14 @@ export function moduleBytes(sections) {
  * The engine stand-in: imports its memory and one host function from module
  * `a` (like a Defold release build) and exports `run(x) = host(x) + 1`.
  */
-export function engineStandInWasm({ shared = false, memory64 = false } = {}) {
+export function engineStandInWasm({ shared = false, memory64 = false, initialPages = 1 } = {}) {
   let flags = 0x01;
   if (shared) flags |= 0x02;
   if (memory64) flags |= 0x04;
   return moduleBytes([
     section(1, vec([funcType([I32], [I32])])),
     section(2, vec([
-      [...name("a"), ...name("a"), 0x02, flags, ...uleb(1), ...uleb(32768)],
+      [...name("a"), ...name("a"), 0x02, flags, ...uleb(initialPages), ...uleb(32768)],
       [...name("a"), ...name("b"), 0x00, ...uleb(0)],
     ])),
     section(3, vec([[...uleb(0)]])),

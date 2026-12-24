@@ -9,6 +9,14 @@ import { preflight } from "./host";
 
 let task;
 
+/**
+ * Start the exported game once. Later calls share the same promise, even after failure.
+ * @param {"wechat"|"douyin"|"tiktok"} target Platform selected at export.
+ * @param {object} config Data from boot_config.js.
+ * @param {object} scope Game entry globals used to find the native APIs.
+ * @param {function(object): void} boot Entry point from the generated engine module.
+ * @returns {Promise<{state: string, platform: string, storage: object}>} Resolves after main returns.
+ */
 export function start(target, config, scope, boot) {
   if (!task) task = Promise.resolve().then(() => launch(target, config, scope, boot));
   return task;
@@ -66,7 +74,7 @@ async function launch(target, config, scope, boot) {
     return Object.freeze({ state: "running", platform: target, get storage() { return database.health; } });
   } catch (error) {
     if (bridge) bridge.close();
-    if (adapter) adapter.closeAudio();
+    if (adapter) adapter.dispose();
     runtime.dispose();
     trace("startup_failed");
     throw error;

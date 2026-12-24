@@ -13,7 +13,16 @@ export function matches(args, required, optional = {}) {
       (Object.prototype.hasOwnProperty.call(optional, key) && optional[key](args[key])));
 }
 
-// Only for callback APIs. Promise and callback completion may both fire.
+/**
+ * Accept the first callback, promise settlement or timeout from a host operation.
+ * @param {Function} call Host method already bound to its receiver.
+ * @param {object} args Arguments forwarded with success and fail callbacks attached.
+ * @param {Function} send Enqueue the terminal result or its ABI error code.
+ * @param {Function} [project] Select the allowed fields from a successful response.
+ * @param {string} [failure] Error code used for a host failure.
+ * @param {number} [timeoutMs] Maximum time to wait for delivery, in milliseconds.
+ * @returns {function(): void} Stops delivery and clears the timer. Native work may continue.
+ */
 export function invoke(call, args, send, project = () => ({}), failure = "HOST_ERROR", timeoutMs = 30000) {
   let waiting = true;
   const timer = setTimeout(() => finish(null, failure === "OUTCOME_UNKNOWN" ? failure : "TIMEOUT"), timeoutMs);

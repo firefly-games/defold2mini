@@ -2,6 +2,8 @@
 
 当前候选 v0.5.0，使用[统一测试工程](../example/README.md)和[能力复核记录](CAPABILITIES_zh.md)。历史修订提交 `9733dfc`。见[修订复核与回归](FINAL_REVIEW_zh.md)及[上一轮统一验收记录](ACCEPTANCE_REPORT_zh.md)。**真机和发布待验**。前序阶段记录只作回归线索。最终在同一冻结提交的完整产物上执行，不能沿用旧运行时的 verified。按[工程规范](ENGINEERING_zh.md)和[发布流程](RELEASING.md)逐行保存证据。
 
+本轮修复与剩余项目见[设计跟进清单](DESIGN_FOLLOWUPS_zh.md)。微信发布前的 CPU、内存及冷启动数据按[性能验收方案](WECHAT_PERFORMANCE_zh.md)留证。
+
 ## 平台进度
 
 | 环境 | 微信 | 抖音 | TikTok Native |
