@@ -75,7 +75,7 @@ export function registerTransactions(methods, { api, platform }) {
     if (!matches(args, { adUnitId: nonempty })) return INVALID;
     if (active || settling) return "BUSY";
     if (ad && unit !== args.adUnitId && platform === "douyin") return "UNSUPPORTED";
-    if (ad && unit !== args.adUnitId && !ad.offClose) return "BUSY";
+    if (ad && unit !== args.adUnitId && onClose && !ad.offClose) return "BUSY";
   }
   function prepare(adUnitId) {
     if (ad && unit !== adUnitId) dispose();
@@ -100,7 +100,10 @@ export function registerTransactions(methods, { api, platform }) {
         clearTimeout(attempt.timer);
         if (attempt.send) attempt.send({ loaded: true }, code);
       };
-      attempt.timer = setTimeout(() => done("TIMEOUT"), 30000);
+      // Timing out delivery cannot cancel a native preload.
+      attempt.timer = setTimeout(() => {
+        if (active === attempt && attempt.send) attempt.send(null, "TIMEOUT");
+      }, 30000);
       try {
         const task = ad.load();
         if (task && typeof task.then === "function") task.then(() => done(), () => done("HOST_ERROR"));

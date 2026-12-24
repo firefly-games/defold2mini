@@ -1,3 +1,4 @@
+import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
@@ -284,4 +285,11 @@ test("session: Promise-only engine subpackage completion starts main once", asyn
     api.loadSubpackage = ({ name }) => new Promise((success, fail) => load({ name, success, fail }));
   } }));
   assert.equal(engine.mainCalled, 1);
+});
+
+test("failed main releases already opened audio contexts", async (t) => {
+  const glue = readFakeGlue().replace("fakeEngineMain(args);", 'fakeEngineMain(args); throw new Error("after audio");');
+  const instance = candidate(t, "wechat", {}, { glue }).host();
+  await assert.rejects(instance.require("game.js").default, /after audio/);
+  assert.equal(instance.state.audioContexts[0].onstatechange, null);
 });

@@ -256,6 +256,8 @@ test("example collection rejects timer-only completion, incomplete ZIP and faile
   }
   result.log += "[apitest] done pass=5 fail=0 skip=0 info=0 total=10";
   verifyExample(result);
+  assert.throws(() => verifyExample({ ...result, log: result.log.replaceAll("=5 ", "=6 ") }), /automatic/);
+  assert.throws(() => verifyExample({ ...result, log: result.log + "\n[apitest] pass extra ok" }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log.replace("fail=0", "fail=1") }));
   assert.throws(() => verifyExample({ ...result, log: result.log + result.log }));
 });

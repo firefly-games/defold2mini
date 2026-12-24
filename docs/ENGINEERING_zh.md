@@ -28,6 +28,8 @@
 
 ## 3. 本地检查
 
+新增公开 SDK 或宿主能力须同步补根工程的可操作入口、错误反馈及验证方式。执行 [SDK 入口检查](../test/abi2_integration.test.mjs)和 [Lua 宿主联测](../test/lua_sdk.test.mjs)。联测需安装 LuaJIT 或 Lua 5.1，验收设置 REQUIRE_LUA=1 和 LUAC51。检查授权前置、手动触发与可自动回放的边界，不能用服务名出现次数证明行为通过。缺少配置的能力明确标注未验。
+
 纯设计变更核对 Markdown 路径、锚点、示例、跨文档一致性和差异范围。新文件加入暂存区后执行 `git diff --cached --check`。涉及站点输入或生成件时同时检查对应输出。
 
 实施阶段按 `package.json` 使用 Node ≥ 22.12.0。首次或锁文件变化时安装依赖。当前候选版另跑 npm run verify:consumer 和整包回退，见 [M5](M5_zh.md)。
@@ -36,7 +38,7 @@
 git status --short --branch
 node --version
 npm ci
-node --test test/bridge.test.mjs test/lua_sdk.test.mjs test/host_boot.test.mjs
+node --test test/transport.test.mjs test/lua_sdk.test.mjs test/host_boot.test.mjs
 npm run check
 git diff --check
 ```

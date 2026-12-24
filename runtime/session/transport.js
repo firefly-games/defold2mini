@@ -83,24 +83,28 @@ export function createTransport(methods) {
       : { kind: "result", id, ok: false, error: error(reason) };
     let text;
     let source;
+    let previous = -1;
     try {
       if (!code && !valid(data, 4)) code = "HOST_ERROR";
       if (stream && !code && entry.coalesce) {
         source = entry.coalesce(data);
-        const index = queue.findIndex((item) => item.id === id && item.source === source);
-        if (index >= 0) used -= queue.splice(index, 1)[0].size;
+        previous = queue.findIndex((item) => item.id === id && item.source === source);
       }
       text = JSON.stringify(code ? failed(code) : stream
         ? { kind: "event", id, data } : { kind: "result", id, ok: true, data });
       const size = bytes(text);
+      const replaced = previous >= 0 ? queue[previous].size : 0;
       if (size > limits.resultBytes) code = "TOO_LARGE";
-      else if (queue.length + pending.size + Number(stream) > limits.queueItems ||
-          used + size + (pending.size - Number(!stream)) * terminalBytes > limits.queueBytes) {
+      else if (queue.length + pending.size + Number(stream && previous < 0) > limits.queueItems ||
+          used - replaced + size + (pending.size - Number(!stream)) * terminalBytes > limits.queueBytes) {
+        // Progress is a snapshot. Keep the prior sample and subscription under pressure.
+        if (stream && entry.coalesce && !code) return;
         code = "BUSY";
       }
     } catch (_) { code = "HOST_ERROR"; }
     if (code) text = JSON.stringify(failed(code));
     const size = bytes(text);
+    if (!code && previous >= 0) used -= queue.splice(previous, 1)[0].size;
     queue.push({ id, text, size, source });
     used += size;
     if (code || !stream) remove(id);

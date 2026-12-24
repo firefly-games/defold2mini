@@ -205,7 +205,9 @@ export function verifyExample({ summary, frames, log }) {
   }
   const planned = log.match(/\[apitest\] start tests=(\d+) platform=wechat/);
   const done = log.match(/\[apitest\] done pass=(\d+) fail=0 skip=0 info=0 /);
-  if (!planned || !done || planned[1] !== done[1] || !once("[apitest] done ") ||
+  const passes = Array.from(log.matchAll(/\[apitest\] pass (\S+) /g), (match) => match[1]);
+  if (!planned || !done || !once("[apitest] start ") || planned.index >= done.index ||
+      passes.length !== Number(planned[1]) || new Set(passes).size !== passes.length || planned[1] !== done[1] || !once("[apitest] done ") ||
       log.includes("[apitest] fail ") ||
       !["delivery", "package.load", "subpackage_read", "load_content", "unload_content"]
         .every((id) => once("[apitest] pass " + id + " "))) {

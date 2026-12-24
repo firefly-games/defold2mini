@@ -9,7 +9,7 @@
 import { EventBus, createLogger, positiveNumber } from "./primitives";
 import { CanvasHost, createWebGLConstructors } from "./env/canvas";
 import { KeyboardBridge, TouchInputBridge, createBaseEvent } from "./env/input";
-import { AudioHost } from "./env/audio";
+import { createAudioHost } from "./env/audio";
 import { createNetworkConstructors } from "./env/network";
 import {
   MiniGameBlob,
@@ -60,7 +60,7 @@ class BrowserEnvironment {
     this.XMLHttpRequest = XMLHttpRequest;
     this.WebSocket = WebSocket;
 
-    this.audio = new AudioHost({
+    this.audio = createAudioHost({
       api: this._api,
       platform: this._platform,
       capabilities: runtime.capabilities,
@@ -280,6 +280,7 @@ class BrowserEnvironment {
       pixelRatio: this.canvasHost.pixelRatio,
       hostPixelRatio: this.canvasHost.hostPixelRatio,
       engineAudio: this.audio.enabled,
+      closeAudio: this.audio.closeAll,
       keyboard: this.keyboard,
       getViewport: () => this.canvasHost.getViewport(),
       setIndexedDB: (indexedDB) => { this.window.indexedDB = indexedDB; },

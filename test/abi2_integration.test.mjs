@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 
 const root = new URL("../example/", import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), "utf8");
@@ -24,4 +25,15 @@ test("Unified example registers one pump and forwards all async callbacks", () =
   assert.throws(() => check(collection + collection, scripts), /exactly one pump/);
   const broken = read("pause/observer.script").replace("sdk.on_message", "missing");
   assert.throws(() => check(collection, [["observer", broken]]), /must forward/);
+});
+
+test("every public SDK function and package service has a unified example entry", () => {
+  const sources = readdirSync(root, { recursive: true }).filter((file) => /\.(lua|script|gui_script)$/.test(file))
+    .map(read).join("\n").replace(/--[^\n]*/g, "");
+  for (const { functions } of readLuaApi().groups) {
+    for (const { name } of functions) assert.match(sources, new RegExp("\\bsdk\\." + name + "\\b"), name);
+  }
+  for (const action of ["list", "status", "progress", "prefetch", "load", "text"]) {
+    assert.ok(sources.includes('"package.' + action + '"'), action);
+  }
 });

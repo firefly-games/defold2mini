@@ -15,7 +15,7 @@
 | set_share_content、share | share.configure / direct。菜单、复制、主动分享分开检测 |
 | create_rewarded_video_ad | ads.rewarded.load / show 由服务持有同一广告位。预加载与展示互斥，预加载不触发展示或结算。展示等待明确关闭。资源随服务收尾，业务 stop 不强制解锁 |
 | create_interstitial_ad、create_banner_ad、create_custom_ad、create_splash_ad | sdk.create_interstitial / create_banner / create_custom_ad / create_splash。加载、展示、样式和事件依对象类型与平台能力开放 |
-| create_game_club_button、get_game_club_data、create_page_manager、request_payment | sdk.create_club_button、club.data、sdk.create_club_page 和 payment.request。仅检测支付能力，订单另接沙箱与业务服务端 |
+| create_game_club_button、get_game_club_data、create_page_manager、request_payment | sdk.create_club_button、club.data、sdk.create_club_page 和 payment.request。示例验证空订单被拒，正向订单另接沙箱与业务服务端 |
 | inner_audio | sdk.create_audio，播放、暂停、停止、定位、循环、音量读写与事件。get_volume 验证组件所有权和原生属性可用性 |
 | mark_first_playable、load_subpackage、pre_download_subpackage、load_content、unload_content | startup.first_playable、package.load / prefetch、sdk.load_content / unload_content。通过 package.progress 独立订阅下载阶段。package.status 区分下载、激活和等待 |
 | 旧 example 的分包读取和音效 | package.text 只接收声明包名与文本键，按导出清单限制 UTF-8 与响应大小，TikTok 禁用。分包激活后可用宿主音频播放素材。没有文件系统对象或任意读写通道 |
@@ -29,7 +29,19 @@
 - 同一工程配置 `example/plain.settings` 即可进行无 SDK 对照。抖音和 TikTok 使用 `example/packages_portable.json`。包内文字能力在抖音可单独声明，通用配置不含微信专属配置和文本键。
 - 仍待测试账号、广告测试位、沙箱订单、真机和设备基线。无事件编号时无法可靠区分宿主投递给新监听的历史关闭事件。按[统一清单](ACCEPTANCE_zh.md)执行，不将模拟测试提升为实机支持。回退必须恢复匹配的 SDK、CLI 与完整游戏资源。
 
-## 2026-12-24 本地验证
+## 统一工程复核（基于 148cb5b）
+
+按 0.4.0 可观察行为复核。保留 ABI 2 的单 VM、显式服务和组件所有权。普通分包进度在队列满时保留订阅，不挤占终态。激励预加载超时后等待底层 Promise 结束，若永久无响应则保持 BUSY。引擎 Web Audio 在启动异常时释放，独立于 SDK 的宿主音频资源。
+
+| 范围 | 证据和边界 |
+|---|---|
+| 公开入口 | [入口检查](../test/abi2_integration.test.mjs)按 SDK 提取器核对模块函数及分包服务引用。根工程 69 项，自动 23、手动 46。手动项包含真实账号、系统 UI、输入、声音、分享、广告和退出，禁止存储开关自动执行 |
+| 对象与业务 | [Lua 场景](../test/lua/scenario_example.lua)执行实际 example 用例并经过 SDK、pump 和导出的 JS。模拟微信宿主提供测试广告、openlink、旧 KV 和同步事件。无内容包时 runtime.info 动态公布的 94 个操作均有调用，覆盖 25 个公开对象方法及 11 类事件。检查错误事件上报、切换对象和释放。注册成功不代表平台会投递 |
+| 微信工具 | 1.14.2 release，基础库 3.18.1。引擎分包 855 帧、主包 884 帧，各 23 项通过，0 跳过、0 探针错误和警告。两侧 check_session 均为 HOST_ERROR，验证 GO 和 GUI 投递。此前一次 14 帧采集缺 ZIP 阶段，已拒绝，原因未定。工具回放静音。另一次 825 帧定向回放可见 LEVEL 2 / ZIP OK，触摸卸载后为 RELEASE OK，滚动至音频、广告、游戏圈及退出区。截图与脱敏记录在本机 build/coverage/evidence.zip |
+| 构建与回退 | 两种布局解压后 WASM 3143389 B、四个 Base 合计 74907 B、ZIP 5 条目与 Bob 一致。离线安装 CLI 生成的 build/wechat 与默认回放包 37 个运行文件逐字节相同，排除工具设置。三目标整包回退仅模拟验证。Bob 提示临时目录清理失败 |
+| 未验 | 真机性能、听感、系统授权、登录成功、分享结果、真实广告和游戏圈。支付只验证无效入参拦截，正向订单需独立沙箱和服务端。抖音与 TikTok 本轮无工具和设备证据。项目自定义 ext.* 由接入方验证 |
+
+## 148cb5b 历史验证（2026-12-24）
 
 Defold 1.14.2 release wasm-web，SHA `6e41e89fcfe6b560631b4387edbe3740c398f73c`。微信工具 2.02.0，基础库 3.18.1，模拟 iPhone 12/13 Pro，WebGL2。探针静音，前后台和触摸为回放。
 

@@ -7,110 +7,108 @@
  * device tests, so the engine mixer stays off there unless opted in.
  */
 
-export class AudioHost {
-  constructor({ api, platform, capabilities, config, logger }) {
-    this._api = api;
-    this._logger = logger;
-    this._contexts = [];
+// Each browser environment owns one constructor and its live contexts.
+export function createAudioHost({ api, platform, capabilities, config, logger }) {
+  const contexts = new Set();
+  const setting = config.engineAudio;
+  const enabled = capabilities.webAudio === true && setting !== "off" &&
+    (platform !== "tiktok" || setting === "on");
 
-    const setting = String(config.engineAudio || "auto");
-    const hasWebAudio = capabilities.webAudio === true;
-    this.enabled = setting === "off"
-      ? false
-      : setting === "on"
-        ? hasWebAudio
-        : (hasWebAudio && platform !== "tiktok");
-
-    this.AudioContext = this.enabled ? this._createConstructor() : undefined;
-  }
-
-  suspendAll() {
-    this._forEach("suspend");
-  }
-
-  resumeAll() {
-    this._forEach("resume");
-  }
-
-  _createNativeContext() {
+  function createNativeContext() {
     try {
-      if (typeof this._api.createWebAudioContext === "function") return this._api.createWebAudioContext();
-      if (typeof this._api.getAudioContext === "function") return this._api.getAudioContext();
+      if (typeof api.createWebAudioContext === "function") return api.createWebAudioContext();
+      if (typeof api.getAudioContext === "function") return api.getAudioContext();
     } catch (error) {
-      this._logger.warn("the host Web Audio context could not be created:", error && error.message);
+      logger.warn("the host Web Audio context could not be created:", error && error.message);
     }
     return null;
   }
 
-  _forEach(method) {
-    for (const context of this._contexts.slice()) {
-      try {
-        const result = context[method]();
-        if (result && typeof result.catch === "function") result.catch(() => {});
-      } catch (_) { /* a failing host context must not break the lifecycle */ }
+  function applyToAll(method) {
+    for (const context of Array.from(contexts)) {
+      context[method]().catch(() => { /* one host failure must not interrupt other contexts */ });
     }
   }
 
-  _createConstructor() {
-    const host = this;
-    return class MiniGameAudioContext {
-      constructor() {
-        const native = host._createNativeContext();
-        if (!native) throw new Error("Web Audio is not available on this host");
-        this._native = native;
-        this._onstatechange = null;
-        this._notifiedState = native.state;
-        this.destination = native.destination;
-        this.listener = native.listener;
-        try {
-          native.onstatechange = () => this._notify();
-        } catch (_) { /* some hosts expose a read-only handler slot */ }
-        host._contexts.push(this);
+  class MiniGameAudioContext {
+    constructor() {
+      const native = createNativeContext();
+      if (!native) throw new Error("Web Audio is not available on this host");
+      this._native = native;
+      this._onstatechange = null;
+      this._notifiedState = native.state;
+      this.destination = native.destination;
+      this.listener = native.listener;
+      this._listener = () => this._notify();
+      try {
+        native.onstatechange = this._listener;
+      } catch (_) { /* some hosts expose a read-only handler slot */ }
+      contexts.add(this);
+    }
+
+    get sampleRate() { return this._native.sampleRate || 44100; }
+    get currentTime() { return this._native.currentTime || 0; }
+    get state() { return this._closed ? "closed" : this._native.state || "running"; }
+    get onstatechange() { return this._onstatechange; }
+    set onstatechange(handler) { this._onstatechange = handler; }
+
+    _notify() {
+      const current = this.state;
+      if (current === this._notifiedState) return;
+      this._notifiedState = current;
+      if (typeof this._onstatechange === "function") {
+        try { this._onstatechange({ type: "statechange", target: this }); } catch (error) { console.error(error); }
       }
+    }
 
-      get sampleRate() { return this._native.sampleRate || 44100; }
-      get currentTime() { return this._native.currentTime || 0; }
-      get state() { return this._native.state || "running"; }
-      get onstatechange() { return this._onstatechange; }
-      set onstatechange(handler) { this._onstatechange = handler; }
-
-      _notify() {
-        const current = this.state;
-        if (current === this._notifiedState) return;
-        this._notifiedState = current;
-        if (typeof this._onstatechange === "function") {
-          try { this._onstatechange({ type: "statechange", target: this }); } catch (error) { console.error(error); }
-        }
+    createBuffer(channels, length, sampleRate) {
+      const buffer = this._native.createBuffer(channels, length, sampleRate);
+      if (buffer && typeof buffer.copyToChannel !== "function" && typeof buffer.getChannelData === "function") {
+        buffer.copyToChannel = function (source, channel, offset) {
+          buffer.getChannelData(channel).set(source, offset || 0);
+        };
       }
+      return buffer;
+    }
 
-      createBuffer(channels, length, sampleRate) {
-        const buffer = this._native.createBuffer(channels, length, sampleRate);
-        if (buffer && typeof buffer.copyToChannel !== "function" && typeof buffer.getChannelData === "function") {
-          buffer.copyToChannel = function (source, channel, offset) {
-            buffer.getChannelData(channel).set(source, offset || 0);
-          };
-        }
-        return buffer;
+    createBufferSource() { return this._native.createBufferSource(); }
+    createGain() { return this._native.createGain(); }
+
+    _call(method) {
+      if (this._closed) return Promise.reject(new Error("Audio context closed"));
+      let result;
+      try { result = this._native[method](); } catch (error) { return Promise.reject(error); }
+      return Promise.resolve(result).then((value) => {
+        this._notify();
+        return value;
+      });
+    }
+
+    resume() { return this._call("resume"); }
+    suspend() { return this._call("suspend"); }
+
+    close() {
+      if (!contexts.delete(this)) return this._closing || Promise.resolve();
+      try {
+        if (this._native.onstatechange === this._listener) this._native.onstatechange = null;
+      } catch (_) { /* read-only handler slot */ }
+      this._closed = true;
+      this._notify();
+      this._onstatechange = null;
+      try {
+        this._closing = Promise.resolve(this._native.close && this._native.close());
+      } catch (error) {
+        this._closing = Promise.reject(error);
       }
-
-      createBufferSource() { return this._native.createBufferSource(); }
-      createGain() { return this._native.createGain(); }
-
-      _call(method) {
-        let result;
-        try { result = this._native[method](); } catch (error) { return Promise.reject(error); }
-        const done = (result && typeof result.then === "function") ? result : Promise.resolve(result);
-        return done.then((value) => { this._notify(); return value; });
-      }
-
-      resume() { return this._call("resume"); }
-      suspend() { return this._call("suspend"); }
-
-      close() {
-        const index = host._contexts.indexOf(this);
-        if (index !== -1) host._contexts.splice(index, 1);
-        return typeof this._native.close === "function" ? this._call("close") : Promise.resolve();
-      }
-    };
+      return this._closing;
+    }
   }
+
+  return {
+    enabled,
+    AudioContext: enabled ? MiniGameAudioContext : undefined,
+    suspendAll: () => applyToAll("suspend"),
+    resumeAll: () => applyToAll("resume"),
+    closeAll: () => applyToAll("close"),
+  };
 }

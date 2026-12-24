@@ -2,7 +2,9 @@ local sdk = require "minigame.sdk"
 local checks = require "example.apitest"
 
 -- Only supply platform test placements in local test builds.
-local units = {}
+local config = require "example.test_config"
+local resources = require "example.resource_cases"
+local units = config.units
 local sections = {}
 local function section(title, hint)
     sections[#sections + 1] = { title = title, hint = hint, tests = {} }
@@ -19,8 +21,11 @@ end
 
 local function response(done, describe)
     return function(_, result, err)
-        if err then failed(done, err) return end
-        done("pass", describe and describe(result) or "completed")
+        if err then return failed(done, err) end
+        if not describe then return done("pass", "completed") end
+        local ok, detail = pcall(describe, result)
+        if not ok then return done("fail", "unexpected response") end
+        done("pass", detail)
     end
 end
 
@@ -38,7 +43,7 @@ end
 local function query(name, label, describe)
     add(name, label, true, function(done)
         local result, err = sdk.query(name, {})
-        if err then failed(done, err) return end
+        if err then return failed(done, err) end
         done("pass", describe and describe(result) or "available")
     end)
 end
@@ -51,7 +56,7 @@ add("delivery", "GO + GUI", true, function(done, owner)
     checks.check_delivery(owner, function(gui_result)
         local function report()
             local go = checks.go
-            if go == "UNSUPPORTED" or gui_result == "UNSUPPORTED" then done("skip", "no session API") return end
+            if go == "UNSUPPORTED" or gui_result == "UNSUPPORTED" then return done("skip", "no session API") end
             local ok = go:match("^OK") and gui_result:match("^OK")
             done(ok and "pass" or "fail", go .. " + " .. gui_result)
         end
@@ -59,9 +64,12 @@ add("delivery", "GO + GUI", true, function(done, owner)
     end)
 end, 12)
 add("subscribe", "Subscribe / stop", true, function(done, owner)
-    local id = assert(sdk.subscribe(owner, "lifecycle.changed", {}, function() done("fail", "late event") end))
+    local id = assert(sdk.subscribe(owner, "lifecycle.changed", {}, function()
+        sdk.command("diagnostics.log", { message = "[apitest] fail subscribe late event" })
+        done("fail", "late event")
+    end))
     assert(sdk.stop(owner, id))
-    done("pass", "stopped")
+    done("pass", "stop accepted")
 end)
 add("unknown", "Reject unknown", true, function(done)
     local _, err = sdk.query("ext.unknown_method", {})
@@ -79,7 +87,7 @@ end)
 
 section("Persistence", "Reopen to verify counters")
 add("save", "Save / load", true, function(done, owner)
-    assert(sys.load(owner.path).count == owner.launches)
+    assert(owner.saved and sys.load(owner.path).count == owner.launches)
     done("pass", "SAVE " .. owner.launches)
 end)
 add("kv", "KV round trip", true, function(done)
@@ -93,6 +101,14 @@ add("kv", "KV round trip", true, function(done)
     assert(not assert(sdk.query("storage.get", { key = key })).found)
     done("pass", "typed values + remove")
 end)
+add("storage.migrate", "Migrate test KV", false, function(done)
+    local args = { key = "example_legacy" }
+    local ok, issue = sdk.command("storage.migrate", args)
+    if not ok then return failed(done, issue) end
+    local item = assert(sdk.query("storage.get", args))
+    assert(item.found and item.value == "migration-test")
+    done("pass", "fixture read back")
+end)
 add("health", "Save health", true, function(done)
     local storage = assert(sdk.query("runtime.info", {})).storage
     local healthy = storage.durable and not storage.isolated and storage.write ~= "failed"
@@ -103,7 +119,7 @@ section("Packages", "ZIP only on WeChat")
 query("package.list", "Declared", function(result) return table.concat(result.names, ", ") end)
 add("package.status", "Extras status", true, function(done)
     local item, err = sdk.query("package.status", { name = "extras" })
-    if err then failed(done, err) return end
+    if err then return failed(done, err) end
     done("pass", item.loaded and "active" or item.downloaded and "downloaded" or "not loaded")
 end)
 add("package.prefetch", "Prefetch", true, function(done, owner)
@@ -118,15 +134,15 @@ add("package.load", "Load extras", true, function(done, owner)
 end, 100)
 add("subpackage_read", "Extras text", true, function(done)
     local item, err = sdk.query("package.text", { name = "extras", key = "note" })
-    if err then failed(done, err) return end
+    if err then return failed(done, err) end
     assert(item.text:match("^loaded from the extras subpackage"))
     done("pass", "declared text verified")
 end)
 add("load_content", "ZIP level", true, function(done, owner)
-    if owner.level then done("info", "already active") return end
+    if owner.level then return done("info", "already active") end
     local id, issue = sdk.load_content(owner, "next", function(self, result, err)
-        if err then failed(done, err) return end
-        assert(result.name == "next")
+        if err then return failed(done, err) end
+        if result.name ~= "next" then return done("fail", "wrong mount") end
         self.progress = "next mounted"
         self.level = "loading"
         self.level_done = done
@@ -135,9 +151,9 @@ add("load_content", "ZIP level", true, function(done, owner)
     if not id then failed(done, issue) end
 end, 190)
 add("unload_content", "Release ZIP", true, function(done, owner)
-    if not owner.level then done("skip", "no active level") return end
-    if owner.level == "cleanup" then checks.release(owner, done) return end
-    if owner.level ~= "ready" then done("info", "busy") return end
+    if not owner.level then return done("skip", "no active level") end
+    if owner.level == "cleanup" then return checks.release(owner, done) end
+    if owner.level ~= "ready" then return done("info", "busy") end
     owner.level = "unloading"
     owner.level_done = done
     msg.post("#next", "disable")
@@ -185,7 +201,8 @@ action("ui.vibrate_short", "Short buzz", { type = "light" })
 action("ui.vibrate_long", "Long buzz")
 action("ui.set_clipboard", "Copy test", { data = "Defold bridge test" })
 action("ui.get_clipboard", "Check paste", {}, function(result)
-    return result.data == "Defold bridge test" and "matches" or "different"
+    assert(result.data == "Defold bridge test")
+    return "matches"
 end)
 action("ui.keep_screen_on", "Keep awake", { keepScreenOn = true })
 add("screen_off", "Allow sleep", false, function(done, owner)
@@ -194,101 +211,52 @@ end)
 
 section("Sound", "Listen on a device")
 add("sound", "Engine", false, function(done, owner)
-    if not owner.info.engineAudio then done("skip", "mixer off") return end
+    if not owner.info.engineAudio then return done("skip", "mixer off") end
     sound.play("#tone")
     done("info", "play requested")
 end)
 add("audio", "Volume", true, function(done, owner)
     local audio, issue = sdk.create_audio(owner, { src = "assets/tone.wav", volume = 0 })
-    if not audio then failed(done, issue) return end
+    if not audio then return failed(done, issue) end
     local gain = audio:get_volume(owner)
     assert(audio:destroy(owner))
     assert(audio:destroy(owner))
     assert(gain == 0)
     done("pass", "gain 0 + destroy")
 end)
-for _, src in ipairs({ "assets/tone.wav", "extras/chime.wav" }) do
-    local extra = src == "extras/chime.wav"
-    add(extra and "subpackage_audio" or "inner_audio", extra and "Extra tone" or "Host tone", false, function(done, owner)
-        if extra and not assert(sdk.query("package.status", { name = "extras" })).loaded then
-            done("skip", "load extras first")
-            return
-        end
-        if owner.audio then owner.audio:destroy(owner) end
-        local audio = assert(sdk.create_audio(owner, { src = src }))
-        owner.audio = audio
-        audio:on_error(owner, function() done("fail", "audio error") end)
-        audio:on_ended(owner, function() done("pass", "ended") end)
-        assert(audio:play(owner))
-        done("info", "play requested")
-    end)
-end
+resources.register(section, add, failed, response)
 
 section("Sharing and club")
 for _, method in ipairs({ "share.configure", "share.direct" }) do
     add(method, method == "share.configure" and "Menu setup" or "Share now", false, function(done)
         local ok, issue = sdk.command(method, { query = "example=1" })
-        if not ok then failed(done, issue) return end
+        if not ok then return failed(done, issue) end
         done("info", "dispatched")
     end)
 end
 action("club.data", "Club data", { dataTypeList = { { type = 1 } } })
 add("club.page", "Club page", true, function(done, owner)
     local page, issue = sdk.create_club_page(owner)
-    if not page then failed(done, issue) return end
+    if not page then return failed(done, issue) end
     assert(page:destroy(owner))
     done("pass", "created and released")
 end)
-add("club.button", "Club toggle", false, function(done, owner)
-    if owner.club then
-        assert(owner.club:destroy(owner))
-        owner.club = nil
-        done("pass", "released")
-        return
-    end
-    local button, issue = sdk.create_club_button(owner, {
-        type = "text", text = "Club", style = { left = 12, top = 100, width = 90, height = 36 },
-    })
-    if not button then failed(done, issue) return end
-    owner.club = button
-    assert(button:show(owner))
-    done("info", "tap again to release")
-end)
-
 section("Test placements", "No production orders")
 for _, method in ipairs({ "load", "show" }) do
     add("rewarded." .. method, "Reward " .. method, false, function(done, owner)
-        if not units.rewarded then done("skip", "test placement required") return end
+        if not units.rewarded then return done("skip", "test placement required") end
         request(done, owner, "ads.rewarded." .. method, { adUnitId = units.rewarded }, function(result)
             return result.loaded and "loaded" or result.completed and "completed" or "incomplete"
         end)
     end, 125)
 end
-for _, kind in ipairs({ "banner", "custom", "interstitial", "splash" }) do
-    add("ads." .. kind, kind, false, function(done, owner)
-        if not units[kind] then done("skip", "test placement required") return end
-        if owner.ad then owner.ad:destroy(owner) owner.ad = nil end
-        local args = { adUnitId = units[kind] }
-        if kind == "banner" or kind == "custom" then args.style = { left = 0, top = 100, width = 300 } end
-        local create = ({ banner = sdk.create_banner, custom = sdk.create_custom,
-            interstitial = sdk.create_interstitial, splash = sdk.create_splash })[kind]
-        local ad, issue = create(owner, args)
-        if not ad then failed(done, issue) return end
-        owner.ad = ad
-        local id, err = ad:show(owner, response(done))
-        if not id then failed(done, err) end
-    end)
-end
-add("release_ad", "Release ad", false, function(done, owner)
-    if owner.ad then assert(owner.ad:destroy(owner)) owner.ad = nil end
-    done("pass", "released")
-end)
-add("payment", "Order gate", false, function(done)
-    local info = assert(sdk.query("runtime.info", {}))
-    for _, name in ipairs(info.capabilities) do
-        if name == "payment.request" then done("info", "available / no order sent") return end
-    end
-    done("skip", "unsupported")
+add("payment", "Reject bad order", false, function(done, owner)
+    -- Deliberately omit all required fields. Never accept payment options from storage.
+    local id, err = sdk.request(owner, "payment.request", {}, function() done("fail", "unexpected dispatch") end)
+    assert(not id)
+    if err.code == "UNSUPPORTED" then return failed(done, err) end
+    assert(err.code == "INVALID_ARGUMENT")
+    done("pass", "invalid order rejected")
 end)
 section("Leave the game", "Manual only")
 action("system.restart", "Restart")

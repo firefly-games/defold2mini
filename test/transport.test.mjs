@@ -149,3 +149,20 @@ test("an extension cannot return a malformed error or a non-JSON record", () => 
   callbacks[1]({ when: new Date(NaN) });
   assert.deepEqual(poll().map((item) => item.error.code), ["HOST_ERROR", "HOST_ERROR"]);
 });
+
+test("progress pressure preserves the subscription and reserved request terminal", () => {
+  const { call, methods, callbacks, poll } = setup();
+  methods.get("stream").coalesce = (event) => event.phase;
+  assert.ok(call(subscribe(1)).ok);
+  assert.ok(call(request(2)).ok);
+  for (let phase = 0; phase < 80; phase++) callbacks[0]({ phase });
+  callbacks[0]({ phase: 0, progress: 99 });
+  callbacks[1]({ ready: true });
+  const results = [];
+  for (let i = 0; i < 5; i++) results.push(...poll());
+  assert.equal(results.filter((item) => item.kind === "event").length, 62);
+  assert.equal(results.at(-2).data.progress, 99);
+  assert.equal(results.at(-1).data.ready, true);
+  callbacks[0]({ phase: 79 });
+  assert.equal(poll()[0].data.phase, 79);
+});

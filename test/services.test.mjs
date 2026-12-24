@@ -403,3 +403,24 @@ test("diagnostics and runtime metadata are bounded, including empty package list
   assert.equal(command("diagnostics.log", { message: "test", level: "debug" }).ok, false);
   assert.equal(command("diagnostics.log", { message: "a".repeat(513) }).ok, false);
 });
+
+test("timed out preload remains exclusive until native settlement", async (t) => {
+  let resolve;
+  let timeout;
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => ({ load: () => new Promise((done) => { resolve = done; }) });
+  });
+  client.host.global.setTimeout = (fn, ms) => ms === 30000 ? (timeout = fn) : setTimeout(fn, ms);
+  const load = (adUnitId) => client.request("ads.rewarded.load", { adUnitId });
+  assert.ok(load("one").ok);
+  timeout();
+  assert.equal(client.poll()[0].error.code, "TIMEOUT");
+  assert.equal(load("two").error.code, "BUSY");
+  resolve();
+  await client.host.settle();
+  assert.deepEqual(client.poll(), []);
+  assert.ok(load("two").ok);
+  resolve();
+  await client.host.settle();
+  assert.equal(client.poll()[0].data.loaded, true);
+});

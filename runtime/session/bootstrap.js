@@ -29,9 +29,10 @@ async function launch(target, config, scope, boot) {
   const loading = new StartupPackage(runtime, config, trace);
   const content = config.subpackages.length ? createContent(runtime, config, trace) : null;
   let bridge;
+  let adapter;
   try {
     const backend = selectBackend(runtime, config);
-    const adapter = new BrowserEnvironment(runtime, config).toAdapter();
+    adapter = new BrowserEnvironment(runtime, config).toAdapter();
     loading.showLoading(0);
     if (config.engineSubpackage) await loading.loadEngineSubpackage();
     const files = loading.readArchive();
@@ -66,6 +67,7 @@ async function launch(target, config, scope, boot) {
     return Object.freeze({ state: "running", platform: target, get storage() { return database.health; } });
   } catch (error) {
     if (bridge) bridge.close();
+    if (adapter) adapter.closeAudio();
     runtime.dispose();
     trace("startup_failed");
     throw error;

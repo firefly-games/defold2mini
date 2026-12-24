@@ -404,6 +404,10 @@ end
 
 --- Requests page or ad loading. Only pages require an openlink. Returns an id or nil and an error.
 function Object:load(owner, openlink, callback)
+    if self.name ~= "club.page" and type(openlink) == "function" and callback == nil then
+        callback = openlink
+        openlink = nil
+    end
     return listen(self, owner, "request", "load", { openlink = openlink }, callback)
 end
 

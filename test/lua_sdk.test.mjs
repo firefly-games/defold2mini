@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 
+import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { MiniGameExporter } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
@@ -197,4 +198,79 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
   assert.throws(() => files.readFile(path));
   assert.equal(host.count("loadSubpackage"), 1);
   assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 8);
+});
+
+test("unified example exercises advertised host operations including live object methods", { skip }, async (t) => {
+  const ws = makeWorkspace(t);
+  const outputDir = ws.outputDir("wechat");
+  new MiniGameExporter().export({
+    platform: "wechat", outputDir, appId: "wx0123456789abcdef", bundleDir: ws.bundleDir, brotliQuality: 4,
+  });
+  const project = join(outputDir, "js/project.js");
+  writeFileSync(project, readFileSync(project, "utf8").replace("Object.freeze({})",
+    'Object.freeze({ example_legacy: "example_old" })'));
+  let live = 0;
+  let payments = 0;
+  function resource(options = {}) {
+    live++;
+    const object = {
+      style: options.style, play() {}, pause() {}, seek() {}, stop() {}, isShow: () => false,
+      async load() {}, show() {}, hide() {},
+      destroy() { live--; },
+    };
+    for (const event of ["Canplay", "Play", "Pause", "Ended", "Stop", "Error", "Tap", "Load", "Resize", "Close", "Hide"]) {
+      object["on" + event] = (fn) => {
+        object[event] = fn;
+        // Some integrations notify synchronously during registration.
+        fn({});
+      };
+      object["off" + event] = (fn) => { if (object[event] === fn) delete object[event]; };
+    }
+    return object;
+  }
+  const host = ws.host("wechat", { extendApi(api) {
+    for (const type of ["BannerAd", "InterstitialAd", "CustomAd", "SplashAd", "InnerAudioContext", "GameClubButton", "PageManager"]) {
+      api["create" + type] = resource;
+    }
+    for (const method of ["showLoading", "hideLoading", "showToast", "hideToast", "showModal", "vibrateShort", "vibrateLong", "setKeepScreenOn",
+      "setClipboardData", "getClipboardData", "exitMiniProgram", "restartMiniProgram", "getGameClubData", "login", "checkSession"]) {
+      api[method] = ({ success } = {}) => success && success({ data: "Defold bridge test", code: "fixture" });
+    }
+    api.createRewardedVideoAd = () => ({
+      async load() {},
+      onClose(handler) { this.close = handler; },
+      show() { this.close({ isEnded: true }); },
+    });
+    api.requestMidasPayment = () => { payments++; };
+  } });
+  host.storage.set("example_old", "migration-test");
+  await host.require("game.js").default;
+  const engine = host.gameGlobal.__sessionFixture;
+  const methods = new Set();
+  const called = new Set();
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_example.lua",
+    answer(text) {
+      const reply = engine.luaRun(text);
+      const { method } = JSON.parse(text);
+      if (method) called.add(method);
+      if (method === "runtime.info" || (method && method.endsWith(".create"))) {
+        const info = JSON.parse(engine.luaRun(JSON.stringify({ v: 2, op: "query", method: "runtime.info", args: {} })));
+        for (const name of info.data.capabilities) methods.add(name);
+      }
+      return reply;
+    },
+  });
+  assertAllPassed(results, 60);
+  assert.equal(payments, 0);
+  assert.equal(live, 0);
+  const { methods: handles } = readLuaApi();
+  const actions = new Set([...called].filter((name) => /^(audio|club|ads)\./.test(name) && !name.startsWith("ads.rewarded."))
+    .map((name) => name.split(".").at(-1)));
+  for (const { name } of handles) {
+    assert.ok(actions.has(name === "destroy" ? "release" : name), "Missing example object action " + name);
+  }
+  t.diagnostic(methods.size + " simulated capabilities, " + handles.length + " public object methods");
+  assert.ok(methods.size > 70);
+  assert.deepEqual([...methods].filter((method) => !called.has(method)), []);
 });

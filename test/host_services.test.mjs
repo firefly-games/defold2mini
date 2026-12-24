@@ -273,3 +273,22 @@ test("adapter WebGLRenderingContext only matches WebGL 1 contexts", (t) => {
   assert.equal(ctx2d instanceof adapter.WebGLRenderingContext, false);
   assert.equal(({}) instanceof adapter.WebGLRenderingContext, false);
 });
+
+test("Web Audio close unlinks callbacks once and ignores late state changes", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  const late = native.onstatechange;
+  let count = 0;
+  native.close = () => { count++; };
+  const states = [];
+  context.onstatechange = () => states.push(context.state);
+  await Promise.all([context.close(), context.close()]);
+  assert.equal(count, 1);
+  assert.equal(native.onstatechange, null);
+  native.state = "running";
+  late();
+  host.show();
+  assert.deepEqual(states, ["closed"]);
+  await assert.rejects(context.resume(), /closed/);
+});

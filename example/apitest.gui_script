@@ -2,6 +2,7 @@
 local sdk = require "minigame.sdk"
 local checks = require "example.apitest"
 local sections = require "example.cases"
+local resources = require "example.resource_cases"
 
 local WIDTH, HEIGHT = 720, 1280
 local MARGIN = 24
@@ -161,6 +162,11 @@ local function run_all(self)
     if self.queue then
         return
     end
+    local ok, err = resources.release(self)
+    if not ok then
+        log(self, "Release failed " .. err.code)
+        return
+    end
     self.queue = {}
     for _, entry in ipairs(self.entries) do
         entry.run_number = (entry.run_number or 0) + 1
@@ -276,9 +282,15 @@ end
 function update(self, dt)
     local host = ("%s / ABI %d / KV %s / SAVE %s / %s"):format(
         self.info.platform or "offline", sdk.ABI, self.kv, self.saved and self.launches or "-", self.life)
-    local detail = ("GO %s / %s / %s"):format(checks.go or "...", checks.proxy or "...", self.progress)
-    if self.last_host ~= host then gui.set_text(self.host, host) self.last_host = host end
-    if self.last_detail ~= detail then gui.set_text(self.detail, detail) self.last_detail = detail end
+    local detail = ("GO %s / %s / %s"):format(checks.go or "...", checks.proxy or "...", self.kind or self.progress)
+    if self.last_host ~= host then
+        gui.set_text(self.host, host)
+        self.last_host = host
+    end
+    if self.last_detail ~= detail then
+        gui.set_text(self.detail, detail)
+        self.last_detail = detail
+    end
 end
 
 function on_message(self, id, message, sender)

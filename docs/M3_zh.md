@@ -58,14 +58,14 @@ const entries = [{
 - [抖音激励](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/open-ability/ad/incentive-ads)按单例约束，同一运行期间固定首个广告位。服务只允许一个展示，120 秒超时或 stop 后继续持锁，直至 close 或确定未成功启动。单独 onError 不能证明对象已关闭。无可靠关闭信号时可能持续 BUSY。不同原生对象的回调按来源隔离。宿主提供 offClose 或 offError 时，每次展示前替换相应监听并使前次回调失效。同广告位已经排队的旧函数不能结算下一次展示。同一原生对象没有事件编号，已验证同轮重复关闭、停等及超时后的迟到关闭，无法凭无标识事件辨认宿主在下一次展示期间重复发送的历史 close。
 - 微信接 requestMidasPayment，候选子集为 game 模式、buyQuantity、offerId，可附 env、platform、currencyType、zoneId。抖音接 requestGamePayment，game 模式、buyQuantity，可附 currencyType、platform、zoneId、orderId、extraInfo。[TikTok 支付](https://developers.tiktok.com/docs/en/in-app-purchases)接 pay，仅接受 trade_order_id。必须事先建立业务订单。等待 120 秒，当前运行期最多保留 256 个业务订单号，满后拒绝，重复订单或 TikTok 交易号不再提交。重启后的防重与履约由服务端负责。
 - 最多同时持有 16 个独立资源。`sdk.create_*` 返回 handle 或 nil 和错误。专用包装先记录本地实例和资源引用，再同步创建。后续方法显式传所属组件。`handle:destroy(self)` 可重复，`sdk.detach(self)` 自动停等、退订与释放。禁止用通用 SDK 方法直接操作引用。
-- 构造能力在创建前可查。实例方法按当前原生对象实际成员公布，事件要求配对的 on/off。调用仍逐个检查类型和存活状态。事件使用 `handle:on_ended(self, callback)` 等订阅，返回 id，可用 `sdk.stop(self, id)` 停止。加载和展示以异步完成为准，页面 load 传 openlink，广告 load 在该位置传 nil。
+- 构造能力在创建前可查。实例方法按当前原生对象实际成员公布，事件要求配对的 on/off。调用仍逐个检查类型和存活状态。事件使用 `handle:on_ended(self, callback)` 等订阅，返回 id，可用 `sdk.stop(self, id)` 停止。加载和展示以异步完成为准，页面用 `page:load(self, openlink, callback)`，广告用 `ad:load(self, callback)`，兼容旧的 nil 占位参数。
 
 | Lua 构造函数与选项 | 控制与事件 |
 |---|---|
 | `sdk.create_audio(self, { src = path, volume = 0.5 })` | play、pause、stop、seek、set_loop、set_volume、get_volume，订阅 play、pause、stop、canplay、ended、error |
 | `sdk.create_banner(self, { adUnitId = unit, style = rect })` | show、hide、style、get_style，订阅 load、resize、error |
 | `sdk.create_custom_ad(self, { adUnitId = unit, style = rect })` | show、hide 均异步，is_show、style、get_style，订阅 load、hide、close、error |
-| `sdk.create_interstitial(self, { adUnitId = unit })`、`sdk.create_splash(self, { adUnitId = unit })` | load、show，订阅 load、close、error。开屏能力需宿主提供 createSplashAd |
+| `sdk.create_interstitial(self, { adUnitId = unit })`、`sdk.create_splash(self, { adUnitId = unit })` | load、show，订阅 load、close、error。开屏能力需宿主提供 createSplashAd，其实例提供 hide 时可同步隐藏 |
 | `sdk.create_club_button(self, { type = "image", icon = "green", style = rect })` | 微信按钮同步 show、hide、style、get_style，订阅 tap |
 | `sdk.create_club_page(self)` | 微信页面 load、show，重复销毁安全 |
 

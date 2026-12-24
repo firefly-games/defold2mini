@@ -18,6 +18,10 @@ function dependencies(file, source) {
   function visit(node) {
     if (!node || typeof node.type !== "string") return;
     const at = `${file}:${node.loc.start.line}`;
+    if ((node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init && node.init.type === "ThisExpression") ||
+        (node.type === "AssignmentExpression" && node.left.type === "Identifier" && node.right.type === "ThisExpression")) {
+      assert.fail(at + ": avoid aliasing this, use explicit dependencies or lexical callbacks");
+    }
     if (node.type === "ImportExpression" || (node.type === "MetaProperty" && node.meta.name === "import")) {
       assert.fail(`${at}: only static imports are supported`);
     }
@@ -25,6 +29,11 @@ function dependencies(file, source) {
       assert.fail(`${at}: avoid optional chaining and bigint literals in the runtime`);
     }
     if (node.type === "CallExpression" || node.type === "NewExpression") {
+      const first = node.arguments[0];
+      if (node.callee.type === "Identifier" && ["setTimeout", "setInterval"].includes(node.callee.name) &&
+          first && (first.type === "TemplateLiteral" || (first.type === "Literal" && typeof first.value === "string"))) {
+        assert.fail(at + ": timers require a function");
+      }
       if (node.callee.type === "Identifier" && ["eval", "Function", "require"].includes(node.callee.name)) {
         assert.fail(`${at}: forbidden call to ${node.callee.name}`);
       }
@@ -91,4 +100,12 @@ test("runtime checks reject unsupported code, missing modules and cycles", () =>
   assert.throws(() => checkGraph(modules), /missing module: game.js -> js\/start.js/);
   modules.set("js/start.js", dependencies("js/start.js", 'export * from "../game"'));
   assert.throws(() => checkGraph(modules), /circular dependency/);
+});
+
+test("runtime rejects direct this aliases without rejecting lexical callbacks", () => {
+  for (const code of ["const host = this;", "let that; that = this;"]) {
+    assert.throws(() => dependencies("fixture", code), /avoid aliasing this/);
+  }
+  assert.throws(() => dependencies("fixture", 'setTimeout("run()", 10)'), /timers require/);
+  dependencies("fixture", "const { api } = this; const close = () => this.close();");
 });
