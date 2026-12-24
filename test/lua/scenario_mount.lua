@@ -45,7 +45,7 @@ return function()
     local events = {}
     local function update(dt)
         current = "pump"
-        sdk._update(dt or 0.016)
+        sdk._update(dt or 0.1)
         if rejected then
             sleep(-3)
             rejected = false

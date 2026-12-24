@@ -33,6 +33,31 @@ node bin/defold-minigame.mjs export --bundle <html5-bundle> --platform wechat --
 - 空轮询试验将 10,000 次带订阅的空轮询中 Lua JSON 编码和解码各从 10,000 次降为 0，轮询次数一致。该实现留作性能试验，rebuild 使用原有传输路径。
 - 工具中的组合包同时使用 64 MiB、DPR 1 和 30 Hz 配置，留作上一轮的冒烟样本。探针统计帧请求，实际更新频率、CPU 和进程内存留待设备测量。
 
+## Bridge 轮询间隔对照
+
+用 Defold 1.14.2 Release、微信开发者工具 2.02.2609250、基础库 3.18.1 和统一 example 的 main 布局。两版使用相同的 1,537 字节内容 ZIP。每版运行三次，模拟器帧间隔中位数为 20–21 ms。临时探针回放 hide 和 show，并记录宿主入队到 Lua 回调、开始加载 ZIP 到第二关就绪的耗时。
+
+| 指标 | 每帧轮询（`2f7d418`） | 累计 100 ms 轮询（浮点边界修正前） |
+|---|---:|---:|
+| 只有常驻订阅时每秒 poll 次数（三轮中位数） | 49.61 | 8.87 |
+| 普通异步回调 P50 / P95（后两轮各版 24 个样本） | 17 / 19 ms | 61 / 117 ms |
+| ZIP 暂存结果入队到 Lua 消费（3 次） | 11 / 12 / 95 ms | 67 / 206 / 51 ms |
+| ZIP 切关到第二关就绪（3 次） | 781 / 1,023 / 1,922 ms | 1,094 / 1,261 / 1,452 ms |
+
+六轮均按 hide、show 的顺序投递，第二关就绪后均成功释放 ZIP。候选版在切关期间的一次 hide 投递耗时 518 ms。首轮保留了普通请求的逐条宿主日志，候选版回调 P95 为 213 ms。复测将这组回调耗时合为一条日志，表中采用复测数据。100 ms 是引擎更新时累计的轮询间隔，耗时还受帧调度和宿主工作的影响。
+
+保留统一的 100 ms 间隔。ZIP 总耗时的波动超过本轮测到的轮询影响，当前数据不足以支持专用轮询节奏。真机上的前后台恢复、正式关卡 ZIP 耗时和 CPU、内存仍按设备门禁实测。
+
+### 518 ms 回调复核
+
+原始日志的相对时间显示，JS 在 5,781 ms 记录 `hide` 已入队，这一段的 poll 采样日志在 6,251 ms，Lua 在 6,299 ms 记录票据抵达，GUI 随后收到 `hide` 和 `show`。另一个观察组件收到 `hide` 后主动退订。那一段同时运行 ZIP 分包加载和截图探针，截图从 6,006 ms 到记录完成约 93 ms。原始采样每约一秒记一次 poll，无法给这 518 ms 逐帧归因。
+
+同版追踪复测直接记录入队、第一次取走对应版本的 poll、每帧 `dt` 和票据占用。普通复测在 58 ms 拉到 `hide`。修正后的无截图复测中，最长帧间隔为 124 ms，`hide` 在 139 ms 被拉取。再人为延后一次帧回调 400 ms，测到 441 ms 帧间隔，Lua 的单帧 `dt` 仍约 33 ms，`hide` 在 477 ms 被拉取。两次修正后复测的事件等待窗口内，Lua 票据占用均为零，首个到期帧均拉到了事件。三次追踪都按顺序各收到一次 `hide` 和 `show`，ZIP 加载与释放均通过。[Defold 1.14.2 的步长限制](https://github.com/defold/defold/blob/1.14.2/engine/engine/src/engine.cpp#L2154-L2225)
+
+复核另发现，精确 50 Hz 的 `dt` 转为单精度后，五帧之和略小于 100 ms，会因为比较精度多等一帧。现允许 1 µs 的比较误差，保留每帧最多一次 poll。回归覆盖 50 Hz 到期帧、恢复后投递、字节预算恰好多出一字节和票据背压。
+
+**微信真机待验。** 低端 Android 和代表性 iOS 各用同一 Release 构建，在空闲、有普通请求在途、正在切正式 ZIP 关卡三种状态下，实际切后台和恢复，核对每个生命周期版本的顺序和次数。记录宿主入队、poll 取走、Lua 回调三个时间点以及恢复后的帧间隔，分别统计回调 P50/P95、冷暖 ZIP 切关和 CPU、内存。设备数据用于判断长帧和投递预算，当前保留统一的轮询节奏。
+
 ## 弹珠玩法的帧率对照
 
 - Defold 1.14.2 的 `display.update_frequency` 是引擎帧率目标，运行时可调用 `sys.set_update_frequency(30)`。CLI 对照包可附加 `--engine-arg=--config=display.update_frequency=30`。HTML5 由宿主调度回调，微信上分别计数宿主 RAF、Lua `update()`、`fixed_update()` 和实际呈现帧。[Defold 系统 API](https://defold.com/ref/sys-lua/#sys.set_update_frequency:frequency) · [Defold 1.14.2 帧循环](https://github.com/defold/defold/blob/1.14.2/engine/engine/src/engine.cpp#L2154-L2264)

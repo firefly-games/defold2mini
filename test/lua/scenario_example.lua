@@ -47,7 +47,7 @@ return function()
             check(id, result == "pass" or result == "info", detail)
         end, owner)
         current = "pump"
-        sdk._update(0.016)
+        sdk._update(0.1)
         current = "gui"
         for _, item in ipairs(messages) do
             sdk.on_message(owner, item[2], item[3], item[4])

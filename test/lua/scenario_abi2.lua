@@ -25,7 +25,7 @@ return function()
     end
     local function update(dt)
         current = "/game#pump"
-        sdk._update(dt or 0.016)
+        sdk._update(dt or 0.1)
     end
     check("unregistered pump is rejected", not pcall(update))
     sdk._attach()

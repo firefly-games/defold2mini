@@ -9,6 +9,7 @@ import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { exportBundle } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
+import { createTransport } from "../runtime/js/transport.js";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 
 // Defold runs Lua 5.1 semantics (LuaJIT on most platforms), so LuaJIT is the
@@ -62,6 +63,41 @@ function assertAllPassed(results, minimum) {
   assert.deepEqual(failed, []);
   assert.ok(results.length >= minimum, `expected at least ${minimum} checks, ran ${results.length}`);
 }
+
+test("ABI 2 polls on a shared deadline and drains saturated batches on the next frame", { skip }, async () => {
+  let emit;
+  const bridge = createTransport(new Map([
+    ["test.stream", { op: "subscribe", call(_, send) { emit = send; } }],
+    ["test.once", { op: "request", call(_, send) { send({ value: "result" }); } }],
+  ]));
+  try {
+    const { results } = await runLua({
+      mode: "bridge", scenario: "scenario_poll.lua",
+      answer: bridge.run,
+      onSignal(n) {
+        if (n === -1) {
+          emit({ value: "hide" });
+          emit({ value: "show" });
+        } else if (n === -2) {
+          for (let i = 1; i <= 18; i++) emit({ value: String(i) });
+        } else if (n === -3) {
+          // The first three records leave the fourth record one byte over the batch budget.
+          [4084, 4084, 4085, 4096, 100, 100].forEach((size, index) => {
+            const data = { value: String(index + 1), payload: "" };
+            const overhead = Buffer.byteLength(JSON.stringify({ kind: "event", id: 1, data }));
+            data.payload = "x".repeat(size - overhead);
+            emit(data);
+          });
+        } else if (n === -4) {
+          for (let i = 1; i <= 16; i++) emit({ value: String(i) });
+        }
+      },
+    });
+    assertAllPassed(results, 28);
+  } finally {
+    bridge.close();
+  }
+});
 
 test("ABI 2: shared GO/GUI transport through the actual session export", { skip }, async (t) => {
   const ws = makeWorkspace(t);

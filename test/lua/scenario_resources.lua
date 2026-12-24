@@ -13,7 +13,7 @@ return function()
     sdk._attach()
     local function update()
         current = "pump"
-        sdk._update(0.016)
+        sdk._update(0.1)
         current = "go"
     end
     current = "go"

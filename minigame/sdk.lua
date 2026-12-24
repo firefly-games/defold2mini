@@ -6,10 +6,17 @@ local resources, next_ref = {}, 0
 local pending, tickets = {}, {}
 local MAX_REQUESTS, MAX_SUBSCRIPTIONS = 32, 8
 local BATCH_ITEMS, BATCH_BYTES = 16, 16384
+local RESULT_BYTES = 4096
+local POLL_INTERVAL = 0.1
+-- Defold passes dt as a float. Avoid missing a deadline by a rounding error.
+local POLL_TIME_TOLERANCE = 0.000001
+-- A nonempty reply uses a 30-byte envelope plus one byte per item. JS budgets 32 instead of 30.
+local POLL_BATCH_OVERHEAD = 32 - #'{"ok":true,"data":{"items":[]}}' + 1
 local DELIVERY_ITEMS, DELIVERY_BYTES, DELIVERY_SECONDS = 64, 65536, 5
 local next_id, next_ticket = 0, 0
 local ticket_count, ticket_bytes = 0, 0
 local pump_time = 0
+local next_poll_time, poll_more
 local message_name = hash("minigame_ready")
 local max_id = 9007199254740991
 
@@ -539,7 +546,7 @@ local function validate_poll_batch(items)
             return false
         end
         local ok, encoded = pcall(json.encode, item)
-        if not ok or #encoded > 4096 then return false end
+        if not ok or #encoded > RESULT_BYTES then return false end
         sizes[key] = #encoded
         total = total + #encoded
         if total > BATCH_BYTES then return false end
@@ -571,19 +578,23 @@ end
 function M._attach()
     assert(not pump, "Duplicate minigame pump")
     pump = msg.url()
+    next_poll_time, poll_more = pump_time, false
 end
 
 function M._update(dt)
     assert(pump == msg.url(), "Only the registered pump may poll")
     pump_time = pump_time + dt
-    for ticket, record in pairs(tickets) do
+
+    for _, record in pairs(tickets) do
         if record.expires <= pump_time then
             print("[minigame] delivery expired, check sdk.on_message")
             stop_delivery(record.item.id)
         end
     end
+
     content.update(pump_time, request_archive_stage, post_mount_result)
     if ticket_count > DELIVERY_ITEMS - BATCH_ITEMS or ticket_bytes > DELIVERY_BYTES - BATCH_BYTES then return end
+
     local active = false
     for _, entry in pairs(pending) do
         if not entry.terminal_queued and not entry.content then
@@ -591,8 +602,17 @@ function M._update(dt)
             break
         end
     end
-    if not active then return end
-    local data = call_bridge("poll")
+
+    if not active then
+        poll_more = false
+        return
+    end
+
+    if not poll_more and pump_time + POLL_TIME_TOLERANCE < next_poll_time then return end
+    next_poll_time = pump_time + POLL_INTERVAL
+    poll_more = false
+
+    local data, _, bytes = call_bridge("poll")
     local sizes = type(data) == "table" and has_field_count(data, 1) and validate_poll_batch(data.items)
     if not sizes then
         fail_protocol("poll")
@@ -606,6 +626,10 @@ function M._update(dt)
         end
         return
     end
+
+    local count = #data.items
+    -- The next queued item may have hit the byte budget even when fewer than 16 arrived.
+    poll_more = count == BATCH_ITEMS or (count > 0 and bytes + POLL_BATCH_OVERHEAD + RESULT_BYTES + 1 > BATCH_BYTES)
     for i, item in ipairs(data.items) do route_bridge_item(item, sizes[i]) end
 end
 
