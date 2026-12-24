@@ -17,7 +17,7 @@
 
 ## 实施验证
 
-- [启动样例](../demo/startup/README.md)使用 Defold 1.14.2 Bob 生成 Base 和后续场景 ZIP。两种布局均通过导出，WASM 与 Base 文件逐一一致。示例主包在默认布局下约 447 KiB，主包直启约 1.41 MiB。
+- [启动样例](../example/README.md)使用 Defold 1.14.2 Bob 生成 Base 和后续场景 ZIP。两种布局均通过导出，WASM 与 Base 文件逐一一致。示例主包在默认布局下约 447 KiB，主包直启约 1.41 MiB。
 - 模拟宿主覆盖分包不回调、迟到的 WASM、截断归档、主包直启、低版本预下载回退、内容 ZIP 暂存和 Lua 挂载回调。
 - [仓库 API 测试工程](../example/README.md)以 Defold 1.14.2 构建，在微信开发者工具基础库 3.18.1 上两种布局各通过 45 项自动用例。两版均验证了 `extras` 预下载和按需加载，以及 `next` ZIP 的挂载、资源读取、卸载和释放。
 - Android 真机冷启动、实际首帧和手动用例仍待验收。开发者工具的 `wasm_start` 到 `wasm_ready` 计时覆盖整个宿主实例化过程，Brotli 解压的独立耗时需要另行测量。

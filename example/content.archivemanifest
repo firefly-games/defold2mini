@@ -6,5 +6,6 @@ packages {
   name: "next"
   container_preset: "Zip"
   file_compression_preset: "LZ4"
-  rules { name: "API-test marker data" path: "/example/content/.*" }
+  rules { name: "Optional level" path: "/example/content/.*" }
+  rules { name: "Keep shared resources in Base" operation: REMOVE path: "/(builtins|minigame)/.*" }
 }

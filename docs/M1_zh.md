@@ -11,11 +11,11 @@
 - `scripts/export_session.mjs`使用现有分析、静态文件清单、包体校验和事务发布。仅候选包选择 session 入口和配置 schema 2。当前运行时拒绝脚本执行。没有旧桥、轮询、登录和业务服务。
 - [平台预检](../runtime/session/host.js)完成后才创建环境。启动任务只创建一次。[分包](../runtime/session/packages.js)与[引擎](../runtime/session/engine.js)分别处理超时和迟到。官方胶水和 dmloader 共享作用域，显式导出入口。
 - [存档](../runtime/common/js/idb_store.js)保留 v0.4.0 键和目录。索引短暂读错重试一次，持续失败或格式不明时隔离。文件索引替换失败不再原地覆盖，缺少 renameSync 时报告写入失败。应用日志和返回的只读健康快照用于诊断。导出文件缺失时由包读取失败中止。
-- 使用 [SessionSmoke](../test/fixtures/session_smoke/game.project) 独立场景，点击标签时执行 sys.save，启动时 sys.load。将整个场景复制到独立构建目录，避免污染源文件。以下命令默认在仓库根目录执行，Bob 使用 JDK 25，输出目录使用绝对路径。
+- 从[统一工程](../example/README.md)选择无 SDK 场景。PROJECT 为仓库根目录，使用 JDK 25 和绝对路径。
 
 ```bash
-java -Djava.awt.headless=true -cp "$BOB" com.dynamo.bob.Bob --root "$PROJECT" --platform wasm-web --architectures wasm-web --variant release --bundle-output "$HTML" resolve build bundle
-node scripts/export_session.mjs --bundle-dir "$HTML/SessionSmoke" --platform wechat --app-id "$APP_ID" --lib-version 3.18.1 --output-dir "$OUT"
+java -Djava.awt.headless=true -cp "$BOB" com.dynamo.bob.Bob --root "$PROJECT" --platform wasm-web --architectures wasm-web --variant release --bundle-output "$HTML" --settings "$PROJECT/example/plain.settings" resolve build bundle
+node bin/defold-minigame.mjs export --bundle "$HTML/DefoldMiniGameAPITests" --platform wechat --appid "$APP_ID" --lib-version 3.18.1 --output "$OUT"
 node scripts/devtools_probe.mjs inject --project "$OUT" --label m1subproof --capture 1200 --lifecycle --touch start:0.5,0.5@4400 --touch end:0.5,0.5@4800 --capture 7200 --capture-size 1080 --finish 9000
 ```
 

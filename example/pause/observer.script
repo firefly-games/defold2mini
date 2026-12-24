@@ -1,15 +1,16 @@
-local status = require "status"
+local status = require "example.apitest"
 local sdk = require "minigame.sdk"
 
 function init(self)
     status.proxy = "INIT"
-    self.subscription = assert(sdk.subscribe(self, "lifecycle.changed", {}, function(owner, event, err)
+    self.subscription = sdk.subscribe(self, "lifecycle.changed", {}, function(owner, event, err)
         assert(owner == self and not err)
         if not event.visible then
             status.proxy = status.paused and "PAUSED OK" or "RESUME OK"
             sdk.detach(self)
         end
-    end))
+    end)
+    if not self.subscription then status.proxy = "N/A" end
 end
 
 function on_message(self, id, data, sender)

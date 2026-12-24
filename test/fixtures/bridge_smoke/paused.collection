@@ -1,2 +1,0 @@
-name: "paused"
-instances { id: "observer" prototype: "/observer.go" }

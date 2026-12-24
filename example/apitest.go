@@ -12,3 +12,5 @@ embedded_components {
   data: "sound: \"/example/assets/tone.wav\"\n"
   ""
 }
+components { id: "paused" component: "/example/pause/paused.collectionproxy" }
+components { id: "next" component: "/example/next.collectionproxy" }

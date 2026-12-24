@@ -1,5 +1,0 @@
-function init(self)
-    local title = gui.new_text_node(vmath.vector3(320, 480, 0), "LEVEL 2 / ZIP OK")
-    gui.set_font(title, "default")
-    gui.set_scale(title, vmath.vector3(2.5))
-end

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { inflateSync } from "node:zlib";
 
-import { collect, describeFrame, encodePng, inject, parseTouch, remove } from "../scripts/devtools_probe.mjs";
+import { collect, describeFrame, encodePng, inject, parseTouch, remove, verifyExample } from "../scripts/devtools_probe.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -242,4 +242,20 @@ test("edited probe remains intact on reinjection or removal", (t) => {
   assert.throws(() => inject({ project }), /edited probe/);
   assert.throws(() => remove({ project }), /edited probe/);
   assert.equal(readFileSync(file, "utf8"), changed);
+});
+
+test("example collection rejects timer-only completion, incomplete ZIP and failed tests", () => {
+  const result = { summary: { finished: true, errors: 0 }, frames: [{ colours: 120 }],
+    log: ['"stage":"main_return"', '"stage":"engine_running"'].join("\n") };
+  assert.throws(() => verifyExample(result), /ZIP/);
+  result.log += '"stage":"content_archive_staged" "stage":"content_archive_released"';
+  assert.throws(() => verifyExample(result), /automatic/);
+  result.log += "[apitest] start tests=5 platform=wechat\n";
+  for (const id of ["delivery", "package.load", "subpackage_read", "load_content", "unload_content"]) {
+    result.log += "[apitest] pass " + id + " ok\n";
+  }
+  result.log += "[apitest] done pass=5 fail=0 skip=0 info=0 total=10";
+  verifyExample(result);
+  assert.throws(() => verifyExample({ ...result, log: result.log.replace("fail=0", "fail=1") }));
+  assert.throws(() => verifyExample({ ...result, log: result.log + result.log }));
 });

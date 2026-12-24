@@ -2,12 +2,25 @@ local sdk = require "minigame.sdk"
 local checks = require "example.apitest"
 
 function init(self)
+    msg.post("#paused", "load")
     checks.check_delivery(self, function(status)
-        msg.post("#gui", "delivery", { status = status })
+        checks.go = status
+        msg.post("#gui", "go_ready")
     end)
 end
 
 function on_message(self, id, message, sender)
+    if id == hash("proxy_loaded") then
+        msg.post(sender, "init")
+        msg.post(sender, "enable")
+        checks.paused = true
+        msg.post(sender, "set_time_step", { factor = 0, mode = 0 })
+        timer.delay(4.4, false, function()
+            checks.paused = false
+            msg.post("#paused", "set_time_step", { factor = 1, mode = 0 })
+        end)
+        return
+    end
     sdk.on_message(self, id, message, sender)
 end
 

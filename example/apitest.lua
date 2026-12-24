@@ -11,4 +11,15 @@ function M.check_delivery(self, done)
     if not id then done(issue.code) end
 end
 
+function M.release(self, done)
+    local ok, err = sdk.unload_content(self, "next")
+    if ok then
+        self.level = nil
+        done("pass", "RELEASE OK")
+    else
+        self.level = "cleanup"
+        done("fail", err.code)
+    end
+end
+
 return M

@@ -193,6 +193,26 @@ export function collect({ storage, out, label = "run" }) {
   return result;
 }
 
+// The capture timer can expire while a throttled simulator is still on the first scene.
+export function verifyExample({ summary, frames, log }) {
+  if (!summary?.finished || summary.errors !== 0 || !frames.some((frame) => frame.colours > 1)) {
+    throw new Error("Incomplete example capture or simulator errors");
+  }
+  const once = (marker) => log.split(marker).length === 2;
+  if (!once('"stage":"main_return"') || !once('"stage":"engine_running"') ||
+      !once('"stage":"content_archive_staged"') || !once('"stage":"content_archive_released"')) {
+    throw new Error("Expected one main, ZIP activation and final release");
+  }
+  const planned = log.match(/\[apitest\] start tests=(\d+) platform=wechat/);
+  const done = log.match(/\[apitest\] done pass=(\d+) fail=0 skip=0 info=0 /);
+  if (!planned || !done || planned[1] !== done[1] || !once("[apitest] done ") ||
+      log.includes("[apitest] fail ") ||
+      !["delivery", "package.load", "subpackage_read", "load_content", "unload_content"]
+        .every((id) => once("[apitest] pass " + id + " "))) {
+    throw new Error("WeChat example did not finish all automatic checks");
+  }
+}
+
 // ── command line ─────────────────────────────────────────────────────────────
 
 function collectOption(value, previous) {
@@ -249,6 +269,7 @@ function main(argv) {
     .command("collect")
     .requiredOption("--storage <dir>", "Simulator user data folder")
     .requiredOption("--out <folder>", "Output folder")
+    .option("--verify-example", "Require the full WeChat example run, including ZIP release")
     .option("--label <name>", "Run label", "run")
     .action((options) => {
       const result = collect({ storage: options.storage, out: options.out, label: options.label });
@@ -259,6 +280,9 @@ function main(argv) {
         logger.log(`${frame.file}  ${frame.width}x${frame.height}  ${frame.colours} colours, ${Math.round(frame.drawnShare * 100)}% differs from the background ${frame.background}`);
       }
       if (result.summary) logger.log(`summary: ${JSON.stringify(result.summary)}`);
+      if (options.verifyExample) {
+        try { verifyExample(result); } catch (error) { exitCode = fail(error.message); }
+      }
     });
 
   try {

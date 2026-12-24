@@ -1,5 +1,0 @@
-function init(self)
-    local title = gui.new_text_node(vmath.vector3(320, 480, 0), "Second level loaded from a content archive")
-    gui.set_font(title, "default")
-    print("startup sample: second level is active")
-end

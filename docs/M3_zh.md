@@ -8,7 +8,7 @@
 
 ## 使用约定
 
-`local sdk = require "minigame.sdk"`。下表省略方法名两侧的引号。`query` 返回值与错误，`command` 返回布尔值与错误，`request` 和 `subscribe` 第一个参数为当前组件 self，末尾参数为 `function(self, data, err)`。立即拒绝返回 nil 和错误，后续不回调。异步组件必须转交消息并解绑，完整写法见 [GO](../test/fixtures/bridge_smoke/main.script) 和 [GUI](../test/fixtures/bridge_smoke/view.gui_script)。
+`local sdk = require "minigame.sdk"`。下表省略方法名两侧的引号。`query` 返回值与错误，`command` 返回布尔值与错误，`request` 和 `subscribe` 第一个参数为当前组件 self，末尾参数为 `function(self, data, err)`。立即拒绝返回 nil 和错误，后续不回调。异步组件必须转交消息并解绑，完整写法见 [GO](../example/apitest.script) 和 [GUI](../example/apitest.gui_script)。
 
 先查 `runtime.info` 的 capabilities 和 sharing。缺失方法返回 UNSUPPORTED，未声明字段或操作不符返回 INVALID_ARGUMENT。设备 API 存在仍可能因权限或宿主限制失败。服务参数保留宿主字段拼写，代码见[业务服务](../runtime/session/business.js)、[交易与激励](../runtime/session/transactions.js)和[资源服务](../runtime/session/objects.js)。
 
@@ -20,9 +20,10 @@
 | 系统 | query `system.info {}`、`system.safe_area {}`、`system.menu_rect {}` | 只投递选取的标量和矩形。安全区、菜单矩形需对应能力 |
 | 导航 | request `system.exit {}`、`system.restart {}` | 退出可能令当前场景没有下一帧，先保存 |
 | 提示与加载 | request `ui.show_toast { title = "OK" }`、`ui.hide_toast {}`、`ui.show_loading { title = "..." }`、`ui.hide_loading {}` | 宿主回调或 Promise 首次完成生效。普通回调 API 等待上限 30 秒 |
-| 弹窗与设备 | request `ui.show_modal { content = "继续？" }`、`ui.vibrate_short {}`、`ui.vibrate_long {}`、`ui.keep_screen_on { keepScreenOn = true }` | 弹窗显式返回 confirm、cancel。按实际宿主和用户操作限制调用 |
+| 弹窗与设备 | request `ui.show_modal { content = "继续？" }`、`ui.vibrate_short {}`、`ui.vibrate_long {}`、`ui.keep_screen_on { keepScreenOn = true }` | 弹窗还允许 confirmText、cancelText、confirmColor、cancelColor，显式返回 confirm、cancel。按实际宿主和用户操作限制调用 |
 | 剪贴板 | request `ui.set_clipboard { data = "abc" }`、`ui.get_clipboard {}` | 读取结果只含 data。由业务在用户授权的操作中使用 |
 | 游戏圈 | request `club.data { dataTypeList = {{ type = 1 }} }` | 仅微信，可附 subKey。选取 signature、encryptedData、iv、cloudID，服务端核实 |
+| 激励预加载 | request `ads.rewarded.load { adUnitId = unit }` | 与展示共享单例，Promise 成功仅返回 loaded，不展示或发奖。缺 load 方法返回 UNSUPPORTED，无可确认结果返回 OUTCOME_UNKNOWN |
 | 激励视频 | request `ads.rewarded.show { adUnitId = unit }` | 由服务持有原生对象，重复展示返回 BUSY。show 成功仅表示开始，close 明确 isEnded 为 true 才返回 completed 为 true |
 | 支付 | request `payment.request { orderId = business_id, options = native_options }` | 只返回业务订单号和 requiresVerification。宿主失败或超时返回 OUTCOME_UNKNOWN。停等、断桥及结果不明只向业务服务端查单。客户端不发货、不补单 |
 
@@ -61,7 +62,7 @@ const entries = [{
 
 | Lua 构造函数与选项 | 控制与事件 |
 |---|---|
-| `sdk.create_audio(self, { src = path, volume = 0.5 })` | play、pause、stop、seek、set_loop、set_volume，订阅 play、pause、stop、canplay、ended、error |
+| `sdk.create_audio(self, { src = path, volume = 0.5 })` | play、pause、stop、seek、set_loop、set_volume、get_volume，订阅 play、pause、stop、canplay、ended、error |
 | `sdk.create_banner(self, { adUnitId = unit, style = rect })` | show、hide、style、get_style，订阅 load、resize、error |
 | `sdk.create_custom_ad(self, { adUnitId = unit, style = rect })` | show、hide 均异步，is_show、style、get_style，订阅 load、hide、close、error |
 | `sdk.create_interstitial(self, { adUnitId = unit })`、`sdk.create_splash(self, { adUnitId = unit })` | load、show，订阅 load、close、error。开屏能力需宿主提供 createSplashAd |
@@ -70,7 +71,7 @@ const entries = [{
 
 ## 验收与复现
 
-按 [M2 流程](M2_zh.md)构建独立 BridgeSmoke。微信开发者工具基础库 3.18.1，Defold 1.14.2 release wasm-web，SHA `6e41e89fcfe6b560631b4387edbe3740c398f73c`。相同工程首次写测试键，完成探针后关闭项目并等待退出，再重新打开同一路径。分别收集不同启动时间的记录。探针只用于隔离工程，使用后移除。
+历史工具记录使用 BridgeSmoke，当前使用[统一工程](../example/README.md)。微信开发者工具基础库 3.18.1，Defold 1.14.2 release wasm-web，SHA `6e41e89fcfe6b560631b4387edbe3740c398f73c`。相同工程首次写测试键，完成探针后关闭项目并等待退出，再重新打开同一路径。分别收集不同启动时间的记录。探针只用于隔离工程，使用后移除。
 
 | 微信场景 | 引擎启动 ms | 采样帧数 | 画面断言 |
 |---|---:|---:|---|

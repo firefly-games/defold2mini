@@ -1,9 +1,0 @@
-name: "startup"
-instances {
-  id: "minigame"
-  prototype: "/minigame/pump.go"
-}
-instances {
-  id: "game"
-  prototype: "/startup.go"
-}

@@ -1,3 +1,0 @@
-name: "main"
-instances { id: "game" prototype: "/game.go" }
-instances { id: "sdk" prototype: "/minigame/pump.go" }

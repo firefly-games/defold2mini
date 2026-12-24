@@ -8,7 +8,7 @@
 
 ## 接入
 
-将 [SDK、pump 及脚本](../minigame/sdk.lua) 放在 Defold 项目的 `minigame/` 下，随 Bob 一起构建。同步使用只需 require。异步使用在常驻集合放一个 `/minigame/pump.go`，每个发起组件在 `on_message` 转交消息，在 `final` 调用 `sdk.detach(self)`。参照 [GO](../test/fixtures/bridge_smoke/main.script)、[GUI](../test/fixtures/bridge_smoke/view.gui_script) 和 [ABI 2](BRIDGE_ABI_2_zh.md)。组件地址与实例标识只保留在 Lua。不得修改 `self.__minigame_instance`。
+将 [SDK、pump 及脚本](../minigame/sdk.lua) 放在 Defold 项目的 `minigame/` 下，随 Bob 一起构建。同步使用只需 require。异步使用在常驻集合放一个 `/minigame/pump.go`，每个发起组件在 `on_message` 转交消息，在 `final` 调用 `sdk.detach(self)`。参照 [GO](../example/apitest.script)、[GUI](../example/apitest.gui_script) 和 [ABI 2](BRIDGE_ABI_2_zh.md)。组件地址与实例标识只保留在 Lua。不得修改 `self.__minigame_instance`。
 
 [方法表](../runtime/session/services.js) 的五个方法都接收空对象。首次探测才创建传输状态。
 
@@ -25,8 +25,8 @@
 [传输层](../runtime/session/transport.js) 限制请求 32、订阅 8、服务资源 0。单次请求与单项结果各 4096 字节，JSON 报文从根深度 0 计至 12。JS 队列与 Lua 投递各 64 项、65536 字节，每批最多 16 项、16384 字节。JS 为每个活动 ID 预留一个终态位置和 192 字节。Lua 票据按 pump 累计 dt 存活 5 秒。队列上限约束编码数据量，实际堆占用还包括对象和临时分配。
 
 1. 配置 LuaJIT 和原生 Lua 5.1 编译器，设置 `REQUIRE_LUA=1` 与 `LUAC51`，运行 `npm run check`。接入静态检查仅覆盖随仓库交付的场景。Lua 场景覆盖空闲 120 帧零轮询、32 条结果分两帧交付、同址重建、解绑、票据过期和坏批次停桥。JS 测试覆盖重复完成、超限与终态保留。
-2. 复制 [bridge_smoke](../test/fixtures/bridge_smoke/game.project) 的内容到独立项目根目录，再复制 `minigame/` 到该根目录。沿用 [M1 的 Bob、导出与探针命令](M1_zh.md)，将 SessionSmoke 换成 BridgeSmoke，每次更换输出目录和探针标签。无探针包另行导出。
-3. 微信开发者工具回放 hide 和 show。场景在 1.9 秒禁用 GUI，在 4.4 秒启用 GUI 并恢复代理集合。第二张截图应出现 `GO OK / GUI OK`、`SHOW 3` 和 `PAUSED OK / HIDE`。OK 表示回调返回原组件，包含业务失败路径。此项不证明账号已登录。真实 Defold 场景另有空表、false、中文及超限断言。
+2. 构建[统一工程](../example/README.md)，每次更换探针标签。
+3. 开启前后台回放，核对 GO、GUI 和暂停代理。OK 表示回调返回原组件，包含业务失败路径。
 4. 运行 `node --expose-gc scripts/measure_transport.mjs`。以下为桌面 Node 单次采样，每组 1000 轮。空闲仅测循环基线，停消费组在队列溢出后结束订阅，后续事件被忽略。堆增量包括测试代码，不能用于推算手机帧时。
 
 | 负载 | 消费期内 poll | 每轮 p95 毫秒 | 采样峰值增量 B | GC 后增量 B |

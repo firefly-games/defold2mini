@@ -6,17 +6,20 @@
 
 ## 接入
 
-在 Bob 工程启用 Live Update 和 Archive Manifest。把可选场景放入独立的命名 ZIP，保留共享资源和启动逻辑在 Base。参考 [归档规则](../demo/startup/content.archivemanifest)和[包配置](../demo/startup/packages.json)。配置路径相对配置文件。包名必须已声明，不接受任意文件路径。
+在 Bob 工程启用 Live Update 和 Archive Manifest。把可选场景放入独立的命名 ZIP，保留共享资源和启动逻辑在 Base。参考 [归档规则](../example/content.archivemanifest)和[包配置](../example/packages.json)。配置路径相对配置文件。包名必须已声明，不接受任意文件路径。
 
 | 操作 | 成功条件 |
 |---|---|
 | `sdk.command("startup.first_playable", {})` | 记录一次可玩信号。引擎运行和业务可玩两个条件都满足后自动预取 `after-first-playable` 包。缺少信号保持按需 |
+| query package.list / package.status | 以 offset 分页读取包名，按 name 区分已下载、已激活和排队中的请求 |
+| subscribe package.progress | 按 name 订阅，prefetch 和 load 分开合并。进度不保证出现或抵达 100，完成看对应 request |
+| query package.text | 微信和抖音已激活分包内声明的文本键，详见[使用说明](USAGE_zh.md) |
 | `sdk.request(self, "package.prefetch", { name = "next" }, callback)` | 微信预下载完成。依赖可用的 preDownloadSubpackage。缺能力、失败或超时仍可按需启动加载 |
 | `sdk.request(self, "package.load", { name = "next" }, callback)` | 宿主已激活分包，返回 `{name}`。与同名加载合并，下载与激活分别计时 |
 | `sdk.load_content(self, "next", callback)` | 微信 ZIP 完成暂存，原生挂载回调成功且按 hash 和 URI 查到挂载，或已存在匹配挂载，返回 `{name}` |
 | `sdk.unload_content(self, "next")` | 当前组件释放使用权，最后一位使用者退出时先卸载再删除。返回 ok 和可选错误 |
 
-异步调用返回 id 或 nil 和错误。每个组件对同名包最多持有一份使用权，重复申请返回 BUSY。不同组件可同时等待，结果分别通过原组件的 `on_message` 交付。尚在等待时可用 `sdk.stop(self, id)`。场景激活后须等到代理集合卸载完成再释放。`sdk.detach(self)` 负责组件退出的兜底清理。完整用法见[启动脚本](../test/fixtures/content_smoke/startup.gui_script)。
+异步调用返回 id 或 nil 和错误。每个组件对同名包最多持有一份使用权，重复申请返回 BUSY。不同组件可同时等待，结果分别通过原组件的 `on_message` 交付。尚在等待时可用 `sdk.stop(self, id)`。场景激活后须等到代理集合卸载完成再释放。`sdk.detach(self)` 负责组件退出的兜底清理。完整用法见[启动脚本](../example/apitest.gui_script)。
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -43,13 +46,7 @@ end
 
 ## 复现与验收
 
-在干净的独立目录依次复制 [demo/startup](../demo/startup/README.md) 的内容和 [content_smoke](../test/fixtures/content_smoke/startup.collection) 目录内的覆盖文件，保留 next 子目录结构。复制仓库 minigame 目录至项目根。使用 JDK 25 和 Defold 1.14.2 stable Bob，SHA `6e41e89fcfe6b560631b4387edbe3740c398f73c`。以下路径变量取绝对路径。
-
-```bash
-java -Djava.awt.headless=true -cp "$BOB" com.dynamo.bob.Bob --root "$PROJECT" --platform wasm-web --architectures wasm-web --variant release --bundle-output "$HTML" --all-packages resolve build bundle
-node scripts/export_session.mjs --bundle-dir "$HTML/StartupSample" --package-config "$PROJECT/packages.json" --platform wechat --app-id "$APP_ID" --lib-version 3.18.1 --boot-layout engine-subpackage --output-dir "$OUT"
-node scripts/devtools_probe.mjs inject --project "$OUT" --label m4sub --capture 1200 --capture 4200 --capture 8200 --capture-size 1080 --finish 9600
-```
+按[统一工程](../example/README.md)和[探针流程](RELEASING.md)构建并检查 ZIP 场景。下文表格保留原阶段记录。
 
 复用同一次构建，第二次改用 main、新目录和新标签。探针只注入独立测试副本。微信开发者工具保持工程前台，分别收集 finished 记录，关闭后移除探针。本次分包布局有一次并行打开工程导致采样降帧，窗口内只捕获到第二关，单独重跑后取得完整三阶段证据。以下数据用于确认功能，不作为性能排名。
 
