@@ -27,12 +27,11 @@ import { Command } from "commander";
 
 import { logger } from "../src/core/logger.mjs";
 import { formatBytes } from "../src/core/meta.mjs";
-import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { exportBundle, inspectBundle } from "../src/exporter/exporter.mjs";
 import { PLATFORM_NAMES } from "../src/platforms.mjs";
 import { DefoldReleaseClient, writeSyntheticBundle } from "./lib/defold_release.mjs";
 
 const client = new DefoldReleaseClient();
-const exporter = new MiniGameExporter();
 
 async function main() {
   const program = new Command();
@@ -96,7 +95,7 @@ async function main() {
       engineVersion: version,
       sdkSha1: sha1,
     });
-    const inspection = exporter.inspect(bundle.directory);
+    const inspection = inspectBundle(bundle.directory);
     const features = Object.keys(inspection.scan.features).filter((name) => inspection.scan.features[name]);
     logger.log(`  engine binary   ${formatBytes(wasm.length)}, ${inspection.scan.functions.defined} functions, all decoded: ${inspection.scan.complete}`);
     logger.log(`  wasm features   ${features.join(", ") || "none"}; blocking: ${inspection.scan.blocking.join(", ") || "none"}`);
@@ -108,7 +107,7 @@ async function main() {
 
     let report = null;
     for (const platform of PLATFORM_NAMES) {
-      const result = exporter.export({
+      const result = exportBundle({
         bundleDir: bundle.directory, platform, appId: "verify", outputDir: join(work, `out-${platform}`),
       });
       report = result;

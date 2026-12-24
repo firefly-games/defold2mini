@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
-import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { exportBundle } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 
@@ -65,7 +65,7 @@ function assertAllPassed(results, minimum) {
 
 test("ABI 2: shared GO/GUI transport through the actual session export", { skip }, async (t) => {
   const ws = makeWorkspace(t);
-  new MiniGameExporter().export({
+  exportBundle({
     platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
     bundleDir: ws.bundleDir, brotliQuality: 4,
   });
@@ -132,7 +132,7 @@ test("ABI 2 rejects undeclared error fields and stops sending after a broken rep
 
 test("ABI 2 Lua resource owners release listeners, queued tickets and pending actions on detach", { skip }, async (t) => {
   const ws = makeWorkspace(t);
-  new MiniGameExporter().export({
+  exportBundle({
     platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
     bundleDir: ws.bundleDir, brotliQuality: 4,
   });
@@ -169,7 +169,7 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
   const packageConfig = join(ws.root, "packages.json");
   writeFileSync(join(ws.root, "next.zip"), "fixture");
   writeFileSync(packageConfig, JSON.stringify({ subpackages: { next: { archive: "next.zip" } } }));
-  new MiniGameExporter().export({
+  exportBundle({
     platform: "wechat", outputDir: ws.outputDir("wechat"), appId: "wx0123456789abcdef",
     bundleDir: ws.bundleDir, brotliQuality: 4, packageConfig, bootLayout: "main",
   });
@@ -203,7 +203,7 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
 test("unified example exercises advertised host operations including live object methods", { skip }, async (t) => {
   const ws = makeWorkspace(t);
   const outputDir = ws.outputDir("wechat");
-  new MiniGameExporter().export({
+  exportBundle({
     platform: "wechat", outputDir, appId: "wx0123456789abcdef", bundleDir: ws.bundleDir, brotliQuality: 4,
   });
   const project = join(outputDir, "js/project.js");

@@ -6,7 +6,7 @@
  * selected mini-game provider. Host state stays local to the environment.
  */
 
-import { EventBus, createLogger, positiveNumber } from "./primitives";
+import { DomListeners, createLogger, positiveNumber } from "./primitives";
 import { CanvasHost, createWebGLConstructors } from "./env/canvas";
 import { KeyboardBridge, TouchInputBridge, createBaseEvent } from "./env/input";
 import { createAudioHost } from "./env/audio";
@@ -22,26 +22,24 @@ import {
 } from "./env/dom";
 
 class BrowserEnvironment {
-  constructor(runtime, config = {}) {
-    this._runtime = runtime;
+  constructor(runtime, config = {}, indexedDB = null) {
     this._api = runtime.api;
     this._global = runtime.global;
-    this._config = config;
     this._platform = runtime.platform;
-    this._systemInfo = runtime.getSystemInfo();
-    this._logger = createLogger("adapter");
+    const systemInfo = runtime.getSystemInfo();
+    const logger = createLogger("adapter");
     this._frameEndScheduled = false;
 
     // The canvas, document, and window share one registry so DOM bubbling that
     // the engine relies on (e.g. canvas touchend reaching document listeners) works.
-    this.events = new EventBus("adapter");
+    this.events = new DomListeners("adapter");
     this.canvasHost = new CanvasHost({
       api: this._api,
       globalObject: this._global,
-      systemInfo: this._systemInfo,
-      config: this._config,
+      systemInfo,
+      config,
       events: this.events,
-      logger: this._logger,
+      logger,
     });
     this.performance = createPerformanceShim({ api: this._api, globalObject: this._global });
 
@@ -52,7 +50,7 @@ class BrowserEnvironment {
     });
     this.document = document;
     this._createElement = createElement;
-    this.navigator = createNavigatorShim({ platform: this._platform, systemInfo: this._systemInfo });
+    this.navigator = createNavigatorShim({ platform: this._platform, systemInfo });
     this.location = createLocationShim(this._platform);
     this.crypto = createCryptoShim(this._global);
 
@@ -64,8 +62,8 @@ class BrowserEnvironment {
       api: this._api,
       platform: this._platform,
       capabilities: runtime.capabilities,
-      config: this._config,
-      logger: this._logger,
+      config,
+      logger,
     });
 
     const { WebGLRenderingContext, WebGL2RenderingContext } = createWebGLConstructors(this._global);
@@ -84,7 +82,7 @@ class BrowserEnvironment {
         canvasHost: this.canvasHost,
         events: this.events,
         performance: this.performance,
-        logger: this._logger,
+        logger,
       })
       : null;
     this.canvasHost.setKeyboard(this.keyboard);
@@ -93,7 +91,6 @@ class BrowserEnvironment {
     this.cancelAnimationFrame = (id) => this._cancelAnimationFrame(id);
 
     const canvasHost = this.canvasHost;
-    const systemInfo = this._systemInfo;
     this.screen = {
       get width() { return positiveNumber(systemInfo.screenWidth, canvasHost.viewportWidth); },
       get height() { return positiveNumber(systemInfo.screenHeight, canvasHost.viewportHeight); },
@@ -102,9 +99,9 @@ class BrowserEnvironment {
       orientation: { type: "portrait-primary", angle: 0, addEventListener() {}, removeEventListener() {} },
     };
 
-    this.window = this._createWindow();
+    this.window = this._createWindow(indexedDB);
     this.touchInput.attach();
-    this._bindLifecycle();
+    this._bindLifecycle(runtime.lifecycle);
   }
 
   _endOfFrame() {
@@ -141,7 +138,7 @@ class BrowserEnvironment {
     return clearTimeout(id);
   }
 
-  _createWindow() {
+  _createWindow(indexedDB) {
     const win = {
       document: this.document,
       navigator: this.navigator,
@@ -158,7 +155,7 @@ class BrowserEnvironment {
       scrollX: 0, scrollY: 0, pageXOffset: 0, pageYOffset: 0,
       isSecureContext: true,
       crossOriginIsolated: false,
-      indexedDB: null,
+      indexedDB,
       XMLHttpRequest: this.XMLHttpRequest,
       WebSocket: this.WebSocket,
       setTimeout: (...args) => setTimeout(...args),
@@ -195,7 +192,7 @@ class BrowserEnvironment {
     return win;
   }
 
-  _bindLifecycle() {
+  _bindLifecycle(lifecycle) {
     const baseEvent = (type) => createBaseEvent(type, this.canvasHost.canvas, this.performance);
 
     if (typeof this._api.onWindowResize === "function") {
@@ -210,36 +207,29 @@ class BrowserEnvironment {
       });
     }
 
-    if (this._runtime.capabilities.lifecycle) {
-      this._api.onHide(() => {
-        const snapshot = this._runtime.lifecycle;
-        if (snapshot) {
-          snapshot.visible = false;
-          snapshot.version += 1;
-          if (snapshot.notify) snapshot.notify();
-        }
-        this.touchInput.cancelAll();
-        this.document.hidden = true;
-        this.document.visibilityState = "hidden";
-        this.events.emit("blur", baseEvent("blur"));
-        this.events.emit("visibilitychange", baseEvent("visibilitychange"));
-        this.audio.suspendAll();
-      });
-      this._api.onShow((options) => {
-        const snapshot = this._runtime.lifecycle;
-        if (snapshot) {
-          snapshot.visible = true;
-          snapshot.latest = options || {};
-          snapshot.version += 1;
-          if (snapshot.notify) snapshot.notify();
-        }
-        this.document.hidden = false;
-        this.document.visibilityState = "visible";
-        this.audio.resumeAll();
-        this.events.emit("focus", baseEvent("focus"));
-        this.events.emit("visibilitychange", baseEvent("visibilitychange"));
-      });
+    function updateVisibility(visible, options) {
+      lifecycle.visible = visible;
+      if (visible) lifecycle.latest = options || {};
+      lifecycle.version += 1;
+      if (lifecycle.notify) lifecycle.notify();
     }
+    this._api.onHide(() => {
+      updateVisibility(false);
+      this.touchInput.cancelAll();
+      this.document.hidden = true;
+      this.document.visibilityState = "hidden";
+      this.events.emit("blur", baseEvent("blur"));
+      this.events.emit("visibilitychange", baseEvent("visibilitychange"));
+      this.audio.suspendAll();
+    });
+    this._api.onShow((options) => {
+      updateVisibility(true, options);
+      this.document.hidden = false;
+      this.document.visibilityState = "visible";
+      this.audio.resumeAll();
+      this.events.emit("focus", baseEvent("focus"));
+      this.events.emit("visibilitychange", baseEvent("visibilitychange"));
+    });
 
     if (typeof this._api.onAudioInterruptionBegin === "function") {
       this._api.onAudioInterruptionBegin(() => {
@@ -282,10 +272,6 @@ class BrowserEnvironment {
       engineAudio: this.audio.enabled,
       closeAudio: this.audio.closeAll,
       keyboard: this.keyboard,
-      getViewport: () => this.canvasHost.getViewport(),
-      setIndexedDB: (indexedDB) => { this.window.indexedDB = indexedDB; },
-      dispatch: (type, event) => this.events.emit(type, event),
-      hasListeners: (type) => this.events.has(type),
     };
   }
 }

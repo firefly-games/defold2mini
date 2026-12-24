@@ -13,14 +13,11 @@ import { renderApi } from "../scripts/generate_api_docs.mjs";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 import { readRepoText } from "../src/core/fs.mjs";
 import { REPO_ROOT, getRepositoryUrl, loadPackageJson, loadSupportMatrix } from "../src/core/meta.mjs";
-import { EngineModuleComposer, LOADER_GENERATIONS } from "../src/engine/module_composer.mjs";
+import { detectLoaderGeneration, LOADER_GENERATIONS } from "../src/engine/module_composer.mjs";
 import { BLOCKING_FEATURES } from "../src/engine/wasm_scanner.mjs";
 import { MANIFEST_SCHEMA } from "../src/exporter/publisher.mjs";
 import { getPlatform, PLATFORM_NAMES } from "../src/platforms.mjs";
 import { DEFOLD_RELEASES, FIXTURES, readLoaderTemplate } from "./helpers/bundle_fixture.mjs";
-
-const engineComposer = new EngineModuleComposer();
-const detectLoaderGeneration = (text) => engineComposer.detectLoaderGeneration(text);
 
 const matrix = loadSupportMatrix();
 const read = readRepoText;

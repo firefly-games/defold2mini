@@ -11,9 +11,9 @@ import { Command, CommanderError } from "commander";
 import { ExportError, UsageError } from "./core/errors.mjs";
 import { logger as defaultLogger } from "./core/logger.mjs";
 import { formatBytes, loadSupportMatrix } from "./core/meta.mjs";
-import { BobBuilder } from "./engine/bob_builder.mjs";
+import { buildBundle } from "./engine/bob_builder.mjs";
 import { FEATURE_LABELS } from "./engine/wasm_scanner.mjs";
-import { MiniGameExporter } from "./exporter/exporter.mjs";
+import { inspectBundle, exportBundle } from "./exporter/exporter.mjs";
 import { PLATFORM_NAMES, getPlatform } from "./platforms.mjs";
 
 const DASH_VALUE_FLAGS = new Set(["--engine-arg"]);
@@ -151,205 +151,184 @@ function toExportOptions(parsed, bundleDir) {
   };
 }
 
-export class CliRunner {
-  #exporter;
-  #bobBuilder;
-  #logger;
+export function parseArguments(argv) {
+  const program = createProgram();
+  try {
+    program.parse(packDashValues(argv, DASH_VALUE_FLAGS), { from: "user" });
+  } catch (error) {
+    throw mapCommanderError(error);
+  }
+  return {
+    command: program.args[0] || null,
+    positional: program.args,
+    options: program.opts(),
+    helpText: program.helpInformation(),
+  };
+}
 
-  constructor({
-    exporter = new MiniGameExporter(),
-    bobBuilder = new BobBuilder(),
-    logger = defaultLogger,
-  } = {}) {
-    this.#exporter = exporter;
-    this.#bobBuilder = bobBuilder;
-    this.#logger = logger;
+export function main(argv, { spawn, logger = defaultLogger } = {}) {
+  let parsed;
+  try {
+    parsed = parseArguments(argv);
+  } catch (error) {
+    logger.error(`error: ${error.message}`);
+    logger.error("Run defold-minigame --help for usage.");
+    return 2;
   }
 
-  parse(argv) {
-    const program = createProgram();
-    try {
-      program.parse(packDashValues(argv, DASH_VALUE_FLAGS), { from: "user" });
-    } catch (error) {
-      throw mapCommanderError(error);
-    }
-    return {
-      command: program.args[0] || null,
-      positional: program.args,
-      options: program.opts(),
-      helpText: program.helpInformation(),
-    };
+  const { command, positional, options, helpText } = parsed;
+  if (options.version) {
+    logger.log(loadSupportMatrix().toolVersion);
+    return 0;
+  }
+  if (options.help || positional.length === 0) {
+    logger.log(helpText);
+    return positional.length === 0 && !options.help ? 2 : 0;
   }
 
-  run(argv, { spawn } = {}) {
-    let parsed;
-    try {
-      parsed = this.parse(argv);
-    } catch (error) {
-      this.#logger.error(`error: ${error.message}`);
-      this.#logger.error("Run defold-minigame --help for usage.");
-      return 2;
+  let temporary = null;
+  try {
+    if (command === "inspect") {
+      if (!options.bundle) throw new UsageError("inspect needs --bundle <dir>");
+      const inspection = inspectBundle(options.bundle);
+      if (options.json) {
+        const { bundle, scan, policy, engineRecord } = inspection;
+        logger.log(JSON.stringify({
+          exeName: bundle.exeName,
+          dmloader: bundle.dmloader,
+          archive: bundle.archive.files.map(({ name, size }) => ({ name, size })),
+          wasm: {
+            size: bundle.wasm.length,
+            features: scan.features,
+            blocking: scan.blocking,
+            memory: scan.memory,
+            functions: scan.functions,
+          },
+          policy,
+          inSupportMatrix: engineRecord !== null,
+          bridgeAbi: inspection.bridgeAbi, runtimeSchema: inspection.runtimeSchema,
+          engineModule: inspection.engineModule,
+        }, null, 2));
+      } else {
+        printInspection(inspection, logger);
+      }
+      return inspection.policy.ok ? 0 : 1;
     }
 
-    const { command, positional, options, helpText } = parsed;
-    if (options.version) {
-      this.#logger.log(loadSupportMatrix().toolVersion);
+    if (command === "export" || command === "build") {
+      let bundleDir = options.bundle;
+      if (command === "build") {
+        if (!options.project) throw new UsageError("build needs --project <dir>");
+        if (!options.bob) throw new UsageError("build needs --bob <path to bob.jar or defold-<sha>.jar>");
+        temporary = mkdtempSync(join(tmpdir(), "defold-minigame-bundle-"));
+        bundleDir = buildBundle({
+          projectDir: options.project,
+          bobJar: options.bob,
+          java: options.java,
+          variant: options.variant,
+          extraArguments: [
+            ...(options.settings ? ["--settings", resolve(options.settings)] : []),
+            ...(options.allPackages ? ["--all-packages"] : []),
+          ],
+          bundleOutput: temporary,
+          spawn,
+          logger,
+        });
+      } else if (!bundleDir) {
+        throw new UsageError("export needs --bundle <dir>");
+      }
+      const result = exportBundle(toExportOptions(options, bundleDir));
+      if (options.json) {
+        logger.log(JSON.stringify({
+          outputDir: result.outputDir,
+          platform: result.platform,
+          orientation: result.orientation,
+          sizes: result.sizes,
+          warnings: result.warnings,
+          report: result.report,
+        }, null, 2));
+      } else {
+        printExportResult(result, logger);
+      }
       return 0;
     }
-    if (options.help || positional.length === 0) {
-      this.#logger.log(helpText);
-      return positional.length === 0 && !options.help ? 2 : 0;
-    }
 
-    let temporary = null;
-    try {
-      if (command === "inspect") {
-        if (!options.bundle) throw new UsageError("inspect needs --bundle <dir>");
-        const inspection = this.#exporter.inspect(options.bundle);
-        if (options.json) {
-          const { bundle, scan, policy, engineRecord } = inspection;
-          this.#logger.log(JSON.stringify({
-            exeName: bundle.exeName,
-            dmloader: bundle.dmloader,
-            archive: bundle.archive.files.map(({ name, size }) => ({ name, size })),
-            wasm: {
-              size: bundle.wasm.length,
-              features: scan.features,
-              blocking: scan.blocking,
-              memory: scan.memory,
-              functions: scan.functions,
-            },
-            policy,
-            inSupportMatrix: engineRecord !== null,
-            bridgeAbi: inspection.bridgeAbi, runtimeSchema: inspection.runtimeSchema,
-            engineModule: inspection.engineModule,
-          }, null, 2));
-        } else {
-          this.#printInspection(inspection);
-        }
-        return inspection.policy.ok ? 0 : 1;
-      }
-
-      if (command === "export" || command === "build") {
-        let bundleDir = options.bundle;
-        if (command === "build") {
-          if (!options.project) throw new UsageError("build needs --project <dir>");
-          if (!options.bob) throw new UsageError("build needs --bob <path to bob.jar or defold-<sha>.jar>");
-          temporary = mkdtempSync(join(tmpdir(), "defold-minigame-bundle-"));
-          bundleDir = this.#bobBuilder.build({
-            projectDir: options.project,
-            bobJar: options.bob,
-            java: options.java,
-            variant: options.variant,
-            extraArguments: [
-              ...(options.settings ? ["--settings", resolve(options.settings)] : []),
-              ...(options.allPackages ? ["--all-packages"] : []),
-            ],
-            bundleOutput: temporary,
-            spawn,
-            logger: this.#logger,
-          });
-        } else if (!bundleDir) {
-          throw new UsageError("export needs --bundle <dir>");
-        }
-        const result = this.#exporter.export(toExportOptions(options, bundleDir));
-        if (options.json) {
-          this.#logger.log(JSON.stringify({
-            outputDir: result.outputDir,
-            platform: result.platform,
-            orientation: result.orientation,
-            sizes: result.sizes,
-            warnings: result.warnings,
-            report: result.report,
-          }, null, 2));
-        } else {
-          this.#printExportResult(result);
-        }
-        return 0;
-      }
-
-      throw new UsageError(`unknown command '${command}'`);
-    } catch (error) {
-      if (error instanceof UsageError) {
-        this.#logger.error(`error: ${error.message}`);
-        this.#logger.error("Run defold-minigame --help for usage.");
-        return 2;
-      }
-      if (error instanceof ExportError) {
-        this.#logger.error(`error: ${error.message}`);
-        if (error.hint) this.#logger.error(`hint: ${error.hint}`);
-        return 1;
-      }
-      throw error;
-    } finally {
-      if (temporary) rmSync(temporary, { recursive: true, force: true });
+    throw new UsageError(`unknown command '${command}'`);
+  } catch (error) {
+    if (error instanceof UsageError) {
+      logger.error(`error: ${error.message}`);
+      logger.error("Run defold-minigame --help for usage.");
+      return 2;
     }
-  }
-
-  #printExportResult(result) {
-    const platform = getPlatform(result.platform);
-    const { sizes, report } = result;
-    this.#logger.log(`Exported ${report.exeName} (Defold ${report.engineVersion || "unknown"}) for ${platform.displayName}`);
-    this.#logger.log(`  output          ${result.outputDir}`);
-    this.#logger.log(`  orientation     ${result.orientation}`);
-    this.#logger.log(`  main package    ${formatBytes(sizes.main)} of ${formatBytes(sizes.limits.main)}`);
-    this.#logger.log(`  startup layout  ${report.bootLayout}; ${formatBytes(sizes.startup)} required`);
-    this.#logger.log(`  engine files    ${formatBytes(sizes.engineSubpackage || sizes.wasmPackaged + sizes.archive)}`
-      + ` (engine ${formatBytes(sizes.wasmPackaged)} from ${formatBytes(sizes.wasm)}, archive ${formatBytes(sizes.archive)})`);
-    for (const subpackage of report.subpackages) {
-      this.#logger.log(`  subpackage      ${subpackage.name}  ${formatBytes(subpackage.bytes)} in ${subpackage.files} files`);
+    if (error instanceof ExportError) {
+      logger.error(`error: ${error.message}`);
+      if (error.hint) logger.error(`hint: ${error.hint}`);
+      return 1;
     }
-    this.#logger.log(`  total           ${formatBytes(sizes.total)} of ${formatBytes(sizes.limits.total)}`);
-    this.#logger.log(`  html5.run       bridged to the minigame Lua module (ABI ${report.bridgeAbi}, schema ${report.runtimeSchema})`);
-    for (const warning of result.warnings) this.#logger.log(`  warning         ${warning}`);
-    this.#logger.log("");
-    this.#logger.log("Next steps:");
-    if (platform.name === "tiktok") {
-      this.#logger.log(`  1. cd ${result.outputDir}`);
-      this.#logger.log("  2. ttmg init with the same Client Key, then ttmg dev");
-    } else {
-      this.#logger.log(`  1. Open ${result.outputDir} in ${platform.devtool}`);
-      this.#logger.log("  2. Preview on a phone before you submit");
-    }
-    if (!report.engineInSupportMatrix) {
-      this.#logger.log("  No validation record for this engine SHA.");
-      return;
-    }
-    const { devtoolCompile, realDevice } = platform.validation;
-    if (devtoolCompile === "verified" && realDevice === "verified") {
-      this.#logger.log(`  Exports of this tool have run with ${platform.devtool} and on phones, iOS and Android.`);
-      this.#logger.log("  That was a test app: try your own game on a device before you submit.");
-    } else if (devtoolCompile === "verified") {
-      this.#logger.log(`  Exports of this tool have run in the simulator of ${platform.devtool}, and on no phone yet;`);
-      this.#logger.log("  a real device is the acceptance gate.");
-    } else {
-      this.#logger.log("  The export is checked by automated tests against a simulated host only;");
-      this.#logger.log("  the developer tool and a real device are the acceptance gates.");
-    }
-  }
-
-  #printInspection(inspection) {
-    const { bundle, scan, policy, engineRecord } = inspection;
-    const used = Object.keys(scan.features).filter((name) => scan.features[name]);
-    this.#logger.log(`Bundle          ${bundle.directory}`);
-    this.#logger.log(`Executable      ${bundle.exeName}`);
-    this.#logger.log(`Defold          ${bundle.dmloader.engineVersion || "unknown"} (${bundle.dmloader.engineSdkSha1 || "unknown sdk"})`);
-    this.#logger.log(`Bridge          ABI ${inspection.bridgeAbi}, runtime schema ${inspection.runtimeSchema}`);
-    this.#logger.log(`Support matrix  ${engineRecord ? "listed" : "not listed"}`);
-    this.#logger.log(`Engine binary   ${formatBytes(bundle.wasm.length)}, ${scan.functions.defined} functions`);
-    this.#logger.log(`Engine glue     ${formatBytes(Buffer.byteLength(bundle.glueText, "utf8"))}`);
-    this.#logger.log(`Game archive    ${formatBytes(bundle.archive.totalSize)} in ${bundle.archive.files.length} files`);
-    this.#logger.log(`Heap            ${bundle.dmloader.heapSizeBytes ? formatBytes(bundle.dmloader.heapSizeBytes) : "unknown"}`);
-    this.#logger.log(`High DPI        ${bundle.dmloader.highDpi ? "on" : "off"}`);
-    this.#logger.log(`Wasm features   ${used.length ? used.map((name) => FEATURE_LABELS[name] || name).join("; ") : "none beyond the MVP"}`);
-    this.#logger.log(`Threaded build  ${bundle.hasThreadedVariant ? "present (ignored)" : "absent"}`);
-    if (policy.ok) this.#logger.log("Result          exportable");
-    else for (const error of policy.errors) this.#logger.log(`Blocked         ${error}`);
-    for (const warning of policy.warnings) this.#logger.log(`Warning         ${warning}`);
+    throw error;
+  } finally {
+    if (temporary) rmSync(temporary, { recursive: true, force: true });
   }
 }
 
-export function main(argv, options = {}) {
-  const runner = new CliRunner({ logger: options.logger || defaultLogger });
-  return runner.run(argv, { spawn: options.spawn });
+function printExportResult(result, logger) {
+  const platform = getPlatform(result.platform);
+  const { sizes, report } = result;
+  logger.log(`Exported ${report.exeName} (Defold ${report.engineVersion || "unknown"}) for ${platform.displayName}`);
+  logger.log(`  output          ${result.outputDir}`);
+  logger.log(`  orientation     ${result.orientation}`);
+  logger.log(`  main package    ${formatBytes(sizes.main)} of ${formatBytes(sizes.limits.main)}`);
+  logger.log(`  startup layout  ${report.bootLayout}; ${formatBytes(sizes.startup)} required`);
+  logger.log(`  engine files    ${formatBytes(sizes.engineSubpackage || sizes.wasmPackaged + sizes.archive)}`
+    + ` (engine ${formatBytes(sizes.wasmPackaged)} from ${formatBytes(sizes.wasm)}, archive ${formatBytes(sizes.archive)})`);
+  for (const subpackage of report.subpackages) {
+    logger.log(`  subpackage      ${subpackage.name}  ${formatBytes(subpackage.bytes)} in ${subpackage.files} files`);
+  }
+  logger.log(`  total           ${formatBytes(sizes.total)} of ${formatBytes(sizes.limits.total)}`);
+  logger.log(`  html5.run       bridged to the minigame Lua module (ABI ${report.bridgeAbi}, schema ${report.runtimeSchema})`);
+  for (const warning of result.warnings) logger.log(`  warning         ${warning}`);
+  logger.log("");
+  logger.log("Next steps:");
+  if (platform.name === "tiktok") {
+    logger.log(`  1. cd ${result.outputDir}`);
+    logger.log("  2. ttmg init with the same Client Key, then ttmg dev");
+  } else {
+    logger.log(`  1. Open ${result.outputDir} in ${platform.devtool}`);
+    logger.log("  2. Preview on a phone before you submit");
+  }
+  if (!report.engineInSupportMatrix) {
+    logger.log("  No validation record for this engine SHA.");
+    return;
+  }
+  const { devtoolCompile, realDevice } = platform.validation;
+  if (devtoolCompile === "verified" && realDevice === "verified") {
+    logger.log(`  Exports of this tool have run with ${platform.devtool} and on phones, iOS and Android.`);
+    logger.log("  That was a test app: try your own game on a device before you submit.");
+  } else if (devtoolCompile === "verified") {
+    logger.log(`  Exports of this tool have run in the simulator of ${platform.devtool}, and on no phone yet;`);
+    logger.log("  a real device is the acceptance gate.");
+  } else {
+    logger.log("  The export is checked by automated tests against a simulated host only;");
+    logger.log("  the developer tool and a real device are the acceptance gates.");
+  }
+}
+
+function printInspection(inspection, logger) {
+  const { bundle, scan, policy, engineRecord } = inspection;
+  const used = Object.keys(scan.features).filter((name) => scan.features[name]);
+  logger.log(`Bundle          ${bundle.directory}`);
+  logger.log(`Executable      ${bundle.exeName}`);
+  logger.log(`Defold          ${bundle.dmloader.engineVersion || "unknown"} (${bundle.dmloader.engineSdkSha1 || "unknown sdk"})`);
+  logger.log(`Bridge          ABI ${inspection.bridgeAbi}, runtime schema ${inspection.runtimeSchema}`);
+  logger.log(`Support matrix  ${engineRecord ? "listed" : "not listed"}`);
+  logger.log(`Engine binary   ${formatBytes(bundle.wasm.length)}, ${scan.functions.defined} functions`);
+  logger.log(`Engine glue     ${formatBytes(Buffer.byteLength(bundle.glueText, "utf8"))}`);
+  logger.log(`Game archive    ${formatBytes(bundle.archive.totalSize)} in ${bundle.archive.files.length} files`);
+  logger.log(`Heap            ${bundle.dmloader.heapSizeBytes ? formatBytes(bundle.dmloader.heapSizeBytes) : "unknown"}`);
+  logger.log(`High DPI        ${bundle.dmloader.highDpi ? "on" : "off"}`);
+  logger.log(`Wasm features   ${used.length ? used.map((name) => FEATURE_LABELS[name] || name).join("; ") : "none beyond the MVP"}`);
+  logger.log(`Threaded build  ${bundle.hasThreadedVariant ? "present (ignored)" : "absent"}`);
+  if (policy.ok) logger.log("Result          exportable");
+  else for (const error of policy.errors) logger.log(`Blocked         ${error}`);
+  for (const warning of policy.warnings) logger.log(`Warning         ${warning}`);
 }

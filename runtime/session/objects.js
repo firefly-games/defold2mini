@@ -40,6 +40,41 @@ function listen(entry, event, send) {
   return remove;
 }
 
+function supports(object, member) {
+  if (member === "get_volume") return Number.isFinite(object.volume);
+  if (member === "style" || member === "get_style") return !!object.style;
+  if (member === "set_volume" || member === "set_loop") return true;
+  if (typeof object[member] !== "function") return false;
+  return !member.startsWith("on") || typeof object["off" + member.slice(2)] === "function";
+}
+
+function invokeObject(object, action, op, args, send) {
+  if (action === "get_volume") return object.volume;
+  if (action === "isShow") return object.isShow();
+  if (action === "get_style") {
+    const data = {};
+    for (const key of [...Object.keys(styleFields), "realWidth", "realHeight"]) {
+      if (scalar(object.style[key])) data[key] = object.style[key];
+    }
+    return data;
+  }
+  if (action === "set_loop") object.loop = args.loop;
+  else if (action === "set_volume") object.volume = args.volume;
+  else if (action === "style") {
+    for (const key of Object.keys(args.style)) object.style[key] = args.style[key];
+  } else if (action === "seek") object.seek(args.seconds);
+  else if (op === "request") {
+    const task = args.openlink ? object.load({ openlink: args.openlink }) : object[action]();
+    if (!task || typeof task.then !== "function") {
+      send({});
+      return;
+    }
+    const timer = setTimeout(() => send(null, "TIMEOUT"), 30000);
+    task.then(() => send({}), () => send(null, "HOST_ERROR"));
+    return () => clearTimeout(timer);
+  } else object[action]();
+}
+
 export function registerObjects(methods, { api, platform }) {
   const objects = new Map();
   let lastRef = 0;
@@ -89,13 +124,6 @@ export function registerObjects(methods, { api, platform }) {
       },
     });
 
-    function supports(object, member) {
-      if (member === "get_volume") return Number.isFinite(object.volume);
-      if (member === "style" || member === "get_style") return !!object.style;
-      if (member === "set_volume" || member === "set_loop") return true;
-      if (typeof object[member] !== "function") return false;
-      return !member.startsWith("on") || typeof object["off" + member.slice(2)] === "function";
-    }
     function available(member) {
       for (const entry of objects.values()) {
         if (entry.type === type && supports(entry.object, member)) return true;
@@ -122,36 +150,14 @@ export function registerObjects(methods, { api, platform }) {
       const query = action === "get_volume" || action === "get_style" || action === "isShow";
       const async = action === "load" || (action === "show" && type !== "club.button") ||
         (action === "hide" && type === "ads.custom");
+      const op = query ? "query" : async ? "request" : "command";
       methods.set(name + (action === "isShow" ? "is_show" : action), {
-        op: query ? "query" : async ? "request" : "command",
+        op,
         available: () => available(action),
         check: (args) => check(args, fields, action),
         call(args, send) {
           const object = objects.get(args.ref).object;
-          if (action === "get_volume") return object.volume;
-          if (action === "isShow") return object.isShow();
-          if (action === "get_style") {
-            const data = {};
-            for (const key of [...Object.keys(styleFields), "realWidth", "realHeight"]) {
-              if (scalar(object.style[key])) data[key] = object.style[key];
-            }
-            return data;
-          }
-          if (action === "set_loop") object.loop = args.loop;
-          else if (action === "set_volume") object.volume = args.volume;
-          else if (action === "style") {
-            for (const key of Object.keys(args.style)) object.style[key] = args.style[key];
-          } else if (action === "seek") object.seek(args.seconds);
-          else if (async) {
-            const task = args.openlink ? object.load({ openlink: args.openlink }) : object[action]();
-            if (!task || typeof task.then !== "function") {
-              send({});
-              return;
-            }
-            const timer = setTimeout(() => send(null, "TIMEOUT"), 30000);
-            task.then(() => send({}), () => send(null, "HOST_ERROR"));
-            return () => clearTimeout(timer);
-          } else object[action]();
+          return invokeObject(object, action, op, args, send);
         },
       });
     }

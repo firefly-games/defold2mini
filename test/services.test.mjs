@@ -3,14 +3,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { exportBundle } from "../src/exporter/exporter.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 
 function project(t, platform, persistence = "storage", custom = false) {
   const ws = makeWorkspace(t);
   const outputDir = ws.outputDir(platform);
-  new MiniGameExporter().export({
+  exportBundle({
     platform, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, persistence, brotliQuality: 4,
   });
   if (custom) {

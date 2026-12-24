@@ -7,15 +7,11 @@ import { brotliDecompressSync } from "node:zlib";
 import { ExportError } from "../src/core/errors.mjs";
 import { isInside, listFiles } from "../src/core/fs.mjs";
 import { loadSupportMatrix, sha256 } from "../src/core/meta.mjs";
-import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { exportBundle, inspectBundle } from "../src/exporter/exporter.mjs";
 import { MANIFEST_NAME } from "../src/exporter/publisher.mjs";
 import { DEFOLD_RELEASES, DEFOLD_VERSION, DEFOLD_VERSIONS } from "./helpers/bundle_fixture.mjs";
 import { engineStandInWasm, moduleWithCode } from "./helpers/wasm_builder.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
-
-const exporter = new MiniGameExporter();
-const exportMiniGame = (options) => exporter.export(options);
-const inspectBundle = (dir) => exporter.inspect(dir);
 
 const EXPECTED_FILES = [
   ".defold-mini-game-export.json",
@@ -253,7 +249,7 @@ test("validates options before touching the disk", (t) => {
     [{ brotliQuality: 12 }, /Brotli quality/],
   ];
   for (const [override, pattern] of cases) {
-    assert.throws(() => exportMiniGame({ ...base, ...override }), (error) => {
+    assert.throws(() => exportBundle({ ...base, ...override }), (error) => {
       assert.ok(error instanceof ExportError, `${JSON.stringify(override)} → ${error}`);
       assert.match(error.message, pattern);
       return true;

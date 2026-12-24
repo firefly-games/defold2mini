@@ -1,3 +1,4 @@
+import { matches, INVALID } from "./arguments";
 import { registerBusiness } from "./business";
 import { registerTransactions } from "./transactions";
 import { registerObjects } from "./objects";
@@ -45,8 +46,7 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config)
     }) }],
     ["package.list", {
       op: "query",
-      check: (args) => Object.keys(args).length && !(Object.keys(args).length === 1 &&
-        Number.isSafeInteger(args.offset) && args.offset >= 0) && "INVALID_ARGUMENT",
+      check: (args) => !matches(args, {}, { offset: (value) => Number.isSafeInteger(value) && value >= 0 }) && INVALID,
       call: ({ offset = 0 }) => ({
         total: config.subpackages.length, names: config.subpackages.slice(offset, offset + 64),
       }),

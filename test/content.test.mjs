@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { exportBundle } from "../src/exporter/exporter.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 
@@ -22,7 +22,7 @@ function project(t, bootLayout, early = false) {
   writeFileSync(packageConfig, JSON.stringify({
     subpackages: { next: { archive: "next.zip", prefetch: "after-first-playable" } },
   }));
-  new MiniGameExporter().export({
+  exportBundle({
     platform: "wechat", bootLayout, packageConfig, appId: APP_ID, bundleDir: ws.bundleDir,
     outputDir: ws.outputDir("wechat"), brotliQuality: 4, startTimeoutMs: 2000,
   });

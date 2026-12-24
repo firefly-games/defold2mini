@@ -95,10 +95,6 @@ class CanvasHost {
     this._contentEditable = false;
   }
 
-  getViewport() {
-    return { width: this.viewportWidth, height: this.viewportHeight };
-  }
-
   setViewportSize(width, height) {
     this.viewportWidth = positiveNumber(width, this.viewportWidth);
     this.viewportHeight = positiveNumber(height, this.viewportHeight);

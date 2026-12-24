@@ -5,9 +5,43 @@ import test from "node:test";
 import { parse } from "acorn";
 
 import { listFiles, readText } from "../src/core/fs.mjs";
+import { REPO_ROOT } from "../src/core/meta.mjs";
 import { PLATFORM_NAMES } from "../src/platforms.mjs";
-import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { exportBundle } from "../src/exporter/exporter.mjs";
 import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
+
+// Keep class implementations at module scope. A local subclass can adapt a
+// browser constructor signature to dependencies owned by that environment.
+function checkClass(node, nested, at) {
+  const members = node.body.body;
+  if (nested) {
+    assert.ok(node.superClass && members.length === 1 && members[0].kind === "constructor",
+      at + ": move nested class behavior to module scope");
+  }
+  if (!node.superClass) {
+    assert.ok(members.some((item) => item.kind === "constructor" || (!item.static && item.type === "PropertyDefinition")),
+      at + ": use functions for stateless operations");
+  }
+}
+
+function checkToolClasses(file, source) {
+  const ast = parse(source, { sourceType: "module", ecmaVersion: 2023, locations: true });
+  for (const statement of ast.body) {
+    const node = statement.declaration || statement;
+    if (node.type !== "ClassDeclaration") continue;
+    const at = file + ":" + node.loc.start.line;
+    checkClass(node, false, at);
+    const ctor = node.body.body.find((item) => item.kind === "constructor");
+    if (!ctor) continue;
+    for (const param of ctor.value.params) {
+      const input = param.type === "AssignmentPattern" ? param.left : param;
+      const defaults = input.type === "ObjectPattern" ? input.properties.map((item) => item.value) : [];
+      for (const value of [param, ...defaults]) {
+        assert.notEqual(value?.right?.type, "NewExpression", at + ": avoid default dependency construction");
+      }
+    }
+  }
+}
 
 // Inspect the exported tree: the exporter copies runtime modules without
 // transpiling them, and their paths are relative to the output, not the repo.
@@ -15,9 +49,11 @@ function dependencies(file, source) {
   const imports = [];
   const ast = parse(source, { sourceType: "module", ecmaVersion: 2020, locations: true, sourceFile: file });
 
-  function visit(node) {
+  function visit(node, nested = false) {
     if (!node || typeof node.type !== "string") return;
     const at = `${file}:${node.loc.start.line}`;
+    if (node.type === "ClassDeclaration" || node.type === "ClassExpression") checkClass(node, nested, at);
+    const insideFunction = nested || ["FunctionExpression", "FunctionDeclaration", "ArrowFunctionExpression"].includes(node.type);
     if ((node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init && node.init.type === "ThisExpression") ||
         (node.type === "AssignmentExpression" && node.left.type === "Identifier" && node.right.type === "ThisExpression")) {
       assert.fail(at + ": avoid aliasing this, use explicit dependencies or lexical callbacks");
@@ -39,8 +75,8 @@ function dependencies(file, source) {
       }
     }
     for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(visit);
-      else visit(child);
+      if (Array.isArray(child)) child.forEach((element) => visit(element, insideFunction));
+      else visit(child, insideFunction);
     }
   }
 
@@ -74,7 +110,7 @@ for (const [platform, bootLayout] of targets) {
   test(`${platform} ${bootLayout} exports self-contained runtime modules within the JS syntax budget`, (t) => {
     const ws = makeWorkspace(t);
     const outputDir = ws.outputDir(platform);
-    new MiniGameExporter().export({
+    exportBundle({
       platform, bootLayout, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, brotliQuality: 4,
     });
     const modules = new Map();
@@ -108,4 +144,15 @@ test("runtime rejects direct this aliases without rejecting lexical callbacks", 
   }
   assert.throws(() => dependencies("fixture", 'setTimeout("run()", 10)'), /timers require/);
   dependencies("fixture", "const { api } = this; const close = () => this.close();");
+});
+
+test("tooling stays free of stateless class wrappers and default dependency chains", () => {
+  const root = join(REPO_ROOT, "src");
+  for (const path of listFiles(root)) {
+    if (path.endsWith(".mjs")) checkToolClasses(path, readText(join(root, path)));
+  }
+  assert.throws(() => checkToolClasses("test", "class Step { run() {} }"), /stateless/);
+  assert.throws(() => checkToolClasses("test", "class A { constructor({ b = new B() } = {}) {} }"), /dependency/);
+  assert.throws(() => dependencies("test", "function f() { return class extends A { run() {} }; }"), /nested class/);
+  dependencies("test", "function f(api) { return class extends A { constructor() { super(api); } }; }");
 });

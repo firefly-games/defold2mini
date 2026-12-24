@@ -35,8 +35,7 @@ class TouchInputBridge {
     this._canvas = canvas;
     this._events = events;
     this._performance = performance;
-    this._frame = 0;
-    this._touchChanged = new Map();
+    this._touchChanged = new Set();
     this._heldTouches = [];
     this._active = new Map();
   }
@@ -62,7 +61,6 @@ class TouchInputBridge {
   }
 
   endOfFrame() {
-    this._frame += 1;
     this._touchChanged.clear();
     while (this._heldTouches.length > 0 && !this._mustWait(this._heldTouches[0][0], this._heldTouches[0][2])) {
       const [touchType, mouseType, raw] = this._heldTouches.shift();
@@ -124,7 +122,7 @@ class TouchInputBridge {
   _mustWait(touchType, raw) {
     if (touchType === "touchmove") return false;
     const changed = (raw && raw.changedTouches) || [];
-    return changed.some((entry) => this._touchChanged.get(entry.identifier) === this._frame);
+    return changed.some((entry) => this._touchChanged.has(entry.identifier));
   }
 
   _forward(touchType, mouseType, raw) {
@@ -140,7 +138,7 @@ class TouchInputBridge {
     const changed = (raw && raw.changedTouches) || [];
     if (changed.length === 0) return;
     if (touchType !== "touchmove") {
-      for (const entry of changed) this._touchChanged.set(entry.identifier, this._frame);
+      for (const entry of changed) this._touchChanged.add(entry.identifier);
     }
     for (const touch of changed) {
       if (touchType === "touchstart" || touchType === "touchmove") this._active.set(touch.identifier, touch);

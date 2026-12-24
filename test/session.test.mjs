@@ -4,13 +4,13 @@ import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "acorn";
-import { MiniGameExporter } from "../src/exporter/exporter.mjs";
+import { exportBundle } from "../src/exporter/exporter.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 
 function candidate(t, platform, options = {}, bundleOptions = {}) {
   const ws = makeWorkspace(t, bundleOptions);
   const outputDir = ws.outputDir(platform);
-  const result = new MiniGameExporter().export({
+  const result = exportBundle({
     bundleDir: ws.bundleDir, platform, outputDir, appId: APP_ID, brotliQuality: 4, startTimeoutMs: 2000, ...options,
   });
   const host = (opts = {}) => ws.host(platform, opts);

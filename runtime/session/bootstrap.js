@@ -3,7 +3,7 @@ import { createTransport, probe, identity } from "./transport";
 import { sessionMethods } from "./services";
 import { BrowserEnvironment } from "./environment";
 import { StartupPackage } from "./packages";
-import { SessionEngine } from "./engine";
+import { runEngine } from "./engine";
 import { createIndexedDB, selectBackend } from "./idb_store";
 import { preflight } from "./host";
 
@@ -32,13 +32,12 @@ async function launch(target, config, scope, boot) {
   let adapter;
   try {
     const backend = selectBackend(runtime, config);
-    adapter = new BrowserEnvironment(runtime, config).toAdapter();
+    const database = createIndexedDB(backend);
+    adapter = new BrowserEnvironment(runtime, config, database).toAdapter();
     loading.showLoading(0);
     if (config.engineSubpackage) await loading.loadEngineSubpackage();
     const files = loading.readArchive();
     if (!backend.durable) console.warn("[session] volatile storage");
-    const database = createIndexedDB(backend);
-    adapter.setIndexedDB(database);
     let playable = false;
     function markPlayable() {
       if (playable) return;
@@ -60,7 +59,7 @@ async function launch(target, config, scope, boot) {
       }
       return bridge.run(text);
     }
-    await new SessionEngine(runtime, config, adapter, boot, trace).run(files, runScript, content);
+    await runEngine({ runtime, config, adapter, boot, trace, files, runScript, content });
     trace("engine_running", { backend: backend.kind, durable: database.durable, ...database.health });
     if (content) content.running();
     console.log("[DefoldMiniGame] 5/5 the engine is running");

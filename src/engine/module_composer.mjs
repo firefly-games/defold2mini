@@ -9,9 +9,7 @@
 import { Script } from "node:vm";
 
 import { ExportError } from "../core/errors.mjs";
-import { JsSourceRewriter } from "./source_rewriter.mjs";
-
-const BOOT_FUNCTION_KEY = "__defoldMiniGameBootEngine";
+import { rewriteDirectEvalCalls, rewriteDuplicateParameters } from "./source_rewriter.mjs";
 
 const HOST_IDENTIFIER = "__defoldMiniGameHost";
 const EVAL_BRIDGE_IDENTIFIER = "__defoldMiniGameEval";
@@ -103,98 +101,91 @@ const SCOPED_BINDINGS = [
 
 const IMPLICIT_GLOBALS = ["i", "total", "downloaded"];
 
-export class EngineModuleComposer {
-  #rewriter;
+export function detectLoaderGeneration(dmloaderText) {
+  if (LOADER_GENERATIONS.session.marker.test(dmloaderText)) return "session";
+  if (LOADER_GENERATIONS.legacy.marker.test(dmloaderText)) return "legacy";
+  return null;
+}
 
-  constructor(rewriter = new JsSourceRewriter()) {
-    this.#rewriter = rewriter;
-  }
-
-  detectLoaderGeneration(dmloaderText) {
-    if (LOADER_GENERATIONS.session.marker.test(dmloaderText)) return "session";
-    if (LOADER_GENERATIONS.legacy.marker.test(dmloaderText)) return "legacy";
-    return null;
-  }
-
-  #assertContract(label, text, contract) {
-    const missing = contract.filter(([, pattern]) => !pattern.test(text)).map(([name]) => name);
-    if (missing.length > 0) {
-      throw new ExportError(
-        `${label} does not match the layout this exporter understands; missing: ${missing.join(", ")}`,
-        { hint: "This Defold version changed its HTML5 loader. Check the support matrix or report the engine version." },
-      );
-    }
-  }
-
-  #assertCompiles(text, label) {
-    for (const [mode, prefix] of [["sloppy", ""], ["strict", "\"use strict\";\n"]]) {
-      try {
-        new Script(prefix + text, { filename: `defold_engine.${mode}.js` });
-      } catch (error) {
-        throw new ExportError(
-          `${label} does not parse in ${mode} mode: ${error.message}`,
-          { hint: "Mini-game toolchains may compile every file in strict mode." },
-        );
-      }
-    }
-  }
-
-  compose(input) {
-    const { dmloaderText, glueText } = input;
-    for (const [label, text] of [["dmloader.js", dmloaderText], ["the engine glue", glueText]]) {
-      if (text.includes(HOST_IDENTIFIER) || text.includes(EVAL_BRIDGE_IDENTIFIER) || text.includes(BOOT_FUNCTION_KEY)) {
-        throw new ExportError(`${label} already contains identifiers reserved by the exporter`);
-      }
-    }
-    if (/\bimport\.meta\b/.test(glueText) || /^\s*export\s+default\b/m.test(glueText)) {
-      throw new ExportError("the engine glue is an ES module; only the classic script build is supported");
-    }
-
-    this.#assertContract("dmloader.js", dmloaderText, DMLOADER_CONTRACT);
-    const generation = this.detectLoaderGeneration(dmloaderText);
-    if (!generation) {
-      throw new ExportError(
-        "dmloader.js does not match the layout this exporter understands; "
-        + "missing: Module._preloadAndCallMain (Defold up to 1.14.0) or GameStartup (Defold 1.14.1 and later)",
-        { hint: "This Defold version changed its HTML5 loader. Check the support matrix or report the engine version." },
-      );
-    }
-    this.#assertContract("dmloader.js", dmloaderText, LOADER_GENERATIONS[generation].contract);
-    this.#assertContract("The engine glue", glueText, GLUE_CONTRACT);
-
-    const { text: patchedGlue, count: evalSites } = this.#rewriter.rewriteDirectEvalCalls(
-      glueText,
-      EVAL_BRIDGE_IDENTIFIER,
-      "the engine glue",
+function assertContract(label, text, contract) {
+  const missing = contract.filter(([, pattern]) => !pattern.test(text)).map(([name]) => name);
+  if (missing.length > 0) {
+    throw new ExportError(
+      `${label} does not match the layout this exporter understands; missing: ${missing.join(", ")}`,
+      { hint: "This Defold version changed its HTML5 loader. Check the support matrix or report the engine version." },
     );
-    if (evalSites === 0) {
+  }
+}
+
+function assertCompiles(text, label) {
+  for (const [mode, prefix] of [["sloppy", ""], ["strict", "\"use strict\";\n"]]) {
+    try {
+      new Script(prefix + text, { filename: `defold_engine.${mode}.js` });
+    } catch (error) {
       throw new ExportError(
-        "the engine glue contains no eval() call to route html5.run() through",
-        { hint: "ABI 2 requires the Defold html5.run() bridge." },
+        `${label} does not parse in ${mode} mode: ${error.message}`,
+        { hint: "Mini-game toolchains may compile every file in strict mode." },
       );
     }
-    if (this.#rewriter.rewriteDirectEvalCalls(patchedGlue, EVAL_BRIDGE_IDENTIFIER, "the patched engine glue").count !== 0) {
-      throw new ExportError("an eval() call survived the bridge rewrite");
+  }
+}
+
+export function composeEngineModule(input) {
+  const { dmloaderText, glueText } = input;
+  for (const [label, text] of [["dmloader.js", dmloaderText], ["the engine glue", glueText]]) {
+    if (text.includes(HOST_IDENTIFIER) || text.includes(EVAL_BRIDGE_IDENTIFIER)) {
+      throw new ExportError(`${label} already contains identifiers reserved by the exporter`);
     }
+  }
+  if (/\bimport\.meta\b/.test(glueText) || /^\s*export\s+default\b/m.test(glueText)) {
+    throw new ExportError("the engine glue is an ES module; only the classic script build is supported");
+  }
 
-    const { text: patchedLoader, count: duplicateParameters } = this.#rewriter.rewriteDuplicateParameters(
-      dmloaderText,
-      "dmloader.js",
+  assertContract("dmloader.js", dmloaderText, DMLOADER_CONTRACT);
+  const generation = detectLoaderGeneration(dmloaderText);
+  if (!generation) {
+    throw new ExportError(
+      "dmloader.js does not match the layout this exporter understands; "
+      + "missing: Module._preloadAndCallMain (Defold up to 1.14.0) or GameStartup (Defold 1.14.1 and later)",
+      { hint: "This Defold version changed its HTML5 loader. Check the support matrix or report the engine version." },
     );
+  }
+  assertContract("dmloader.js", dmloaderText, LOADER_GENERATIONS[generation].contract);
+  assertContract("The engine glue", glueText, GLUE_CONTRACT);
 
-    const bindings = SCOPED_BINDINGS
-      .map(([name, source]) => `var ${name} = ${source.replace(/^H\./, `${HOST_IDENTIFIER}.`)};`)
-      .join("\n");
-    const banner = [
-      "/**",
-      ` * Generated by defold-minigame ${input.toolVersion}. Do not edit.`,
-      ` * Defold ${input.engineVersion || "unknown"} (${input.engineSdkSha1 || "unknown sdk"}):`,
-      " * dmloader.js and the engine glue, verbatim, inside one scoped module.",
-      " * Defold is licensed under the Defold License 1.0, https://defold.com/license",
-      " */",
-    ].join("\n");
+  const { text: patchedGlue, count: evalSites } = rewriteDirectEvalCalls(
+    glueText,
+    EVAL_BRIDGE_IDENTIFIER,
+    "the engine glue",
+  );
+  if (evalSites === 0) {
+    throw new ExportError(
+      "the engine glue contains no eval() call to route html5.run() through",
+      { hint: "ABI 2 requires the Defold html5.run() bridge." },
+    );
+  }
+  if (rewriteDirectEvalCalls(patchedGlue, EVAL_BRIDGE_IDENTIFIER, "the patched engine glue").count !== 0) {
+    throw new ExportError("an eval() call survived the bridge rewrite");
+  }
 
-    const text = `${banner}
+  const { text: patchedLoader, count: duplicateParameters } = rewriteDuplicateParameters(
+    dmloaderText,
+    "dmloader.js",
+  );
+
+  const bindings = SCOPED_BINDINGS
+    .map(([name, source]) => `var ${name} = ${source.replace(/^H\./, `${HOST_IDENTIFIER}.`)};`)
+    .join("\n");
+  const banner = [
+    "/**",
+    ` * Generated by defold-minigame ${input.toolVersion}. Do not edit.`,
+    ` * Defold ${input.engineVersion || "unknown"} (${input.engineSdkSha1 || "unknown sdk"}):`,
+    " * dmloader.js and the engine glue, verbatim, inside one scoped module.",
+    " * Defold is licensed under the Defold License 1.0, https://defold.com/license",
+    " */",
+  ].join("\n");
+
+  const text = `${banner}
 function bootDefoldEngine(${HOST_IDENTIFIER}) {
 ${bindings}
 var ${IMPLICIT_GLOBALS.join(", ")};
@@ -222,18 +213,17 @@ ${patchedGlue}
 }
 `;
 
-    this.#assertCompiles(text, "the composed engine module");
+  assertCompiles(text, "the composed engine module");
 
-    const source = text + "export default bootDefoldEngine;\n";
-    return {
-      text: source,
-      report: {
-        loaderGeneration: generation,
-        evalSites,
-        duplicateParameterRewrites: duplicateParameters,
-        scopedBindings: SCOPED_BINDINGS.map(([name]) => name),
-        bytes: Buffer.byteLength(source, "utf8"),
-      },
-    };
-  }
+  const source = text + "export default bootDefoldEngine;\n";
+  return {
+    text: source,
+    report: {
+      loaderGeneration: generation,
+      evalSites,
+      duplicateParameterRewrites: duplicateParameters,
+      scopedBindings: SCOPED_BINDINGS.map(([name]) => name),
+      bytes: Buffer.byteLength(source, "utf8"),
+    },
+  };
 }

@@ -5,14 +5,10 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { ExportError } from "../src/core/errors.mjs";
-import { BundleReader } from "../src/engine/bundle_reader.mjs";
+import { readBundle, parseDmloader } from "../src/engine/bundle_reader.mjs";
 import {
   DEFOLD_RELEASES, DEFOLD_SDK_SHA1, DEFOLD_VERSION, DEFOLD_VERSIONS, makeBundle, readLoaderTemplate,
 } from "./helpers/bundle_fixture.mjs";
-
-const reader = new BundleReader();
-const readBundle = (dir) => reader.read(dir);
-const parseDmloader = (text) => reader.parseDmloader(text);
 
 function bundle(t, options) {
   const made = makeBundle(options);

@@ -6,12 +6,8 @@ import test from "node:test";
 import vm from "node:vm";
 
 import { ExportError } from "../src/core/errors.mjs";
-import { EngineModuleComposer } from "../src/engine/module_composer.mjs";
+import { composeEngineModule, detectLoaderGeneration } from "../src/engine/module_composer.mjs";
 import { DEFOLD_RELEASES, DEFOLD_VERSIONS, makeBundle, readFakeGlue } from "./helpers/bundle_fixture.mjs";
-
-const composer = new EngineModuleComposer();
-const composeEngineModule = (input) => composer.compose(input);
-const detectLoaderGeneration = (text) => composer.detectLoaderGeneration(text);
 
 function sources(t, options) {
   const made = makeBundle(options);

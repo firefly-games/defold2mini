@@ -5,7 +5,7 @@ export class StartupPackage {
     this.runtime = runtime;
     this.config = config;
     this.trace = trace;
-    this.timeout = config.startTimeoutMs || 45000;
+    this.timeout = config.startTimeoutMs;
     this._lastLoadingUpdate = 0;
   }
 

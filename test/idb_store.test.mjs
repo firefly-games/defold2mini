@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { loadSupportMatrix } from "../src/core/meta.mjs";
 import { listFiles } from "../src/core/fs.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 
@@ -61,12 +62,13 @@ function setup(t, platform, options = {}) {
   const module = host.require("js/idb_store.js");
   const runtime = host.runtime();
   const SandboxDate = host.evaluate("Date");
-  const backend = module.selectBackend(runtime, options.config || {});
+  const config = options.config || loadSupportMatrix().platformContracts[platform].defaults;
+  const backend = module.selectBackend(runtime, config);
   return {
     host, module, runtime, backend,
     indexedDB: module.createIndexedDB(backend),
     date: (ms) => new SandboxDate(ms),
-    reopen: () => module.createIndexedDB(module.selectBackend(runtime, options.config || {})),
+    reopen: () => module.createIndexedDB(module.selectBackend(runtime, config)),
   };
 }
 
@@ -88,7 +90,7 @@ test("picks the backend each host can use safely", (t) => {
   assert.equal(setup(t, "wechat", { config: { persistence: "storage" } }).backend.kind, "storage");
   assert.equal(setup(t, "wechat", { config: { persistence: "off" } }).backend.kind, "memory");
   const noFs = setup(t, "wechat", { extendApi(api) { delete api.env.USER_DATA_PATH; } });
-  assert.equal(noFs.backend.kind, "storage");
+  assert.equal(noFs.backend.kind, "memory", "missing FS must not select a different durable store");
   const nothing = setup(t, "douyin", { extendApi(api) { delete api.env.USER_DATA_PATH; delete api.setStorageSync; } });
   assert.equal(nothing.backend.kind, "memory");
   assert.equal(nothing.backend.durable, false);
@@ -295,4 +297,24 @@ test("overlapping readwrite transactions are serialized so an abort does not clo
   assert.equal(await firstDone, "aborted");
   await secondDone;
   assert.deepEqual([...await readKeys], ["/data/kept"]);
+});
+
+test("missing atomic rename keeps existing saves readable and rejects writes before allocating blobs", async (t) => {
+  const first = setup(t, "wechat");
+  const db = await openLikeIdbfs(first.indexedDB);
+  const write = db.transaction([STORE], "readwrite");
+  write.objectStore(STORE).put({ contents: Uint8Array.of(7) }, "/data/save");
+  await completed(write);
+  const next = setup(t, "wechat", {
+    userDataDir: first.host.userDataDir,
+    extendApi(api) { delete api.getFileSystemManager().renameSync; },
+  });
+  assert.equal(next.indexedDB.durable, false);
+  const reopened = await openLikeIdbfs(next.indexedDB);
+  const saved = await request(reopened.transaction([STORE], "readonly").objectStore(STORE).get("/data/save"));
+  assert.deepEqual([...saved.contents], [7]);
+  const update = reopened.transaction([STORE], "readwrite");
+  update.objectStore(STORE).put({ contents: Uint8Array.of(8) }, "/data/save");
+  await assert.rejects(completed(update));
+  assert.equal(next.host.count("fs.writeFileSync"), 0);
 });

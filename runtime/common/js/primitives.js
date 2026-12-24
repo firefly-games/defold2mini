@@ -28,22 +28,8 @@ function positiveNumber(value, fallback) {
   return Number.isFinite(number) && number > 0 ? number : fallback;
 }
 
-function defineSafeProperty(target, key, value) {
-  if (!target) return;
-  try {
-    Object.defineProperty(target, key, { value, configurable: true, writable: true });
-  } catch (_) {
-    try { target[key] = value; } catch (_2) { /* read-only host object */ }
-  }
-}
-
-function publishGlobal(targets, key, value) {
-  for (const target of new Set(targets)) {
-    defineSafeProperty(target, key, value);
-  }
-}
-
-class EventBus {
+// Local DOM listeners only. No application events or cross-session routing.
+class DomListeners {
   constructor(tag = "runtime") {
     this._tag = tag;
     this._listeners = new Map();
@@ -51,28 +37,23 @@ class EventBus {
 
   on(type, listener) {
     if (!type || !listener) return;
-    let list = this._listeners.get(type);
-    if (!list) {
-      list = [];
-      this._listeners.set(type, list);
-    }
-    if (list.indexOf(listener) === -1) list.push(listener);
+    if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+    this._listeners.get(type).add(listener);
   }
 
   off(type, listener) {
     const list = this._listeners.get(type);
     if (!list) return;
-    const index = list.indexOf(listener);
-    if (index !== -1) list.splice(index, 1);
+    list.delete(listener);
+    if (!list.size) this._listeners.delete(type);
   }
 
   has(type) {
-    const list = this._listeners.get(type);
-    return !!list && list.length > 0;
+    return this._listeners.has(type);
   }
 
-  emit(type, event, options = {}) {
-    const { thisArg = undefined, onHandler = null } = options;
+  emit(type, event, thisArg) {
+    const onHandler = thisArg && thisArg["on" + type];
     if (typeof onHandler === "function") {
       try {
         onHandler.call(thisArg, event);
@@ -81,8 +62,9 @@ class EventBus {
       }
     }
     const list = this._listeners.get(type);
-    if (!list || list.length === 0) return;
-    for (const listener of list.slice()) {
+    if (!list) return;
+    for (const listener of Array.from(list)) {
+      if (!list.has(listener)) continue;
       try {
         if (typeof listener === "function") {
           listener.call(thisArg, event);
@@ -159,9 +141,7 @@ const BinaryCodec = {
 
 export {
   BinaryCodec,
-  EventBus,
+  DomListeners,
   createLogger,
-  defineSafeProperty,
   positiveNumber,
-  publishGlobal,
 };

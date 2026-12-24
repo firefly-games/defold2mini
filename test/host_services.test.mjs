@@ -292,3 +292,94 @@ test("Web Audio close unlinks callbacks once and ignores late state changes", as
   assert.deepEqual(states, ["closed"]);
   await assert.rejects(context.resume(), /closed/);
 });
+
+test("browser constructors retain their own prototypes and environment bindings", async (t) => {
+  const realm = runtimeRealm(t, "wechat");
+  const first = realm.environment();
+  const second = realm.environment();
+  for (const key of ["AudioContext", "XMLHttpRequest", "WebSocket"]) {
+    assert.equal(first.window[key], first[key]);
+    assert.notEqual(first[key], second[key]);
+    assert.equal(first[key].prototype.constructor, first[key]);
+  }
+  const one = new first.AudioContext();
+  const two = new second.AudioContext();
+  assert.ok(one instanceof first.AudioContext);
+  assert.ok(!(one instanceof second.AudioContext));
+  first.closeAudio();
+  assert.equal(one.state, "closed");
+  assert.notEqual(two.state, "closed");
+  await two.close();
+});
+
+test("XHR abort, duplicate delivery and reentrant open cannot change the next request", (t) => {
+  const realm = runtimeRealm(t, "wechat");
+  const pending = [];
+  realm.api.request = (options) => {
+    pending.push(options);
+    return { abort: () => options.fail({ errMsg: "aborted" }) };
+  };
+  const xhr = new (realm.environment().XMLHttpRequest)();
+  const events = [];
+  for (const type of ["error", "load", "loadend"]) xhr.addEventListener(type, () => events.push(type));
+  xhr.open("GET", "one");
+  xhr.send();
+  xhr.open("GET", "two");
+  xhr.send();
+  xhr.onprogress = () => xhr.open("GET", "three");
+  pending[1].success({ statusCode: 200, data: "old" });
+  assert.equal(xhr.readyState, 1);
+  assert.deepEqual(events, []);
+  xhr.onprogress = null;
+  xhr.send();
+  pending[2].success({ statusCode: 200, header: { value: "first" }, data: "new" });
+  pending[2].success({ statusCode: 200, header: { value: "duplicate" } });
+  assert.equal(xhr.getResponseHeader("value"), "first");
+  assert.deepEqual(events, ["load", "loadend"]);
+});
+
+test("a closed socket ignores queued host callbacks and repeated close", (t) => {
+  const realm = runtimeRealm(t, "wechat");
+  const pending = {};
+  let calls = 0;
+  realm.api.connectSocket = () => ({
+    onOpen(fn) { pending.open = fn; },
+    onClose(fn) { pending.close = fn; },
+    onMessage(fn) { pending.message = fn; },
+    onError(fn) { pending.error = fn; },
+    close() { calls++; },
+  });
+  const { WebSocket } = realm.environment();
+  const socket = new WebSocket("wss://example.test");
+  const events = [];
+  for (const type of ["open", "message", "error", "close"]) socket.addEventListener(type, () => events.push(type));
+  socket.close();
+  socket.close();
+  pending.open();
+  pending.close({});
+  pending.message({ data: "late" });
+  pending.error({});
+  pending.close({});
+  assert.equal(calls, 1);
+  assert.equal(socket.readyState, WebSocket.CLOSED);
+  assert.deepEqual(events, ["close"]);
+});
+
+test("DOM dispatch snapshots additions but respects removal before delivery", (t) => {
+  const { window } = runtimeRealm(t, "wechat").environment();
+  const events = [];
+  const later = () => events.push("later");
+  const removed = () => events.push("removed");
+  function first() {
+    events.push("first");
+    window.removeEventListener("resize", removed);
+    window.addEventListener("resize", later);
+  }
+  window.addEventListener("resize", first);
+  window.addEventListener("resize", first);
+  window.addEventListener("resize", removed);
+  window.dispatchEvent({ type: "resize" });
+  assert.deepEqual(events, ["first"]);
+  window.dispatchEvent({ type: "resize" });
+  assert.deepEqual(events, ["first", "first", "later"]);
+});

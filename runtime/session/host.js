@@ -85,7 +85,7 @@ export function preflight(target, config, scope, boot) {
   if (!fs || typeof fs.readFileSync !== "function") throw new Error("Missing package reader");
 
   // Bind native methods to their actual receiver. Invalidate handlers even on hosts without off*.
-  const api = { env: host.env, getFileSystemManager: () => fs };
+  const api = { env: host.env };
   const cleanup = [];
   let active = true;
   for (const name of [
@@ -118,14 +118,12 @@ export function preflight(target, config, scope, boot) {
   return {
     api, fs, global, lifecycle, platform: target,
     capabilities: {
-      lifecycle: true, fileSystem: true, storage: has("getStorageSync") && has("setStorageSync"),
       loading: has("showLoading") && has("hideLoading"),
       keyboard: has("showKeyboard") && has("hideKeyboard") && has("onKeyboardInput"),
       webAudio: has("createWebAudioContext") || has("getAudioContext"),
     },
     getSystemInfo: () => Object.assign({}, info("getSystemInfoSync"), info("getDeviceInfo"), info("getWindowInfo")),
-    getNativeWebAssembly: () => native,
-    getStandardWebAssembly: () => standard,
+    nativeWasm: native, standardWasm: standard,
     dispose() {
       active = false;
       while (cleanup.length) {

@@ -1,5 +1,5 @@
 /**
- * Immutable export configuration value object: validates and normalizes CLI /
+ * Validates and normalizes CLI and
  * programmatic options, package-config manifests (via `zod`), and subpackage entries.
  */
 
@@ -128,152 +128,143 @@ function normaliseSubpackages(requested, outputDir) {
   return subpackages;
 }
 
-export class ExportConfig {
-  constructor(fields) {
-    Object.assign(this, fields);
-    Object.freeze(this);
-  }
+export function resolveOrientation(orientation, dmloader) {
+  if (orientation !== "auto") return orientation;
+  const { displayWidth, displayHeight } = dmloader;
+  return displayWidth && displayHeight && displayWidth > displayHeight ? "landscape" : "portrait";
+}
 
-  resolveOrientation(dmloader) {
-    if (this.orientation !== "auto") return this.orientation;
-    if (dmloader.displayWidth && dmloader.displayHeight) {
-      return dmloader.displayWidth > dmloader.displayHeight ? "landscape" : "portrait";
-    }
-    return "portrait";
-  }
+export function parseExportConfig(options) {
+  if (!options || typeof options !== "object") throw new ExportError("export options are required");
+  const platform = getPlatform(options.platform);
 
-  static fromRaw(options) {
-    if (!options || typeof options !== "object") throw new ExportError("export options are required");
-    const platform = getPlatform(options.platform);
-
-    if (!options.bundleDir) throw new ExportError("the HTML5 bundle directory is required (--bundle)");
-    if (!options.outputDir) throw new ExportError("the output directory is required (--output)");
-    const bundleDir = resolve(String(options.bundleDir));
-    const outputDir = resolve(String(options.outputDir));
-    if (isInside(bundleDir, outputDir) || isInside(outputDir, bundleDir)) {
-      throw new ExportError(
-        "the output directory and the HTML5 bundle must not contain one another",
-        { hint: "Export to a folder outside the bundle, for example ../minigame-wechat." },
-      );
-    }
-
-    const appId = String(options.appId || "").trim();
-    if (appId === "") {
-      throw new ExportError(
-        "an App ID is required (--appid)",
-        { hint: "Use the App ID from the platform console; for TikTok this is the Client Key." },
-      );
-    }
-
-    const orientation = String(options.orientation || "auto");
-    if (!ORIENTATIONS.has(orientation)) throw new ExportError(`unknown orientation '${orientation}'`);
-    const engineAudio = String(options.engineAudio || "auto");
-    if (!ENGINE_AUDIO.has(engineAudio)) throw new ExportError(`unknown engine audio mode '${engineAudio}'`);
-    const persistence = String(options.persistence || "auto");
-    if (!PERSISTENCE.has(persistence)) throw new ExportError(`unknown persistence mode '${persistence}'`);
-
-    if (platform.name === "tiktok" && persistence === "fs") {
-      throw new ExportError("TikTok forbids --persistence fs. Use storage, auto or off.");
-    }
-
-    let pixelRatio = options.pixelRatio === undefined ? "auto" : options.pixelRatio;
-    if (pixelRatio !== "auto") {
-      pixelRatio = Number(pixelRatio);
-      if (!Number.isFinite(pixelRatio) || pixelRatio <= 0 || pixelRatio > 4) {
-        throw new ExportError("the pixel ratio must be 'auto' or a number between 0 and 4");
-      }
-    }
-    const maxPixelRatio = options.maxPixelRatio === undefined || options.maxPixelRatio === null
-      ? null
-      : Number(options.maxPixelRatio);
-    if (maxPixelRatio !== null && (!Number.isFinite(maxPixelRatio) || maxPixelRatio < 1 || maxPixelRatio > 4)) {
-      throw new ExportError("the maximum pixel ratio must be between 1 and 4");
-    }
-
-    let heapSizeBytes = 0;
-    if (options.heapSizeMb !== undefined && options.heapSizeMb !== null) {
-      const megabytes = Number(options.heapSizeMb);
-      if (!Number.isFinite(megabytes) || megabytes < 32 || megabytes > 2048) {
-        throw new ExportError("the heap size must be between 32 and 2048 MB");
-      }
-      heapSizeBytes = Math.ceil((megabytes * 1024 * 1024) / 65536) * 65536;
-    }
-
-    let totalLimit = platform.limits.total;
-    if (options.totalLimitMb !== undefined && options.totalLimitMb !== null) {
-      const megabytes = Number(options.totalLimitMb);
-      if (!Number.isFinite(megabytes) || megabytes <= 0) throw new ExportError("the total package limit must be positive");
-      totalLimit = Math.round(megabytes * 1024 * 1024);
-    }
-
-    const brotliQuality = options.brotliQuality === undefined ? 11 : Number(options.brotliQuality);
-    if (!Number.isInteger(brotliQuality) || brotliQuality < 0 || brotliQuality > 11) {
-      throw new ExportError("the Brotli quality must be an integer from 0 to 11");
-    }
-
-    let assetsDir = null;
-    if (options.assetsDir !== undefined && options.assetsDir !== null && options.assetsDir !== "") {
-      assetsDir = resolve(String(options.assetsDir));
-      if (!isDirectory(assetsDir)) throw new ExportError(`the assets directory does not exist: ${assetsDir}`);
-      if (isInside(assetsDir, outputDir) || isInside(outputDir, assetsDir)) {
-        throw new ExportError("the output directory and the assets directory must not contain one another");
-      }
-    }
-
-    const bootLayout = options.bootLayout ?? "engine-subpackage";
-    if (bootLayout !== "engine-subpackage" && (bootLayout !== "main" || platform.name !== "wechat")) {
-      throw new ExportError("boot layout must be engine-subpackage, or main on WeChat");
-    }
-    let libVersion = null;
-    if (options.libVersion !== undefined && options.libVersion !== null) {
-      if (platform.name !== "wechat") {
-        throw new ExportError("--lib-version is supported on WeChat only");
-      }
-      libVersion = String(options.libVersion).trim();
-      if (!LIB_VERSION.test(libVersion)) {
-        throw new ExportError("the base library version must be 'latest' or a semantic version like 3.5.1");
-      }
-    }
-    const packageConfig = parsePackageConfig(options.packageConfig, outputDir);
-    if (options.subpackages != null && !Array.isArray(options.subpackages)) {
-      throw new ExportError("subpackages must be a list of { name, dir }");
-    }
-    const subpackages = normaliseSubpackages(
-      [...(options.subpackages || []), ...packageConfig.subpackages],
-      outputDir,
+  if (!options.bundleDir) throw new ExportError("the HTML5 bundle directory is required (--bundle)");
+  if (!options.outputDir) throw new ExportError("the output directory is required (--output)");
+  const bundleDir = resolve(String(options.bundleDir));
+  const outputDir = resolve(String(options.outputDir));
+  if (isInside(bundleDir, outputDir) || isInside(outputDir, bundleDir)) {
+    throw new ExportError(
+      "the output directory and the HTML5 bundle must not contain one another",
+      { hint: "Export to a folder outside the bundle, for example ../minigame-wechat." },
     );
-    if (platform.name === "tiktok" && subpackages.some((entry) => entry.texts.length)) {
-      throw new ExportError("TikTok does not expose packaged text assets to the SDK");
-    }
-    if (platform.name !== "wechat" && subpackages.some((entry) => entry.archive || entry.prefetch)) {
-      throw new ExportError("content archives and prefetch policies are currently supported on WeChat only");
-    }
-
-    return new ExportConfig({
-      platform,
-      bundleDir,
-      outputDir,
-      assetsDir,
-      mainFiles: packageConfig.main,
-      bootLayout,
-      subpackages,
-      appId,
-      orientation,
-      name: options.name ? String(options.name) : null,
-      libVersion,
-      engineAudio,
-      persistence,
-      pixelRatio,
-      maxPixelRatio,
-      heapSizeBytes,
-      totalLimit,
-      brotli: options.brotli !== false,
-      brotliQuality,
-      loadingText: options.loadingText === undefined ? platform.text.loadingText : String(options.loadingText),
-      startTimeoutMs: Number.isFinite(Number(options.startTimeoutMs)) && Number(options.startTimeoutMs) > 0
-        ? Number(options.startTimeoutMs) : 45000,
-      extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
-      force: options.force === true,
-    });
   }
+
+  const appId = String(options.appId || "").trim();
+  if (appId === "") {
+    throw new ExportError(
+      "an App ID is required (--appid)",
+      { hint: "Use the App ID from the platform console; for TikTok this is the Client Key." },
+    );
+  }
+
+  const orientation = String(options.orientation || "auto");
+  if (!ORIENTATIONS.has(orientation)) throw new ExportError(`unknown orientation '${orientation}'`);
+  const engineAudio = String(options.engineAudio || "auto");
+  if (!ENGINE_AUDIO.has(engineAudio)) throw new ExportError(`unknown engine audio mode '${engineAudio}'`);
+  const persistence = String(options.persistence || "auto");
+  if (!PERSISTENCE.has(persistence)) throw new ExportError(`unknown persistence mode '${persistence}'`);
+
+  if (platform.name === "tiktok" && persistence === "fs") {
+    throw new ExportError("TikTok forbids --persistence fs. Use storage, auto or off.");
+  }
+
+  let pixelRatio = options.pixelRatio === undefined ? "auto" : options.pixelRatio;
+  if (pixelRatio !== "auto") {
+    pixelRatio = Number(pixelRatio);
+    if (!Number.isFinite(pixelRatio) || pixelRatio <= 0 || pixelRatio > 4) {
+      throw new ExportError("the pixel ratio must be 'auto' or a number between 0 and 4");
+    }
+  }
+  const maxPixelRatio = options.maxPixelRatio === undefined || options.maxPixelRatio === null
+    ? null
+    : Number(options.maxPixelRatio);
+  if (maxPixelRatio !== null && (!Number.isFinite(maxPixelRatio) || maxPixelRatio < 1 || maxPixelRatio > 4)) {
+    throw new ExportError("the maximum pixel ratio must be between 1 and 4");
+  }
+
+  let heapSizeBytes = 0;
+  if (options.heapSizeMb !== undefined && options.heapSizeMb !== null) {
+    const megabytes = Number(options.heapSizeMb);
+    if (!Number.isFinite(megabytes) || megabytes < 32 || megabytes > 2048) {
+      throw new ExportError("the heap size must be between 32 and 2048 MB");
+    }
+    heapSizeBytes = Math.ceil((megabytes * 1024 * 1024) / 65536) * 65536;
+  }
+
+  let totalLimit = platform.limits.total;
+  if (options.totalLimitMb !== undefined && options.totalLimitMb !== null) {
+    const megabytes = Number(options.totalLimitMb);
+    if (!Number.isFinite(megabytes) || megabytes <= 0) throw new ExportError("the total package limit must be positive");
+    totalLimit = Math.round(megabytes * 1024 * 1024);
+  }
+
+  const brotliQuality = options.brotliQuality === undefined ? 11 : Number(options.brotliQuality);
+  if (!Number.isInteger(brotliQuality) || brotliQuality < 0 || brotliQuality > 11) {
+    throw new ExportError("the Brotli quality must be an integer from 0 to 11");
+  }
+
+  let assetsDir = null;
+  if (options.assetsDir !== undefined && options.assetsDir !== null && options.assetsDir !== "") {
+    assetsDir = resolve(String(options.assetsDir));
+    if (!isDirectory(assetsDir)) throw new ExportError(`the assets directory does not exist: ${assetsDir}`);
+    if (isInside(assetsDir, outputDir) || isInside(outputDir, assetsDir)) {
+      throw new ExportError("the output directory and the assets directory must not contain one another");
+    }
+  }
+
+  const bootLayout = options.bootLayout ?? "engine-subpackage";
+  if (bootLayout !== "engine-subpackage" && (bootLayout !== "main" || platform.name !== "wechat")) {
+    throw new ExportError("boot layout must be engine-subpackage, or main on WeChat");
+  }
+  let libVersion = null;
+  if (options.libVersion !== undefined && options.libVersion !== null) {
+    if (platform.name !== "wechat") {
+      throw new ExportError("--lib-version is supported on WeChat only");
+    }
+    libVersion = String(options.libVersion).trim();
+    if (!LIB_VERSION.test(libVersion)) {
+      throw new ExportError("the base library version must be 'latest' or a semantic version like 3.5.1");
+    }
+  }
+  const packageConfig = parsePackageConfig(options.packageConfig, outputDir);
+  if (options.subpackages != null && !Array.isArray(options.subpackages)) {
+    throw new ExportError("subpackages must be a list of { name, dir }");
+  }
+  const subpackages = normaliseSubpackages(
+    [...(options.subpackages || []), ...packageConfig.subpackages],
+    outputDir,
+  );
+  if (platform.name === "tiktok" && subpackages.some((entry) => entry.texts.length)) {
+    throw new ExportError("TikTok does not expose packaged text assets to the SDK");
+  }
+  if (platform.name !== "wechat" && subpackages.some((entry) => entry.archive || entry.prefetch)) {
+    throw new ExportError("content archives and prefetch policies are currently supported on WeChat only");
+  }
+
+  return Object.freeze({
+    platform,
+    bundleDir,
+    outputDir,
+    assetsDir,
+    mainFiles: packageConfig.main,
+    bootLayout,
+    subpackages,
+    appId,
+    orientation,
+    name: options.name ? String(options.name) : null,
+    libVersion,
+    engineAudio,
+    persistence,
+    pixelRatio,
+    maxPixelRatio,
+    heapSizeBytes,
+    totalLimit,
+    brotli: options.brotli !== false,
+    brotliQuality,
+    loadingText: options.loadingText === undefined ? platform.text.loadingText : String(options.loadingText),
+    startTimeoutMs: Number.isFinite(Number(options.startTimeoutMs)) && Number(options.startTimeoutMs) > 0
+      ? Number(options.startTimeoutMs) : 45000,
+    extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
+    force: options.force === true,
+  });
 }

@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BLOCKING_FEATURES, WasmFeatureScanner, WasmPolicyEvaluator } from "../src/engine/wasm_scanner.mjs";
+import { BLOCKING_FEATURES, scanWasm, evaluateWasm } from "../src/engine/wasm_scanner.mjs";
 import {
   F32, I32, I64, V128, engineStandInWasm, funcType, moduleBytes, moduleWithCode, name, section, uleb, vec,
 } from "./helpers/wasm_builder.mjs";
-
-const scanner = new WasmFeatureScanner();
-const policyEvaluator = new WasmPolicyEvaluator();
-const scanWasm = (bytes) => scanner.scan(bytes);
-const evaluateWasmScan = (scan, options) => policyEvaluator.evaluate(scan, options);
 
 test("the engine stand-in is a loadable module with an imported memory", async () => {
   const bytes = engineStandInWasm();
@@ -111,20 +106,19 @@ test("an undecodable function body makes the scan incomplete and fails the polic
   assert.equal(scan.complete, false);
   assert.equal(scan.functions.undecodable, 1);
   assert.match(scan.functions.firstDecodeError, /unknown opcode 0xff/);
-  const policy = evaluateWasmScan(scan);
+  const policy = evaluateWasm(scan);
   assert.equal(policy.ok, false);
   assert.match(policy.errors[0], /could not be decoded/);
 });
 
-test("the policy blocks by default and downgrades an explicit allowance to a warning", () => {
+test("ABI 2 never downgrades a blocking feature to a warning", () => {
   const scan = scanWasm(moduleWithCode([0xfd, 0x0c, ...new Array(16).fill(0), 0x1a]));
-  const blocked = evaluateWasmScan(scan);
+  const blocked = evaluateWasm(scan);
   assert.equal(blocked.ok, false);
   assert.match(blocked.errors[0], /SIMD/);
 
-  const allowed = evaluateWasmScan(scan, { allow: ["simd"] });
-  assert.equal(allowed.ok, true);
-  assert.match(allowed.warnings[0], /allowed explicitly/);
+  const allowed = evaluateWasm(scan, { allow: ["simd"] });
+  assert.deepEqual(allowed, blocked);
   assert.ok(BLOCKING_FEATURES.includes("simd"));
 });
 
@@ -133,4 +127,13 @@ test("reads the target_features custom section when it is present", () => {
   const scan = scanWasm(moduleBytes([section(0, payload)]));
   assert.deepEqual(scan.customSections, ["target_features"]);
   assert.deepEqual(scan.sections[0].targetFeatures, ["+simd128", "+bulk-memory"]);
+});
+
+test("scan only the requested view of a shared buffer, including its last instruction", () => {
+  const wasm = moduleWithCode([0xfd, 0x0c, ...new Array(16).fill(0), 0x1a]);
+  const padded = Buffer.alloc(wasm.length + 180, 255);
+  padded.set(wasm, 128);
+  const view = padded.subarray(128, 128 + wasm.length);
+  assert.deepEqual(scanWasm(view), scanWasm(wasm));
+  assert.equal(evaluateWasm(scanWasm(view)).ok, false);
 });

@@ -6,11 +6,10 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MiniGameExporter } from "../../src/exporter/exporter.mjs";
+import { exportBundle } from "../../src/exporter/exporter.mjs";
 import { createHost } from "../sim/host.mjs";
 import { makeBundle } from "./bundle_fixture.mjs";
 
-const exporter = new MiniGameExporter();
 
 export const APP_ID = "wx0123456789abcdef";
 
@@ -34,7 +33,7 @@ export function makeWorkspace(t, bundleOptions = {}) {
 
     /** Exports the bundle; Brotli quality is lowered to keep tests fast. */
     export(platform, options = {}) {
-      return exporter.export({
+      return exportBundle({
         bundleDir: bundle.directory,
         platform,
         appId: APP_ID,

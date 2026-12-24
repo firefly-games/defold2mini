@@ -82,8 +82,8 @@ function validateIndex(index) {
   }
 }
 
-function createFsBackend(api, rootDirectory) {
-  const fs = api.getFileSystemManager();
+function createFsBackend(fs, rootDirectory) {
+  const writable = ["accessSync", "mkdirSync", "writeFileSync", "renameSync"].every((name) => typeof fs[name] === "function");
   const ensured = new Set();
 
   function ensureDirectory(directory) {
@@ -97,6 +97,7 @@ function createFsBackend(api, rootDirectory) {
   }
 
   function directoryFor(dbKey) {
+    if (!writable) throw new Error("Atomic file storage unavailable");
     const directory = `${rootDirectory}/${dbKey}`;
     ensureDirectory(rootDirectory);
     ensureDirectory(directory);
@@ -105,7 +106,7 @@ function createFsBackend(api, rootDirectory) {
 
   return {
     kind: "fs",
-    durable: true,
+    durable: writable,
     loadIndex(dbKey) {
       const path = `${rootDirectory}/${dbKey}/index.json`;
       let text;
@@ -202,30 +203,15 @@ function createStorageBackend(api, prefix) {
   };
 }
 
-/**
- * Picks the persistence backend for the selected provider.
- * @param {object} runtime PlatformRuntime
- * @param {{ persistence?: string }} config
- */
-function selectBackend(runtime, config = {}) {
-  const requested = String(config.persistence || "auto");
-  const api = runtime.api;
-  const userDataPath = api && api.env && api.env.USER_DATA_PATH;
-  const canUseFs = runtime.capabilities.fileSystem === true && typeof userDataPath === "string" && userDataPath !== "";
-  const canUseStorage = runtime.capabilities.storage === true && typeof api.removeStorageSync === "function";
-
-  const fsBackend = () => createFsBackend(api, `${userDataPath}/defold-minigame/idb`);
-  const storageBackend = () => createStorageBackend(api, "defold-minigame:idb");
-
-  if (requested === "off") return createMemoryBackend();
-  if (requested === "fs") return canUseFs ? fsBackend() : createMemoryBackend();
-  if (requested === "storage") return canUseStorage ? storageBackend() : createMemoryBackend();
-
-  // TikTok Native: persistent file-system writes can terminate the host
-  // process, so saves go through key-value storage there.
-  if (runtime.platform === "tiktok") return canUseStorage ? storageBackend() : createMemoryBackend();
-  if (canUseFs) return fsBackend();
-  if (canUseStorage) return storageBackend();
+// The exporter resolves auto from the support matrix. Never switch stores here.
+function selectBackend({ api, fs }, { persistence }) {
+  if (persistence === "fs") {
+    const root = api.env && api.env.USER_DATA_PATH;
+    if (typeof root === "string" && root) return createFsBackend(fs, root + "/defold-minigame/idb");
+  }
+  if (persistence === "storage" && api.getStorageSync && api.setStorageSync && api.removeStorageSync) {
+    return createStorageBackend(api, "defold-minigame:idb");
+  }
   return createMemoryBackend();
 }
 
@@ -803,11 +789,4 @@ function createIndexedDB(backend) {
   };
 }
 
-export {
-  TransactionScheduler,
-  createFsBackend,
-  createIndexedDB,
-  createMemoryBackend,
-  createStorageBackend,
-  selectBackend,
-};
+export { createIndexedDB, selectBackend };
