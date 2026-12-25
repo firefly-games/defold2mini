@@ -115,9 +115,9 @@ function init(self)
     local info, issue = sdk.query("runtime.info", {})
     if not info then print(issue.code) return end
     print(info.platform)
-    local id, err = sdk.request(self, "account.check_session", {}, function(owner, result, failure)
+    local id, err = sdk.request(self, "wx.checkSession", {}, function(owner, result, failure)
         if failure then print(failure.code) return end
-        owner.valid = result.valid
+        owner.wechat_session_checked = true
     end)
     if not id then print(err.code) end
 end
@@ -134,6 +134,20 @@ end
 Inspect the CLI --json report, startup stages and error codes. For ABI_MISMATCH rebuild the matching library and full package. HOST_ERROR indicates host failure. Never infer login, ad rewards or payment success from delivery.
 
 [Lua API](API.md) · [ABI 2](BRIDGE_ABI_2_zh.md)
+
+For WeChat-specific calls, see the [official-declaration-generated wrappers](WECHAT_API.md).
+Require `minigame.wechat` as `wx`, then call e.g. `wx.get_network_type(self, {}, callback)`.
+Argument/result fields keep their official spellings. Forward sdk.on_message, detach in final,
+and stop event handles with sdk.stop or the generated off_xxx(self, id) helpers. The generator
+inventories all 387 declared Wx members: 184 generated handlers and 28 listener stop helpers.
+Every native entry uses wx.* with its official fields; login returns {code}, and check_session
+succeeds with an empty object. WeChat no longer registers the old account.*, ui.* or system.*
+forwarding services. Storage isolation, sharing policy, payments and owned resources remain
+SDK business services with no generated aliases. Every remaining
+member has an explicit ownership or type limitation in the coverage table. Ads, payments, storage
+and native objects retain their SDK contracts and ownership. New manual examples require local
+wechat_api_arguments configuration. Read runtime.capabilities pages for the full live service list;
+runtime.info reports whether its capability prefix was truncated to fit the response limit.
 
 ## 7. Saves
 
@@ -248,4 +262,4 @@ Re-exporting into the same folder is transactional:
 ## 14. Compatibility
 Inspect the CLI --json report, startup stages and error codes. For ABI_MISMATCH rebuild the matching library and full package. HOST_ERROR indicates host failure. Never infer login, ad rewards or payment success from delivery.
 
-[Matrix](../support-matrix.json) · [M5](M5_zh.md)
+[Matrix](../support-matrix.json) · [M5](RELEASING.md)

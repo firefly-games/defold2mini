@@ -37,6 +37,8 @@ function bytes(text) {
   return count;
 }
 
+export { bytes as utf8Bytes };
+
 function valid(value, depth = 0) {
   if (depth > limits.depth || value == null) return false;
   if (typeof value === "number") return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));

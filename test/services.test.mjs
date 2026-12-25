@@ -14,14 +14,10 @@ function project(t, platform, persistence = "storage", custom = false) {
     platform, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, persistence, brotliQuality: 4,
   });
   if (custom) {
-    // Install a reviewed project fixture before loading the isolated test realm.
+    // Install the reviewed legacy-key migration policy in the isolated package.
     const file = join(outputDir, "js/project.js");
     writeFileSync(file, readFileSync(file, "utf8")
-      .replace("Object.freeze({})", 'Object.freeze({ score: "old_score", bad: "defold-minigame:idb:x:index" })')
-      .replace("const entries = []", `const entries = [{
-        name: "ext.level", op: "query", platforms: ["wechat"],
-        check: (args) => Object.keys(args).length && "INVALID_ARGUMENT", call: () => ({ level: 4 }),
-      }]`));
+      .replace("Object.freeze({})", 'Object.freeze({ score: "old_score", bad: "defold-minigame:idb:x:index" })'));
   }
   return async (extendApi, storage) => {
     const host = ws.host(platform, { extendApi, storage });
@@ -69,7 +65,7 @@ for (const platform of PLATFORMS) {
       for (const name of ["storage.clear", "ext.clearStorageSync", "ext.readFileSync"]) {
         assert.equal(second.command(name).error.code, "UNSUPPORTED");
       }
-      assert.equal(second.query("ext.level").ok, platform === "wechat");
+      assert.equal(second.query("ext.level").error.code, "UNSUPPORTED");
       assert.equal((await boot(undefined, storage)).engine.loadedSave, "preserved");
     });
   }
@@ -86,15 +82,25 @@ for (const platform of PLATFORMS) {
       api[platform === "tiktok" ? "onCopyUrl" : "onShareAppMessage"] = (fn) => { provide = fn; bound++; };
     });
     assert.equal(bound, 0);
-    assert.equal(client.request("account.login").ok, false);
-    assert.ok(client.request("account.login", { mode: "silent" }).ok);
-    assert.deepEqual(client.poll()[0].data, { loggedIn: false });
-    assert.equal(options[0], platform === "douyin" ? false : undefined);
-    assert.equal(client.request("account.login", { mode: "interactive" }).ok, platform === "douyin");
-    if (platform === "douyin") {
-      assert.equal(options[1], true);
-      assert.equal(client.poll()[0].data.code, "valid");
-    } else assert.equal(options.length, 1);
+    if (platform === "wechat") {
+      assert.equal(client.request("account.login", { mode: "silent" }).error.code, "UNSUPPORTED");
+      assert.equal(client.request("wx.login", { mode: "silent" }).error.code, "INVALID_ARGUMENT");
+      assert.ok(client.request("wx.login").ok);
+      assert.deepEqual(client.poll()[0].data, {});
+      assert.ok(client.request("wx.login").ok);
+      assert.deepEqual(client.poll()[0].data, { code: "valid" });
+      assert.deepEqual(options, [undefined, undefined]);
+    } else {
+      assert.equal(client.request("account.login").ok, false);
+      assert.ok(client.request("account.login", { mode: "silent" }).ok);
+      assert.deepEqual(client.poll()[0].data, { loggedIn: false });
+      assert.equal(options[0], platform === "douyin" ? false : undefined);
+      assert.equal(client.request("account.login", { mode: "interactive" }).ok, platform === "douyin");
+      if (platform === "douyin") {
+        assert.equal(options[1], true);
+        assert.equal(client.poll()[0].data.code, "valid");
+      } else assert.equal(options.length, 1);
+    }
     for (const query of ["one", "two"]) assert.ok(client.command("share.configure", { query }).ok);
     assert.equal(bound, 1);
     client.host.hide();
@@ -188,25 +194,25 @@ test("services: platform UI, system and club calls only use declared arguments",
     }
   });
   seen.length = 0; // Ignore engine loading UI during startup.
-  assert.ok(client.query("system.info").ok);
-  assert.ok(client.query("system.menu_rect").data.width > 0);
-  assert.equal(client.request("ui.show_toast", { title: "x", success: 1 }).ok, false);
+  assert.ok(client.query("wx.getSystemInfoSync").ok);
+  assert.ok(client.query("wx.getMenuButtonBoundingClientRect").data.width > 0);
+  assert.equal(client.request("wx.showToast", { title: "x", success: 1 }).ok, false);
   assert.equal(seen.length, 0);
   for (const [name, args] of [
-    ["ui.show_toast", { title: "ok" }], ["ui.hide_toast"], ["ui.show_loading", { title: "wait" }],
-    ["ui.hide_loading"], ["ui.vibrate_short"], ["ui.vibrate_long"], ["ui.keep_screen_on", { keepScreenOn: false }],
-    ["system.exit"], ["system.restart"],
+    ["wx.showToast", { title: "ok" }], ["wx.hideToast"], ["wx.showLoading", { title: "wait" }],
+    ["wx.hideLoading"], ["wx.vibrateShort", { type: "light" }], ["wx.vibrateLong"], ["wx.setKeepScreenOn", { keepScreenOn: false }],
+    ["wx.exitMiniProgram"], ["wx.restartMiniProgram"],
   ]) assert.ok(client.request(name, args).ok);
   assert.equal(seen.length, 9);
   assert.equal(client.poll().filter((item) => item.ok).length, 9);
-  assert.ok(client.request("ui.show_modal", { content: "hello" }).ok);
-  assert.ok(client.request("club.data", { dataTypeList: [{ type: 1, subKey: "level" }] }).ok);
-  assert.ok(client.request("ui.set_clipboard", { data: "text" }).ok);
+  assert.ok(client.request("wx.showModal", { content: "hello" }).ok);
+  assert.ok(client.request("wx.getGameClubData", { dataTypeList: [{ type: 1, subKey: "level" }] }).ok);
+  assert.ok(client.request("wx.setClipboardData", { data: "text" }).ok);
   await client.host.settle();
   const results = client.poll();
   assert.ok(results.some((item) => item.data.confirm));
   assert.ok(results.some((item) => item.data.encryptedData));
-  assert.ok(client.request("ui.get_clipboard").ok);
+  assert.ok(client.request("wx.getClipboardData").ok);
   await client.host.settle();
   assert.equal(client.poll()[0].data.data, "text");
 });
@@ -239,22 +245,22 @@ test("services: resource actions match live types and native methods, limits rec
   assert.ok(request("ads.custom.hide", { ref: 2 }).ok);
   assert.ok(command("ads.custom.release", { ref: 2 }).ok);
   for (let ref = 3; ref <= 18; ref++) {
-    const type = ref === 3 ? "splash" : "interstitial";
+    const type = "interstitial";
     assert.ok(command("ads." + type + ".create", { ref, adUnitId: "test" }).ok);
   }
-  assert.equal(command("ads.splash.create", { ref: 19, adUnitId: "test" }).error.code, "BUSY");
-  assert.equal(command("ads.splash.hide", { ref: 3 }).error.code, "UNSUPPORTED");
-  assert.ok(!query("runtime.info").data.capabilities.includes("ads.splash.hide"));
+  assert.equal(command("ads.interstitial.create", { ref: 19, adUnitId: "test" }).error.code, "BUSY");
+  assert.equal(command("ads.interstitial.hide", { ref: 3 }).error.code, "UNSUPPORTED");
+  assert.ok(!query("runtime.info").data.capabilities.includes("ads.interstitial.hide"));
   assert.ok(request("ads.interstitial.load", { ref: 4 }).ok);
-  assert.ok(request("ads.splash.show", { ref: 3 }).ok);
-  assert.ok(subscribe("ads.splash.on_close", { ref: 3 }).ok);
+  assert.ok(request("ads.interstitial.show", { ref: 3 }).ok);
+  assert.ok(subscribe("ads.interstitial.on_close", { ref: 3 }).ok);
   await host.settle();
   assert.equal(poll().filter((item) => item.ok).length, 6);
-  assert.ok(command("ads.splash.release", { ref: 3 }).ok);
+  assert.ok(command("ads.interstitial.release", { ref: 3 }).ok);
   late({});
   assert.equal(removed, 1);
   assert.equal(destroyed, 1);
-  assert.ok(command("ads.splash.create", { ref: 19, adUnitId: "test" }).ok);
+  assert.ok(command("ads.interstitial.create", { ref: 19, adUnitId: "test" }).ok);
   assert.deepEqual(poll().map((item) => item.kind), ["end"]);
 });
 

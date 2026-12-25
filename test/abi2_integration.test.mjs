@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 
@@ -35,5 +36,17 @@ test("every public SDK function and package service has a unified example entry"
   }
   for (const action of ["list", "status", "progress", "prefetch", "load", "text"]) {
     assert.ok(sources.includes('"package.' + action + '"'), action);
+  }
+});
+
+test("every generated WeChat Lua wrapper has a unified example entry", () => {
+  const wrappers = readLuaApi(fileURLToPath(new URL("../minigame/wechat.lua", import.meta.url)));
+  const source = read("wechat_cases.lua");
+  for (const { functions } of wrappers.groups) {
+    for (const { name } of functions) assert.match(source, new RegExp("\\bwx\\." + name + "\\b"), name);
+  }
+  assert.ok(wrappers.count > 200);
+  for (const name of ["login", "check_session", "off_network_status_change"]) {
+    assert.match(source, new RegExp("\\bwx\\." + name + "\\b"));
   }
 });

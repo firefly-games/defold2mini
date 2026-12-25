@@ -12,6 +12,7 @@ import { exportBundle } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
 import { createTransport } from "../runtime/js/transport.js";
 import { makeWorkspace } from "./helpers/workspace.mjs";
+import { installWechatFixture } from "./helpers/wechat_fixture.mjs";
 
 // Defold runs Lua 5.1 semantics (LuaJIT on most platforms), so LuaJIT is the
 // faithful interpreter for the SDK. Without it these tests are skipped.
@@ -65,6 +66,34 @@ function assertAllPassed(results, minimum) {
   assert.ok(results.length >= minimum, `expected at least ${minimum} checks, ran ${results.length}`);
 }
 
+test("generated WeChat Lua entrypoints preserve native contracts and platform isolation", { skip }, async (t) => {
+  for (const platform of ["wechat", "douyin", "tiktok"]) {
+    const ws = makeWorkspace(t);
+    ws.export(platform);
+    let rejection, loginCalls = 0, removed = 0;
+    const host = ws.host(platform, { extendApi(api) {
+      api.login = ({ success, timeout }) => { loginCalls++; assert.equal(timeout, 8000); success({ code: "official-code" }); };
+      api.checkSession = ({ success }) => success({});
+      api.requestSubscribeSystemMessage = ({ success }) => success({
+        SYS_MSG_TYPE_INTERACTIVE: "accept", errMsg: "hidden", errno: 0,
+      });
+      api.onUnhandledRejection = (fn) => { rejection = fn; };
+      api.offUnhandledRejection = (fn) => { assert.equal(fn, rejection); removed++; };
+    } });
+    await host.require("game.js").default;
+    const { results } = await runLua({ mode: "bridge", scenario: "scenario_wechat.lua",
+      answer: (text) => host.gameGlobal.__sessionFixture.luaRun(text),
+      onSignal() {
+        if (platform === "wechat") rejection({ reason: new Error("native error"), promise: Promise.resolve() });
+        else { host.hide(); host.show(); }
+      },
+    });
+    assertAllPassed(results, 7);
+    assert.equal(loginCalls, platform === "wechat" ? 1 : 0);
+    assert.equal(removed, platform === "wechat" ? 1 : 0);
+  }
+});
+
 test("ABI 2 polls on a shared deadline and drains saturated batches on the next frame", { skip }, async () => {
   let emit;
   const bridge = createTransport(new Map([
@@ -110,8 +139,8 @@ test("ABI 2: shared GO/GUI transport through the actual session export", { skip 
   const host = ws.host("wechat", { extendApi(api) {
     api.checkSession = ({ success, fail }) => {
       checks++;
-      fail({ errMsg: "session expired" });
-      success();
+      success({});
+      fail({ errMsg: "late failure" });
       return Promise.reject(new Error("late"));
     };
   } });
@@ -282,6 +311,7 @@ test("unified example exercises advertised host operations including live object
     'Object.freeze({ example_legacy: "example_old" })'));
   let live = 0;
   let payments = 0;
+  let wechat;
   function resource(options = {}) {
     live++;
     const object = {
@@ -300,10 +330,11 @@ test("unified example exercises advertised host operations including live object
     return object;
   }
   const host = ws.host("wechat", { extendApi(api) {
+    wechat = installWechatFixture(api);
     for (const type of ["BannerAd", "InterstitialAd", "CustomAd", "SplashAd", "InnerAudioContext", "GameClubButton", "PageManager"]) {
       api["create" + type] = resource;
     }
-    for (const method of ["showLoading", "hideLoading", "showToast", "hideToast", "showModal", "vibrateShort", "vibrateLong", "setKeepScreenOn",
+    for (const method of ["showShareMenu", "showLoading", "hideLoading", "showToast", "hideToast", "showModal", "vibrateShort", "vibrateLong", "setKeepScreenOn",
       "setClipboardData", "getClipboardData", "exitMiniProgram", "restartMiniProgram", "getGameClubData", "login", "checkSession"]) {
       api[method] = ({ success } = {}) => success && success({ data: "Defold bridge test", code: "fixture" });
     }
@@ -326,8 +357,13 @@ test("unified example exercises advertised host operations including live object
       const { method } = JSON.parse(text);
       if (method) called.add(method);
       if (method === "runtime.info" || (method && method.endsWith(".create"))) {
-        const info = JSON.parse(engine.luaRun(JSON.stringify({ v: 2, op: "query", method: "runtime.info", args: {} })));
-        for (const name of info.data.capabilities) methods.add(name);
+        let offset = 0;
+        while (offset !== false) {
+          const info = JSON.parse(engine.luaRun(JSON.stringify({ v: 2, op: "query", method: "runtime.capabilities", args: { offset } })));
+          for (const name of info.data.names) methods.add(name);
+          offset = info.data.nextOffset;
+        }
+        called.add("runtime.capabilities");
       }
       return reply;
     },
@@ -335,6 +371,7 @@ test("unified example exercises advertised host operations including live object
   assertAllPassed(results, 60);
   assert.equal(payments, 0);
   assert.equal(live, 0);
+  for (const listeners of wechat.events.values()) assert.equal(listeners.size, 0);
   assert.equal(session.diagnostics.sdkObjects.current, 0);
   assert.ok(session.diagnostics.sdkObjects.peak > 0);
   assert.ok(session.diagnostics.transport.polls > 0);

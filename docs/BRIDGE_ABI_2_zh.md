@@ -1,6 +1,6 @@
 # Bridge ABI 2
 
-**方案已批准 · [M2 传输层](M2_zh.md)、[M3 平台服务](M3_zh.md)与 [M4 微信内容](M4_zh.md)已接入候选入口。** [框架方案](FRAMEWORK_zh.md)中可选 SDK 的唯一跨语言契约。旧版仍使用 ABI 1。本文中的调用和报文用于评审与后续验收，无法直接用于 0.4.0。
+**方案已批准 · [M2 传输层](BRIDGE_ABI_2_zh.md)、[M3 平台服务](API_zh.md)与 [M4 微信内容](USAGE_zh.md)已接入候选入口。** [框架方案](FRAMEWORK_zh.md)中可选 SDK 的唯一跨语言契约。旧版仍使用 ABI 1。本文中的调用和报文用于评审与后续验收，无法直接用于 0.4.0。
 
 ## 1. 一个 Lua VM，一个轮询点
 
@@ -20,7 +20,7 @@ GO / GUI → sdk → html5.run → JS 方法表 → 平台服务
 
 | 调用 | 返回值与语义 |
 |---|---|
-| `sdk.query(method, args)` | `value, err`。同步只读，包括 `runtime.info`、`storage.get`、`lifecycle.current` |
+| `sdk.query(method, args)` | `value, err`。同步只读，包括 `runtime.info`、`storage.get`、`lifecycle.current` 及生成的 `wx.*` 查询 |
 | `sdk.command(method, args)` | `ok, err`。同步动作，如业务存储写入、分享配置、可玩标记。只承诺该动作已同步执行 |
 | `sdk.request(self, method, args, callback)` | `id, nil` 表示已受理，随后至多一次终态回调。立即拒绝返回 `nil, err`，不回调 |
 | `sdk.subscribe(self, method, args, callback)` | 返回规则同 request。成功后可收到多次事件或一次终止错误 |
@@ -40,11 +40,11 @@ local function on_session(self, data, err)
         self.session_error = err.code
         return
     end
-    self.session_valid = data.valid
+    self.wechat_session_checked = true
 end
 
 function init(self)
-    local id, err = sdk.request(self, "account.check_session", {}, on_session)
+    local id, err = sdk.request(self, "wx.checkSession", {}, on_session)
     if not id then
         self.session_error = err.code
     end
@@ -130,11 +130,11 @@ JS 精确匹配，返回 JSON 文本 `{"brand":"defold-minigame","abi":2}`。普
 4. **失败可见。** 未发送的编码失败只拒绝当次调用。发送后响应损坏时，当前调用直接返回错误，不再回调。只读报告 PROTOCOL_ERROR，无法判明副作用的动作报告 OUTCOME_UNKNOWN。协议失步或 poll 损坏时停止桥，pump 只用本地消息通知其他仍有效的等待者。两侧分别清理自身可达的监听和引用。无法跨桥通知 JS 时，原生清理由服务收尾或运行时退出负责。不得自动重试写入、创建、广告或支付。已出队但 Lua 未接管的结果可能丢失，关键业务必须能独立查询。
 5. **停止等待与原生完成分开。** stop 先使 Lua 回调失效，不产生取消回调。JS 停止业务投递。若宿主明确支持中止，可由服务中止。否则保留最少的原生收尾状态。何时超时、后台是否计时、何时能再次操作由具体服务定义。禁止统一倒计时自动解锁。
 
-[M2 初始配额](M2_zh.md)已通过本地错误注入，仍需低端设备复核。最终配额经设备测量确定，写入运行时常量和 `runtime.info`。至少覆盖在途数、订阅数、服务资源数、请求及结果大小、批次和积压条数及字节、嵌套深度、投递寿命。测试覆盖边界值和超一单位，不能以无上限实现替代。
+[M2 初始配额](BRIDGE_ABI_2_zh.md)已通过本地错误注入，仍需低端设备复核。最终配额经设备测量确定，写入运行时常量和 `runtime.info`。至少覆盖在途数、订阅数、服务资源数、请求及结果大小、批次和积压条数及字节、嵌套深度、投递寿命。测试覆盖边界值和超一单位，不能以无上限实现替代。
 
 ## 5. 服务拥有平台语义
 
-[M3 接入表与示例](M3_zh.md)定义当前方法、参数与响应。独立资源上限为 16。资源使用单调正安全整数 `ref`，仅专用 Lua 包装发出。订阅仍有效时原生对象释放以 `RELEASED` 结束。Lua 主动销毁先停止本地等待，无取消回调。
+[M3 接入表与示例](API_zh.md)定义当前方法、参数与响应。独立资源上限为 16。资源使用单调正安全整数 `ref`，仅专用 Lua 包装发出。订阅仍有效时原生对象释放以 `RELEASED` 结束。Lua 主动销毁先停止本地等待，无取消回调。
 
 | 能力 | 完成条件与所有权 |
 |---|---|
@@ -143,5 +143,5 @@ JS 精确匹配，返回 JSON 文本 `{"brand":"defold-minigame","abi":2}`。普
 | 激励视频 | `ads.rewarded.load` 预加载与展示互斥，加载不结算。预加载超时仅结束本次回执，底层 Promise 返回前不允许重入。`ads.rewarded.show` 由服务持有底层实体和唯一关闭监听。抖音按全局单例互斥，重复展示返回 BUSY。show 成功只表示开始，关闭才完成。只有明确完整观看才返回 `completed:true`。停止等待或超时后仍锁定，直到确定关闭或原生安全重置。迟到关闭不得结算新请求 |
 | 支付 | `payment.request` 的平台结果只供查询。超时、断桥或停止等待后通过业务订单核实。客户端不自动重发或发货 |
 | 音频、横幅等独立实例 | 专用包装在创建前分配引用并记录所属实例，创建、控制、释放均为具名服务方法。JS 按类型与存活状态验证引用。创建失败清理，释放幂等。响应不明且桥仍可用时按原引用清理。无通用 get/set/invoke |
-| 内容 | `startup.first_playable` 是同步幂等标记。query `package.list` 分页返回声明包名，`package.status` 查询下载与激活，subscribe `package.progress` 按订阅和阶段合并。微信与抖音 query `package.text` 仅接受已激活包内显式声明的文本键。request `package.prefetch` 和 `package.load` 接收 `{name}`。微信专用包装内部使用 query `content.info`、request `content.stage`、command `content.release`，仅接受已声明的 ZIP 包名。[M4](M4_zh.md) 规定挂载与迟到结果，内部路径不作为文件 API |
-| 项目扩展 | `ext.*` 只登记受审的静态 JS 函数，显式校验模式、参数和平台策略。通用 SDK 按方法名调用。专用 Lua 包装在 Bob 之前引入。扩展属于随包受信代码，禁止绕过存储和文件限制，不承诺隔离恶意 JS |
+| 内容 | `startup.first_playable` 是同步幂等标记。query `package.list` 分页返回声明包名，`package.status` 查询下载与激活，subscribe `package.progress` 按订阅和阶段合并。微信与抖音 query `package.text` 仅接受已激活包内显式声明的文本键。request `package.prefetch` 和 `package.load` 接收 `{name}`。微信专用包装内部使用 query `content.info`、request `content.stage`、command `content.release`，仅接受已声明的 ZIP 包名。[M4](USAGE_zh.md) 规定挂载与迟到结果，内部路径不作为文件 API |
+| 项目扩展 | 已移除未使用的空 registerProject；project.js 只保留 legacyKeys 存储迁移配置。项目业务直接组合生成 wx API 与现有 SDK 业务能力，不提供任意宿主路径调用 |

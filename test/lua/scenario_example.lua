@@ -13,6 +13,7 @@ return function()
     current = "gui"
     local config = require "example.test_config"
     config.openlink = "test-link"
+    config.wechat_api_arguments.showShareMenu = {}
     for _, kind in ipairs({ "banner", "custom", "splash", "interstitial", "rewarded" }) do
         config.units[kind] = "test"
     end
@@ -56,20 +57,30 @@ return function()
         assert(status, "missing result for " .. id)
     end
     for _, id in ipairs({
-        "runtime.info", "subscribe", "unknown", "log", "first_playable", "kv", "storage.migrate",
-        "package.list", "system.info", "system.safe_area", "system.menu_rect", "lifecycle.current",
-        "account.check_session", "login.silent", "share.configure", "share.direct", "club.data",
+        "runtime.info", "runtime.capabilities", "subscribe", "unknown", "log", "first_playable", "kv", "storage.migrate",
+        "package.list", "lifecycle.current",
+        "share.configure", "share.direct",
         "audio", "inner_audio", "audio.controls", "audio.pause", "audio.play", "audio.seek", "audio.stop",
         "club.page", "club.load", "club.show", "club.button", "object.style", "object.hide", "object.show",
         "ads.banner", "object.style", "object.show", "object.hide", "ads.custom", "object.style",
         "object.show", "object.hide", "custom.visible", "ads.interstitial", "ad.load", "object.show",
-        "ads.splash", "ad.load", "object.show", "object.hide", "release", "rewarded.load", "rewarded.show",
-        "payment", "system.restart", "system.exit",
+        "release", "rewarded.load", "rewarded.show",
+        "payment",
     }) do
         run(id)
     end
     for id in pairs(tests) do
-        if id:match("^ui%.") then run(id) end
+        if id:match("^wx%.") and tests[id].fixture then run(id) end
+    end
+    for native, args in pairs({
+        showToast = { title = "test" }, hideToast = {}, showModal = { content = "test" },
+        showLoading = { title = "test" }, hideLoading = {}, vibrateShort = { type = "light" }, vibrateLong = {},
+        setClipboardData = { data = "test" }, getClipboardData = {}, setKeepScreenOn = { keepScreenOn = false },
+        getMenuButtonBoundingClientRect = {}, getSystemInfoSync = {}, exitMiniProgram = {}, restartMiniProgram = {},
+        getGameClubData = { dataTypeList = { { type = 1 } } }, showShareMenu = {},
+    }) do
+        config.wechat_api_arguments[native] = args
+        run("wx." .. native)
     end
     for _, name in ipairs({ "play", "pause", "stop", "canplay", "ended", "load", "close", "hide", "resize", "tap" }) do
         check("observed " .. name, events["received " .. name])

@@ -5,6 +5,8 @@ local checks = require "example.apitest"
 local config = require "example.test_config"
 local resources = require "example.resource_cases"
 local units = config.units
+local info = sdk.query("runtime.info", {})
+local is_wechat = info and info.platform == "wechat"
 local sections = {}
 local function section(title, hint)
     sections[#sections + 1] = { title = title, hint = hint, tests = {} }
@@ -49,6 +51,7 @@ local function query(name, label, describe)
 end
 
 section("Bridge", "ABI 2 / single VM")
+query("runtime.capabilities", "Capabilities page", function(info) return tostring(info.total) .. " services" end)
 query("runtime.info", "Runtime", function(info)
     return info.bootLayout .. " / " .. #info.capabilities .. " services"
 end)
@@ -162,15 +165,19 @@ add("unload_content", "Release ZIP", true, function(done, owner)
 end)
 
 section("System", "Session checks do not sign in")
+if not is_wechat then
 query("system.info", "Device", function(info) return tostring(info.windowWidth) .. " x " .. tostring(info.windowHeight) end)
 query("system.safe_area", "Safe area")
 query("system.menu_rect", "Menu")
+end
 query("lifecycle.current", "Launch / life", function(result) return "version " .. result.version end)
 add("window", "Window", true, function(done)
     local w, h = window.get_size()
     assert(w > 0 and h > 0)
     done("pass", w .. " x " .. h)
 end)
+-- WeChat login/checkSession are exercised by the generated section below.
+if not is_wechat then
 action("account.check_session", "Session", {}, function(data) return data.valid and "valid" or "expired" end)
 for _, mode in ipairs({ "silent", "interactive" }) do
     add("login." .. mode, "Login " .. mode, false, function(done, owner)
@@ -178,6 +185,7 @@ for _, mode in ipairs({ "silent", "interactive" }) do
             return result.loggedIn and "signed in" or "anonymous"
         end)
     end)
+end
 end
 add("keyboard", "Keyboard", false, function(done, owner)
     owner.typing = done
@@ -190,6 +198,7 @@ add("http", "HTTP", false, function(done)
     end)
 end)
 
+if not is_wechat then
 section("Host UI", "Tap to run")
 action("ui.show_toast", "Toast", { title = "Bridge test", icon = "none" })
 action("ui.hide_toast", "Hide toast")
@@ -208,6 +217,8 @@ action("ui.keep_screen_on", "Keep awake", { keepScreenOn = true })
 add("screen_off", "Allow sleep", false, function(done, owner)
     request(done, owner, "ui.keep_screen_on", { keepScreenOn = false })
 end)
+
+end
 
 section("Sound", "Listen on a device")
 add("sound", "Engine", false, function(done, owner)
@@ -234,7 +245,6 @@ for _, method in ipairs({ "share.configure", "share.direct" }) do
         done("info", "dispatched")
     end)
 end
-action("club.data", "Club data", { dataTypeList = { { type = 1 } } })
 add("club.page", "Club page", true, function(done, owner)
     local page, issue = sdk.create_club_page(owner)
     if not page then return failed(done, issue) end
@@ -258,8 +268,20 @@ add("payment", "Reject bad order", false, function(done, owner)
     assert(err.code == "INVALID_ARGUMENT")
     done("pass", "invalid order rejected")
 end)
+if not is_wechat then
 section("Leave the game", "Manual only")
 action("system.restart", "Restart")
 action("system.exit", "Exit")
+end
+
+if is_wechat then
+section("WeChat generated APIs", "Permissions and cloud writes are manual; values are not logged")
+for _, entry in ipairs(require "example.wechat_cases") do
+    entry.timeout = 35
+    local tests = sections[#sections].tests
+    tests[#tests + 1] = entry
+end
+
+end
 
 return sections

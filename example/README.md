@@ -1,5 +1,17 @@
 # One Defold integration project
 
+The **WeChat generated APIs** section uses `minigame.wechat`, generated from the pinned official
+`minigame-api-typings` declarations. Its system/network/battery read checks can run automatically;
+permissions, cloud operations and listeners are manual. `authorize` requests microphone scope;
+cloud write/remove affects only `example.wx.codegen`. No native values are logged. Tap a listener
+again to stop it; leaving the owner detaches it. All 387 declared Wx members are inventoried;
+login returns the official code field, and check_session succeeds with an empty object.
+WeChat native services use generated wx.* entries; WeChat uses the generated section directly, while Douyin and TikTok retain their own
+platform sections. There is no legacy-to-WeChat name mapping table. Additional manual cases require
+arguments under wechat_api_arguments in test_config.lua and skip until configured. The original
+SDK contracts still apply to storage, payments and resource factories. See
+[the generated API mapping](../docs/WECHAT_API.md) for every generated adapter and pending member.
+
 Open the repository [game.project](../game.project) in Defold 1.14.2. This is the sole maintained bridge test application. The independent island game is a product demo. All test scenes, including the optional second level, are under `example/`.
 
 ## Editor and CI

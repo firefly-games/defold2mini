@@ -8,7 +8,7 @@ ABI 2 provides 16 Lua functions for host services, component callbacks and downl
 local sdk = require "minigame.sdk"
 ```
 
-Check runtime.info for capabilities. Async calls require one pump.go, on_message forwarding and detach in final.
+Check runtime.info for capability summaries; if capabilitiesTruncated is true, read runtime.capabilities pages for the full list. Async calls require one pump.go, on_message forwarding and detach in final.
 
 Synchronous queries return data and commands return a success flag. Both include an error table on failure. Async requests and subscriptions return an id on acceptance or nil and an error table. The initiating component receives callback(self, data, err).
 

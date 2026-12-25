@@ -2,7 +2,16 @@ import { matches, INVALID } from "./arguments";
 import { registerBusiness } from "./business";
 import { registerTransactions } from "./transactions";
 import { registerObjects } from "./objects";
-import { registerProject } from "./project";
+import { registerWechat } from "./wechat";
+import { utf8Bytes } from "./transport";
+
+// The session has one handler per service, including content registrations added later.
+class ServiceTable extends Map {
+  set(name, service) {
+    if (this.has(name)) throw new Error("Duplicate service registration: " + name);
+    return super.set(name, service);
+  }
+}
 
 // Host launch options may contain null, undefined and non-JSON properties.
 // Only expose the small subset with portable semantics.
@@ -38,22 +47,45 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config,
   const current = () => ({
     version: lifecycle.version, visible: lifecycle.visible, launch: options(lifecycle.launch), latest: options(lifecycle.latest),
   });
+
   lifecycle.notify = () => {
     for (const listener of listeners) listener({ version: lifecycle.version, visible: lifecycle.visible });
   };
-  const methods = new Map([
-    ["runtime.info", { op: "query", call: (_, limits) => ({
-      platform: runtime.platform, engineAudio: adapter.engineAudio, pixelRatio: adapter.pixelRatio,
-      toolVersion: config.toolVersion, engineVersion: config.engineVersion, bootLayout: config.bootLayout,
-      engineSubpackage: config.engineSubpackage || false, contentMountTimeoutMs: config.startTimeoutMs,
-      capabilities: Array.from(methods).filter(([, value]) => !value.available || value.available())
-        .map(([name]) => name),
-      sharing: {
-        menu: runtime.platform !== "tiktok" && !!api.onShareAppMessage,
-        copy: runtime.platform === "tiktok" && !!api.onCopyUrl, direct: !!api.shareAppMessage,
+
+  const capabilities = () => Array.from(methods).filter(([, value]) => !value.available || value.available())
+    .map(([name]) => name);
+  const methods = new ServiceTable([
+    ["runtime.info", { op: "query", call: (_, limits) => {
+      const names = capabilities();
+      const info = {
+        platform: runtime.platform, engineAudio: adapter.engineAudio, pixelRatio: adapter.pixelRatio,
+        toolVersion: config.toolVersion, engineVersion: config.engineVersion, bootLayout: config.bootLayout,
+        engineSubpackage: config.engineSubpackage || false, contentMountTimeoutMs: config.startTimeoutMs,
+        capabilities: [], capabilitiesTotal: names.length, capabilitiesTruncated: false,
+        sharing: {
+          menu: runtime.platform !== "tiktok" && !!api.onShareAppMessage,
+          copy: runtime.platform === "tiktok" && !!api.onCopyUrl, direct: !!api.shareAppMessage,
+        },
+        storage: { backend: database.backendKind, durable: database.durable, ...database.health }, limits,
+      };
+      let size = utf8Bytes(JSON.stringify({ ok: true, data: info }));
+      for (const name of names) {
+        const additional = utf8Bytes(JSON.stringify(name)) + Number(info.capabilities.length > 0);
+        if (size + additional > limits.resultBytes) break;
+        info.capabilities.push(name);
+        size += additional;
+      }
+      info.capabilitiesTruncated = info.capabilities.length < names.length;
+      return info;
+    } }],
+    ["runtime.capabilities", { op: "query",
+      check: (args) => !matches(args, {}, { offset: (value) => Number.isSafeInteger(value) && value >= 0 }) && INVALID,
+      call: ({ offset = 0 }) => {
+        const names = capabilities();
+        const end = Math.min(offset + 32, names.length);
+        return { offset, total: names.length, names: names.slice(offset, end), nextOffset: end < names.length ? end : false };
       },
-      storage: { backend: database.backendKind, durable: database.durable, ...database.health }, limits,
-    }) }],
+    }],
     ["package.list", {
       op: "query",
       check: (args) => !matches(args, {}, { offset: (value) => Number.isSafeInteger(value) && value >= 0 }) && INVALID,
@@ -68,7 +100,8 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config,
       return () => listeners.delete(send);
     } }],
   ]);
-  if (api.checkSession) {
+
+  if (runtime.platform !== "wechat" && api.checkSession) {
     methods.set("account.check_session", { op: "request", call(_, send) {
       const timer = setTimeout(() => send(null, "TIMEOUT"), 10000);
       const success = () => send({ valid: true });
@@ -84,9 +117,11 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config,
       return () => clearTimeout(timer);
     } });
   }
+
+  // Domain policies retain ownership; plain WeChat native services are generated only below.
   registerBusiness(methods, runtime);
   registerTransactions(methods, runtime);
   registerObjects(methods, runtime, diagnostics);
-  registerProject(methods, runtime.platform);
+  registerWechat(methods, runtime);
   return methods;
 }

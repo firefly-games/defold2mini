@@ -3,6 +3,16 @@
 Defold Mini Game is MIT-licensed. It does not ship the Defold engine. The
 files listed here come from other projects and stay under their own terms.
 
+## WeChat Mini Game declarations
+
+The reviewed schemas in `runtime/js/wechat_generated.js` are generated from
+Tencent's MIT-licensed `minigame-api-typings` 3.8.24, pinned in the development
+lockfile: [minigame-api-typings](https://github.com/wechat-miniprogram/minigame-api-typings).
+The generated file preserves Tencent's 2026 copyright and full permission notice.
+The original declarations are a development dependency, not a runtime dependency.
+The generator uses TypeScript 5.9.3 (Apache-2.0) as a development-only AST/type checker;
+neither TypeScript nor the declaration package is loaded in exported games.
+
 ## Defold
 
 Copyright 2020-2026 The Defold Foundation.

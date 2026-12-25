@@ -86,6 +86,7 @@ step(`Test suite (Node.js ${process.version}${lua ? `, ${lua}` : ""})`);
 run(process.execPath, ["--test", ...testFiles("test")]);
 
 step("Generated files");
+run(process.execPath, ["scripts/generate_wechat_api.mjs", "--check"]);
 run(process.execPath, ["scripts/generate_api_docs.mjs", "--check"]);
 logger.log("docs/API.md and docs/API_zh.md are current");
 run(process.execPath, ["scripts/generate_diagrams.mjs", "--check"]);

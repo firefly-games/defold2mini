@@ -32,8 +32,8 @@ export function renderApi(language) {
     : `ABI 2 provides ${api.count} Lua functions for host services, component callbacks and downloadable content.`, "");
   out.push("```lua", 'local sdk = require "minigame.sdk"', "```", "");
   out.push(chinese
-    ? "用 runtime.info 检查能力。异步调用需要唯一的 pump.go，转发 on_message 并在 final 中 detach。"
-    : "Check runtime.info for capabilities. Async calls require one pump.go, on_message forwarding and detach in final.", "");
+    ? "用 runtime.info 检查能力摘要；capabilitiesTruncated 为 true 时，用 runtime.capabilities 分页读取完整列表。异步调用需要唯一的 pump.go，转发 on_message 并在 final 中 detach。"
+    : "Check runtime.info for capability summaries; if capabilitiesTruncated is true, read runtime.capabilities pages for the full list. Async calls require one pump.go, on_message forwarding and detach in final.", "");
   out.push(chinese
     ? "同步查询返回数据，命令返回成功标记，失败时附错误表。异步请求和订阅受理时返回编号，失败时返回 nil 和错误表。回调在发起调用的组件中执行，签名为 callback(self, data, err)。"
     : "Synchronous queries return data and commands return a success flag. Both include an error table on failure. Async requests and subscriptions return an id on acceptance or nil and an error table. The initiating component receives callback(self, data, err).", "");

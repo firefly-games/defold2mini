@@ -1,6 +1,6 @@
 # 从 v0.4.0 到新框架的迁移计划
 
-**已批准提交 `7ed2fe2`。** 实施分支 `feat/bridge-v2-m1` 从该提交创建。本轮按负责人调整仅做微信工具验收，其他两平台保留导出和模拟验证。见 [M1 记录](M1_zh.md)。M1 复核提交为 `4e668fe`，从该点创建 `feat/bridge-v2-m2`。候选实现、验证范围及待测项见 [M2 记录](M2_zh.md)。从复核提交 `e97e292` 创建 `feat/bridge-v2-m3`，见 [M3 服务与验收记录](M3_zh.md)。从 M3 复核点 `eacc50d` 创建 `feat/bridge-v2-m4`，见 [M4 微信按需内容](M4_zh.md)。M4 复核点为 `8ad6d23`，后续见 [M5 正式入口切换](M5_zh.md)和[统一验收清单](ACCEPTANCE_zh.md)。
+**已批准提交 `7ed2fe2`。** 实施分支 `feat/bridge-v2-m1` 从该提交创建。本轮按负责人调整仅做微信工具验收，其他两平台保留导出和模拟验证。见 [M1 记录](ARCHITECTURE.md)。M1 复核提交为 `4e668fe`，从该点创建 `feat/bridge-v2-m2`。候选实现、验证范围及待测项见 [M2 记录](BRIDGE_ABI_2_zh.md)。从复核提交 `e97e292` 创建 `feat/bridge-v2-m3`，见 [M3 服务与验收记录](API_zh.md)。从 M3 复核点 `eacc50d` 创建 `feat/bridge-v2-m4`，见 [M4 微信按需内容](USAGE_zh.md)。M4 复核点为 `8ad6d23`，后续见 [M5 正式入口切换](RELEASING.md)和[统一验收清单](ACCEPTANCE_zh.md)。
 
 当前逐项映射见[0.4.0 能力复核](CAPABILITIES_zh.md)。
 
@@ -68,7 +68,7 @@
 | `require "minigame.minigame"`、`minigame.go`、各 GUI 自行 update | `require "minigame.sdk"`。异步场景仅放一个 `pump.go`，原组件转交 `sdk.on_message`，final 调用 `sdk.detach(self)` |
 | `is_available / platform / info / has` | `sdk.query("runtime.info", {})`。按服务名判断能力，调用仍处理拒绝 |
 | `login(callback)` | 用户触发后 `sdk.request(self, "account.login", { mode = "interactive" }, callback)`。先处理受理错误，再处理回调结果 |
-| 任意 `call / call_sync` | 只读用 query，同步副作用用 command，异步用 request。业务扩展经静态登记的 `ext.*` 方法接入 |
+| 任意 `call / call_sync` | 只读用 query，同步副作用用 command，异步用 request。微信原生接口使用生成的 wx.*；项目业务组合 SDK 调用，不保留空项目扩展注册器 |
 | `on / off`、对象事件 | `sdk.subscribe(self, method, args, callback)` 和 `sdk.stop(self, id)`。状态恢复优先读取快照 |
 | `create / invoke / get / set / destroy` | 使用服务专用包装，显式持有并释放。激励展示直接请求服务，不给每个调用者创建原生实例 |
 | `storage_clear`、无前缀业务键 | 删除全量清理。只迁移明确列出的旧键，按业务键逐项删除 |

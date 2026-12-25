@@ -8,7 +8,7 @@ ABI 2 提供 16 个 Lua 函数，用于调用小游戏服务、管理组件回�
 local sdk = require "minigame.sdk"
 ```
 
-用 runtime.info 检查能力。异步调用需要唯一的 pump.go，转发 on_message 并在 final 中 detach。
+用 runtime.info 检查能力摘要；capabilitiesTruncated 为 true 时，用 runtime.capabilities 分页读取完整列表。异步调用需要唯一的 pump.go，转发 on_message 并在 final 中 detach。
 
 同步查询返回数据，命令返回成功标记，失败时附错误表。异步请求和订阅受理时返回编号，失败时返回 nil 和错误表。回调在发起调用的组件中执行，签名为 callback(self, data, err)。
 

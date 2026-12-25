@@ -115,9 +115,9 @@ function init(self)
     local info, issue = sdk.query("runtime.info", {})
     if not info then print(issue.code) return end
     print(info.platform)
-    local id, err = sdk.request(self, "account.check_session", {}, function(owner, result, failure)
+    local id, err = sdk.request(self, "wx.checkSession", {}, function(owner, result, failure)
         if failure then print(failure.code) return end
-        owner.valid = result.valid
+        owner.wechat_session_checked = true
     end)
     if not id then print(err.code) end
 end
@@ -134,6 +134,8 @@ end
 检查 CLI 的 --json 报告、启动阶段和错误码。ABI_MISMATCH 需要重新构建配套的库和整包。HOST_ERROR 表示宿主失败，不能视为登录、广告奖励或支付成功。
 
 [Lua API](API_zh.md) · [ABI 2](BRIDGE_ABI_2_zh.md)
+
+微信专用接口见[官方声明生成的包装](WECHAT_API.md)。使用 `local wx = require "minigame.wechat"`，例如 `wx.get_network_type(self, {}, callback)`；参数和结果字段沿用官方名称。异步组件仍通过 sdk.on_message 接收回调，final 调用 sdk.detach。监听通过 sdk.stop 或生成的 off_xxx(self, id) 释放。生成器逐项梳理全部 387 个 Wx 声明成员：184 个原生生成处理器和 28 个监听停止方法；login 返回 {code}，check_session 成功返回空对象，不再复用旧业务入口。微信的 account.*、ui.*、system.* 纯转发服务已移除，其余逐项列明类型或所有权限制。广告、支付、存储和对象保留现有 SDK 契约。新增人工示例先在本地 wechat_api_arguments 配置参数。完整实时能力列表从 runtime.capabilities 分页读取，runtime.info 标明能力前缀是否为满足返回限额而截断。
 
 ## 7. 存档
 
@@ -248,4 +250,4 @@ end)
 ## 14. 兼容性清单
 检查 CLI 的 --json 报告、启动阶段和错误码。ABI_MISMATCH 需要重新构建配套的库和整包。HOST_ERROR 表示宿主失败，不能视为登录、广告奖励或支付成功。
 
-[Matrix](../support-matrix.json) · [M5](M5_zh.md)
+[Matrix](../support-matrix.json) · [M5](RELEASING.md)

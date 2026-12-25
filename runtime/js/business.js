@@ -1,4 +1,4 @@
-import { flag, text, nonempty, scalar, record, matches, INVALID, invoke } from "./arguments";
+import { flag, text, nonempty, scalar, matches, INVALID, invoke } from "./arguments";
 import { legacyKeys } from "./project";
 
 const keyName = (key) => nonempty(key) && /^[A-Za-z0-9_.-]{1,96}$/.test(key);
@@ -99,6 +99,8 @@ export function registerBusiness(methods, runtime) {
   });
   registerStorage(methods, api);
   registerSharing(methods, api, platform);
+  // WeChat native contracts are generated; only domain services above remain shared.
+  if (platform === "wechat") return;
   if (api.login) methods.set("account.login", {
     op: "request",
     check(args) {
@@ -129,22 +131,18 @@ export function registerBusiness(methods, runtime) {
       call: (args, send) => invoke(call, args, send, project),
     });
   }
+  request("ui.show_modal", api.showModal, { content: text }, { title: text, showCancel: flag, confirmText: text,
+    cancelText: text, confirmColor: text, cancelColor: text },
+    (result) => ({ confirm: result.confirm === true, cancel: result.cancel === true }));
+  request("ui.vibrate_short", api.vibrateShort, {}, { type: text });
   request("ui.show_toast", api.showToast, { title: text }, { icon: text, duration: Number.isFinite, mask: flag });
   request("ui.hide_toast", api.hideToast);
-  request("ui.show_modal", api.showModal, { content: text }, { title: text, showCancel: flag, confirmText: text,
-      cancelText: text, confirmColor: text, cancelColor: text },
-    (result) => ({ confirm: result.confirm === true, cancel: result.cancel === true }));
   request("ui.show_loading", api.showLoading, { title: text }, { mask: flag });
   request("ui.hide_loading", api.hideLoading);
-  request("ui.vibrate_short", api.vibrateShort, {}, { type: text });
   request("ui.vibrate_long", api.vibrateLong);
   request("ui.set_clipboard", api.setClipboardData, { data: text });
   request("ui.get_clipboard", api.getClipboardData, {}, {}, (result) => ({ data: result.data }));
   request("ui.keep_screen_on", api.setKeepScreenOn, { keepScreenOn: flag });
   request("system.exit", api.exitMiniProgram);
   request("system.restart", api.restartMiniProgram);
-  if (platform === "wechat") request("club.data", api.getGameClubData, {
-    dataTypeList: (list) => Array.isArray(list) && list.length > 0 &&
-      list.every((item) => record(item) && matches(item, { type: Number.isSafeInteger }, { subKey: text })),
-  }, {}, (result) => pick(result, ["signature", "encryptedData", "iv", "cloudID"]));
 }

@@ -23,6 +23,8 @@ export const COMMON_RUNTIME_FILES = Object.freeze([
   "js/host.js",
   "js/packages.js",
   "js/services.js",
+  "js/wechat.js",
+  "js/wechat_generated.js",
   "js/transport.js",
   "js/arguments.js",
   "js/content.js",

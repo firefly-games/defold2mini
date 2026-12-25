@@ -1,0 +1,1970 @@
+{
+  "version": "3.8.24",
+  "declarationSha256": "d1b9851aa4dc97be671a657d058e343b24aecc0b12f45d7992094f96728da9f6",
+  "officialApiCount": 387,
+  "members": [
+    {
+      "name": "getGamepads",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "encode",
+      "status": "needs-adapter",
+      "reason": "Synchronous mutation with a result requires an explicit ABI adapter"
+    },
+    {
+      "name": "setHandoffQuery",
+      "status": "needs-adapter",
+      "reason": "Synchronous mutation with a result requires an explicit ABI adapter"
+    },
+    {
+      "name": "getGPU",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getAccountInfoSync",
+      "status": "generated",
+      "service": "wx.getAccountInfoSync"
+    },
+    {
+      "name": "getAppAuthorizeSetting",
+      "status": "generated",
+      "service": "wx.getAppAuthorizeSetting"
+    },
+    {
+      "name": "getAppBaseInfo",
+      "status": "generated",
+      "service": "wx.getAppBaseInfo"
+    },
+    {
+      "name": "getBatteryInfoSync",
+      "status": "generated",
+      "service": "wx.getBatteryInfoSync"
+    },
+    {
+      "name": "getDeviceInfo",
+      "status": "generated",
+      "service": "wx.getDeviceInfo"
+    },
+    {
+      "name": "getDirectAdStatusSync",
+      "status": "generated",
+      "service": "wx.getDirectAdStatusSync"
+    },
+    {
+      "name": "getEnterOptionsSync",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getExptInfoSync",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getExtConfigSync",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getLaunchOptionsSync",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getMenuButtonBoundingClientRect",
+      "status": "generated",
+      "service": "wx.getMenuButtonBoundingClientRect"
+    },
+    {
+      "name": "getOfficialComponentsInfo",
+      "status": "needs-adapter",
+      "reason": "Recursive or overly deep type: string"
+    },
+    {
+      "name": "getStorageInfoSync",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "getSystemInfoSync",
+      "status": "generated",
+      "service": "wx.getSystemInfoSync"
+    },
+    {
+      "name": "getSystemSetting",
+      "status": "generated",
+      "service": "wx.getSystemSetting"
+    },
+    {
+      "name": "getWindowInfo",
+      "status": "generated",
+      "service": "wx.getWindowInfo"
+    },
+    {
+      "name": "createAdSkipCard",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createBannerAd",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createCamera",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createCanvas",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getSharedCanvas",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "createCustomAd",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "downloadFile",
+      "status": "needs-adapter",
+      "reason": "File access requires a declared-path owner"
+    },
+    {
+      "name": "createFeedbackButton",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getFileSystemManager",
+      "status": "needs-adapter",
+      "reason": "File access requires a declared-path owner"
+    },
+    {
+      "name": "createGameClubButton",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getGameLogManager",
+      "status": "needs-adapter",
+      "reason": "Native Task or object return requires a resource owner"
+    },
+    {
+      "name": "createGameRecorderShareButton",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getGameRecorder",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "getGameServerManager",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "createGridAd",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createImageData",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createImage",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createInferenceSession",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createInnerAudioContext",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createInterstitialAd",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "loadSubpackage",
+      "status": "needs-adapter",
+      "reason": "Use package.load/package.prefetch ownership"
+    },
+    {
+      "name": "getLogManager",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "createMediaAudioPlayer",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getMiniReportManager",
+      "status": "needs-adapter",
+      "reason": "Native Task or object return requires a resource owner"
+    },
+    {
+      "name": "getOpenDataContext",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "createOpenSettingButton",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createPageManager",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createPath2D",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getPerformance",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "preDownloadSubpackage",
+      "status": "needs-adapter",
+      "reason": "Use package.load/package.prefetch ownership"
+    },
+    {
+      "name": "getRankManager",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "getRealtimeLogManager",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "getRecorderManager",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "request",
+      "status": "needs-adapter",
+      "reason": "Synchronous mutation with a result requires an explicit ABI adapter"
+    },
+    {
+      "name": "createRewardedVideoAd",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getScenePerformanceManager",
+      "status": "needs-adapter",
+      "reason": "Native Task or object return requires a resource owner"
+    },
+    {
+      "name": "connectSocket",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "createStoreGift",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createTCPSocket",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "createUDPSocket",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "getUpdateManager",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "uploadFile",
+      "status": "needs-adapter",
+      "reason": "File access requires a declared-path owner"
+    },
+    {
+      "name": "getUserCryptoManager",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "createUserInfoButton",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createVKSession",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createVideoDecoder",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createVideo",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createWebAudioContext",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createWorker",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "getStorageSync",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "isPointerLocked",
+      "status": "generated",
+      "service": "wx.isPointerLocked"
+    },
+    {
+      "name": "isVKSupport",
+      "status": "generated",
+      "service": "wx.isVKSupport"
+    },
+    {
+      "name": "setCursor",
+      "status": "needs-adapter",
+      "reason": "Synchronous mutation with a result requires an explicit ABI adapter"
+    },
+    {
+      "name": "setMessageToFriendQuery",
+      "status": "needs-adapter",
+      "reason": "Synchronous mutation with a result requires an explicit ABI adapter"
+    },
+    {
+      "name": "getTextLineHeight",
+      "status": "needs-adapter",
+      "reason": "Native Task or object return requires a resource owner"
+    },
+    {
+      "name": "createBufferURL",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "decode",
+      "status": "needs-adapter",
+      "reason": "Synchronous mutation with a result requires an explicit ABI adapter"
+    },
+    {
+      "name": "loadFont",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "addCard",
+      "status": "generated",
+      "service": "wx.addCard"
+    },
+    {
+      "name": "authPrivateMessage",
+      "status": "generated",
+      "service": "wx.authPrivateMessage"
+    },
+    {
+      "name": "authorize",
+      "status": "generated",
+      "service": "wx.authorize"
+    },
+    {
+      "name": "checkHandoffEnabled",
+      "status": "generated",
+      "service": "wx.checkHandoffEnabled"
+    },
+    {
+      "name": "checkIsAddedToMyMiniProgram",
+      "status": "generated",
+      "service": "wx.checkIsAddedToMyMiniProgram"
+    },
+    {
+      "name": "checkIsSupportFacialRecognition",
+      "status": "generated",
+      "service": "wx.checkIsSupportFacialRecognition"
+    },
+    {
+      "name": "checkIsSupportMidasPayment",
+      "status": "generated",
+      "service": "wx.checkIsSupportMidasPayment"
+    },
+    {
+      "name": "checkSession",
+      "status": "generated",
+      "service": "wx.checkSession"
+    },
+    {
+      "name": "chooseImage",
+      "status": "needs-adapter",
+      "reason": "File path fields require an asset/file owner"
+    },
+    {
+      "name": "chooseMedia",
+      "status": "needs-adapter",
+      "reason": "File path fields require an asset/file owner"
+    },
+    {
+      "name": "chooseMessageFile",
+      "status": "needs-adapter",
+      "reason": "File access requires a declared-path owner"
+    },
+    {
+      "name": "clearStorage",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "clearStorageSync",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "closeBLEConnection",
+      "status": "generated",
+      "service": "wx.closeBLEConnection"
+    },
+    {
+      "name": "closeBluetoothAdapter",
+      "status": "generated",
+      "service": "wx.closeBluetoothAdapter"
+    },
+    {
+      "name": "closeSocket",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "compressImage",
+      "status": "needs-adapter",
+      "reason": "File path fields require an asset/file owner"
+    },
+    {
+      "name": "createBLEConnection",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "createBLEPeripheralServer",
+      "status": "needs-adapter",
+      "reason": "Native object factory requires a resource owner"
+    },
+    {
+      "name": "enableOfflineModeDebug",
+      "status": "generated",
+      "service": "wx.enableOfflineModeDebug"
+    },
+    {
+      "name": "enterChatToolMode",
+      "status": "generated",
+      "service": "wx.enterChatToolMode"
+    },
+    {
+      "name": "exitChatTool",
+      "status": "generated",
+      "service": "wx.exitChatTool"
+    },
+    {
+      "name": "exitMiniProgram",
+      "status": "generated",
+      "service": "wx.exitMiniProgram"
+    },
+    {
+      "name": "exitPointerLock",
+      "status": "generated",
+      "service": "wx.exitPointerLock"
+    },
+    {
+      "name": "exitVoIPChat",
+      "status": "generated",
+      "service": "wx.exitVoIPChat"
+    },
+    {
+      "name": "faceDetect",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "getAvailableAudioSources",
+      "status": "generated",
+      "service": "wx.getAvailableAudioSources"
+    },
+    {
+      "name": "getBLEDeviceCharacteristics",
+      "status": "generated",
+      "service": "wx.getBLEDeviceCharacteristics"
+    },
+    {
+      "name": "getBLEDeviceRSSI",
+      "status": "generated",
+      "service": "wx.getBLEDeviceRSSI"
+    },
+    {
+      "name": "getBLEDeviceServices",
+      "status": "generated",
+      "service": "wx.getBLEDeviceServices"
+    },
+    {
+      "name": "getBLEMTU",
+      "status": "generated",
+      "service": "wx.getBLEMTU"
+    },
+    {
+      "name": "getBackgroundFetchData",
+      "status": "generated",
+      "service": "wx.getBackgroundFetchData"
+    },
+    {
+      "name": "getBackgroundFetchToken",
+      "status": "generated",
+      "service": "wx.getBackgroundFetchToken"
+    },
+    {
+      "name": "getBatteryInfo",
+      "status": "generated",
+      "service": "wx.getBatteryInfo"
+    },
+    {
+      "name": "getBeacons",
+      "status": "generated",
+      "service": "wx.getBeacons"
+    },
+    {
+      "name": "getBluetoothAdapterState",
+      "status": "generated",
+      "service": "wx.getBluetoothAdapterState"
+    },
+    {
+      "name": "getBluetoothDevices",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "getChannelsLiveInfo",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getChannelsLiveNoticeInfo",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getChatToolInfo",
+      "status": "generated",
+      "service": "wx.getChatToolInfo"
+    },
+    {
+      "name": "getClipboardData",
+      "status": "generated",
+      "service": "wx.getClipboardData"
+    },
+    {
+      "name": "getConnectedBluetoothDevices",
+      "status": "generated",
+      "service": "wx.getConnectedBluetoothDevices"
+    },
+    {
+      "name": "getDeviceBenchmarkInfo",
+      "status": "generated",
+      "service": "wx.getDeviceBenchmarkInfo"
+    },
+    {
+      "name": "getExtConfig",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "getFriendCloudStorage",
+      "status": "generated",
+      "service": "wx.getFriendCloudStorage"
+    },
+    {
+      "name": "getFriendSendGiftStatus",
+      "status": "generated",
+      "service": "wx.getFriendSendGiftStatus"
+    },
+    {
+      "name": "getFuzzyLocation",
+      "status": "generated",
+      "service": "wx.getFuzzyLocation"
+    },
+    {
+      "name": "getGameClubData",
+      "status": "generated",
+      "service": "wx.getGameClubData"
+    },
+    {
+      "name": "getGameExptInfo",
+      "status": "generated",
+      "service": "wx.getGameExptInfo"
+    },
+    {
+      "name": "getGroupCloudStorage",
+      "status": "generated",
+      "service": "wx.getGroupCloudStorage"
+    },
+    {
+      "name": "getGroupEnterInfo",
+      "status": "generated",
+      "service": "wx.getGroupEnterInfo"
+    },
+    {
+      "name": "getGroupInfo",
+      "status": "generated",
+      "service": "wx.getGroupInfo"
+    },
+    {
+      "name": "getGroupMembersInfo",
+      "status": "generated",
+      "service": "wx.getGroupMembersInfo"
+    },
+    {
+      "name": "getInferenceEnvInfo",
+      "status": "generated",
+      "service": "wx.getInferenceEnvInfo"
+    },
+    {
+      "name": "getLocalIPAddress",
+      "status": "generated",
+      "service": "wx.getLocalIPAddress"
+    },
+    {
+      "name": "getLocation",
+      "status": "generated",
+      "service": "wx.getLocation"
+    },
+    {
+      "name": "getNetworkType",
+      "status": "generated",
+      "service": "wx.getNetworkType"
+    },
+    {
+      "name": "getPhoneNumber",
+      "status": "generated",
+      "service": "wx.getPhoneNumber"
+    },
+    {
+      "name": "getPotentialFriendList",
+      "status": "generated",
+      "service": "wx.getPotentialFriendList"
+    },
+    {
+      "name": "getPrivacySetting",
+      "status": "generated",
+      "service": "wx.getPrivacySetting"
+    },
+    {
+      "name": "getRelationFriendList",
+      "status": "generated",
+      "service": "wx.getRelationFriendList"
+    },
+    {
+      "name": "getScreenBrightness",
+      "status": "generated",
+      "service": "wx.getScreenBrightness"
+    },
+    {
+      "name": "getScreenRecordingState",
+      "status": "generated",
+      "service": "wx.getScreenRecordingState"
+    },
+    {
+      "name": "getSetting",
+      "status": "generated",
+      "service": "wx.getSetting"
+    },
+    {
+      "name": "getShareInfo",
+      "status": "generated",
+      "service": "wx.getShareInfo"
+    },
+    {
+      "name": "getShowSplashAdStatus",
+      "status": "generated",
+      "service": "wx.getShowSplashAdStatus"
+    },
+    {
+      "name": "getStorage",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "getStorageInfo",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "getSystemInfo",
+      "status": "generated",
+      "service": "wx.getSystemInfo"
+    },
+    {
+      "name": "getSystemInfoAsync",
+      "status": "generated",
+      "service": "wx.getSystemInfoAsync"
+    },
+    {
+      "name": "getUserCloudStorage",
+      "status": "generated",
+      "service": "wx.getUserCloudStorage"
+    },
+    {
+      "name": "getUserCloudStorageKeys",
+      "status": "generated",
+      "service": "wx.getUserCloudStorageKeys"
+    },
+    {
+      "name": "getUserInfo",
+      "status": "generated",
+      "service": "wx.getUserInfo"
+    },
+    {
+      "name": "getUserInteractiveStorage",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "getWeRunData",
+      "status": "generated",
+      "service": "wx.getWeRunData"
+    },
+    {
+      "name": "hideKeyboard",
+      "status": "needs-adapter",
+      "reason": "Keyboard UI is owned by the engine input adapter"
+    },
+    {
+      "name": "hideLoading",
+      "status": "generated",
+      "service": "wx.hideLoading"
+    },
+    {
+      "name": "hideShareMenu",
+      "status": "generated",
+      "service": "wx.hideShareMenu"
+    },
+    {
+      "name": "hideToast",
+      "status": "generated",
+      "service": "wx.hideToast"
+    },
+    {
+      "name": "initFaceDetect",
+      "status": "generated",
+      "service": "wx.initFaceDetect"
+    },
+    {
+      "name": "isBluetoothDevicePaired",
+      "status": "generated",
+      "service": "wx.isBluetoothDevicePaired"
+    },
+    {
+      "name": "isChatTool",
+      "status": "needs-adapter",
+      "reason": "Read-like API has a void declaration; requires signature review"
+    },
+    {
+      "name": "joinVoIPChat",
+      "status": "generated",
+      "service": "wx.joinVoIPChat"
+    },
+    {
+      "name": "login",
+      "status": "generated",
+      "service": "wx.login"
+    },
+    {
+      "name": "makeBluetoothPair",
+      "status": "generated",
+      "service": "wx.makeBluetoothPair"
+    },
+    {
+      "name": "modifyFriendInteractiveStorage",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "navigateBackMiniProgram",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "navigateToMiniProgram",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "notifyBLECharacteristicValueChange",
+      "status": "generated",
+      "service": "wx.notifyBLECharacteristicValueChange"
+    },
+    {
+      "name": "notifyGroupMembers",
+      "status": "generated",
+      "service": "wx.notifyGroupMembers"
+    },
+    {
+      "name": "offAccelerometerChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onAccelerometerChange",
+      "service": "stop"
+    },
+    {
+      "name": "offAddToFavorites",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offAddToSchedule",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offAudioInterruptionBegin",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offAudioInterruptionEnd",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offBLECharacteristicValueChange",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offBLEConnectionStateChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onBLEConnectionStateChange",
+      "service": "stop"
+    },
+    {
+      "name": "offBLEMTUChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onBLEMTUChange",
+      "service": "stop"
+    },
+    {
+      "name": "offBLEPeripheralConnectionStateChanged",
+      "status": "stop-alias",
+      "reason": "Release the id from onBLEPeripheralConnectionStateChanged",
+      "service": "stop"
+    },
+    {
+      "name": "offBeaconServiceChange",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offBeaconUpdate",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offBluetoothAdapterStateChange",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offBluetoothDeviceFound",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offCompassChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onCompassChange",
+      "service": "stop"
+    },
+    {
+      "name": "offCopyUrl",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offDeviceMotionChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onDeviceMotionChange",
+      "service": "stop"
+    },
+    {
+      "name": "offDeviceOrientationChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onDeviceOrientationChange",
+      "service": "stop"
+    },
+    {
+      "name": "offDirectAdStatusChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onDirectAdStatusChange",
+      "service": "stop"
+    },
+    {
+      "name": "offError",
+      "status": "stop-alias",
+      "reason": "Release the id from onError",
+      "service": "stop"
+    },
+    {
+      "name": "offFoldStateChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onFoldStateChange",
+      "service": "stop"
+    },
+    {
+      "name": "offGyroscopeChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onGyroscopeChange",
+      "service": "stop"
+    },
+    {
+      "name": "offHandoff",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offHide",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offInteractiveStorageModified",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "offKeyDown",
+      "status": "stop-alias",
+      "reason": "Release the id from onKeyDown",
+      "service": "stop"
+    },
+    {
+      "name": "offKeyUp",
+      "status": "stop-alias",
+      "reason": "Release the id from onKeyUp",
+      "service": "stop"
+    },
+    {
+      "name": "offKeyboardComplete",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offKeyboardConfirm",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offKeyboardHeightChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onKeyboardHeightChange",
+      "service": "stop"
+    },
+    {
+      "name": "offKeyboardInput",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offMemoryWarning",
+      "status": "stop-alias",
+      "reason": "Release the id from onMemoryWarning",
+      "service": "stop"
+    },
+    {
+      "name": "offMouseDown",
+      "status": "stop-alias",
+      "reason": "Release the id from onMouseDown",
+      "service": "stop"
+    },
+    {
+      "name": "offMouseMove",
+      "status": "stop-alias",
+      "reason": "Release the id from onMouseMove",
+      "service": "stop"
+    },
+    {
+      "name": "offMouseUp",
+      "status": "stop-alias",
+      "reason": "Release the id from onMouseUp",
+      "service": "stop"
+    },
+    {
+      "name": "offNetworkStatusChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onNetworkStatusChange",
+      "service": "stop"
+    },
+    {
+      "name": "offNetworkWeakChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onNetworkWeakChange",
+      "service": "stop"
+    },
+    {
+      "name": "offOfficialComponentsInfoChange",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offOfflineModeStateChange",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offScreenRecordingStateChanged",
+      "status": "stop-alias",
+      "reason": "Release the id from onScreenRecordingStateChanged",
+      "service": "stop"
+    },
+    {
+      "name": "offShareAppMessage",
+      "status": "needs-adapter",
+      "reason": "Synchronous share provider uses cached share.configure state"
+    },
+    {
+      "name": "offShareMessageToFriend",
+      "status": "stop-alias",
+      "reason": "Release the id from onShareMessageToFriend",
+      "service": "stop"
+    },
+    {
+      "name": "offShareTimeline",
+      "status": "needs-adapter",
+      "reason": "Synchronous share provider uses cached share.configure state"
+    },
+    {
+      "name": "offShow",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offTouchCancel",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offTouchEnd",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offTouchMove",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offTouchStart",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offUnhandledRejection",
+      "status": "stop-alias",
+      "reason": "Release the id from onUnhandledRejection",
+      "service": "stop"
+    },
+    {
+      "name": "offUserCaptureScreen",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offVoIPChatInterrupted",
+      "status": "stop-alias",
+      "reason": "Release the id from onVoIPChatInterrupted",
+      "service": "stop"
+    },
+    {
+      "name": "offVoIPChatMembersChanged",
+      "status": "stop-alias",
+      "reason": "Release the id from onVoIPChatMembersChanged",
+      "service": "stop"
+    },
+    {
+      "name": "offVoIPChatSpeakersChanged",
+      "status": "stop-alias",
+      "reason": "Release the id from onVoIPChatSpeakersChanged",
+      "service": "stop"
+    },
+    {
+      "name": "offVoIPChatStateChanged",
+      "status": "needs-adapter",
+      "reason": "Event cleanup; requires a supported on/listener pair"
+    },
+    {
+      "name": "offWheel",
+      "status": "stop-alias",
+      "reason": "Release the id from onWheel",
+      "service": "stop"
+    },
+    {
+      "name": "offWindowResize",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "offWindowStateChange",
+      "status": "stop-alias",
+      "reason": "Release the id from onWindowStateChange",
+      "service": "stop"
+    },
+    {
+      "name": "onAccelerometerChange",
+      "status": "generated",
+      "service": "wx.onAccelerometerChange"
+    },
+    {
+      "name": "onAddToFavorites",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onAddToFavorites"
+    },
+    {
+      "name": "onAddToSchedule",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onAddToSchedule"
+    },
+    {
+      "name": "onAudioInterruptionBegin",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onAudioInterruptionEnd",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onBLECharacteristicValueChange",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onBLECharacteristicValueChange"
+    },
+    {
+      "name": "onBLEConnectionStateChange",
+      "status": "generated",
+      "service": "wx.onBLEConnectionStateChange"
+    },
+    {
+      "name": "onBLEMTUChange",
+      "status": "generated",
+      "service": "wx.onBLEMTUChange"
+    },
+    {
+      "name": "onBLEPeripheralConnectionStateChanged",
+      "status": "generated",
+      "service": "wx.onBLEPeripheralConnectionStateChanged"
+    },
+    {
+      "name": "onBackgroundFetchData",
+      "status": "needs-adapter",
+      "reason": "Official API not found: wx.offBackgroundFetchData"
+    },
+    {
+      "name": "onBeaconServiceChange",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onBeaconServiceChange"
+    },
+    {
+      "name": "onBeaconUpdate",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onBeaconUpdate"
+    },
+    {
+      "name": "onBluetoothAdapterStateChange",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onBluetoothAdapterStateChange"
+    },
+    {
+      "name": "onBluetoothDeviceFound",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onBluetoothDeviceFound"
+    },
+    {
+      "name": "onCompassChange",
+      "status": "generated",
+      "service": "wx.onCompassChange"
+    },
+    {
+      "name": "onCopyUrl",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onCopyUrl"
+    },
+    {
+      "name": "onDeviceMotionChange",
+      "status": "generated",
+      "service": "wx.onDeviceMotionChange"
+    },
+    {
+      "name": "onDeviceOrientationChange",
+      "status": "generated",
+      "service": "wx.onDeviceOrientationChange"
+    },
+    {
+      "name": "onDirectAdStatusChange",
+      "status": "generated",
+      "service": "wx.onDirectAdStatusChange"
+    },
+    {
+      "name": "onError",
+      "status": "generated",
+      "service": "wx.onError"
+    },
+    {
+      "name": "onFoldStateChange",
+      "status": "generated",
+      "service": "wx.onFoldStateChange"
+    },
+    {
+      "name": "onGamepadConnected",
+      "status": "needs-adapter",
+      "reason": "Official API not found: wx.offGamepadConnected"
+    },
+    {
+      "name": "onGamepadDisconnected",
+      "status": "needs-adapter",
+      "reason": "Official API not found: wx.offGamepadDisconnected"
+    },
+    {
+      "name": "onGyroscopeChange",
+      "status": "generated",
+      "service": "wx.onGyroscopeChange"
+    },
+    {
+      "name": "onHandoff",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onHandoff"
+    },
+    {
+      "name": "onHide",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onInteractiveStorageModified",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "onKeyDown",
+      "status": "generated",
+      "service": "wx.onKeyDown"
+    },
+    {
+      "name": "onKeyUp",
+      "status": "generated",
+      "service": "wx.onKeyUp"
+    },
+    {
+      "name": "onKeyboardComplete",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onKeyboardConfirm",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onKeyboardHeightChange",
+      "status": "generated",
+      "service": "wx.onKeyboardHeightChange"
+    },
+    {
+      "name": "onKeyboardInput",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onMemoryWarning",
+      "status": "generated",
+      "service": "wx.onMemoryWarning"
+    },
+    {
+      "name": "onMessage",
+      "status": "needs-adapter",
+      "reason": "Official API not found: wx.offMessage"
+    },
+    {
+      "name": "onMouseDown",
+      "status": "generated",
+      "service": "wx.onMouseDown"
+    },
+    {
+      "name": "onMouseMove",
+      "status": "generated",
+      "service": "wx.onMouseMove"
+    },
+    {
+      "name": "onMouseUp",
+      "status": "generated",
+      "service": "wx.onMouseUp"
+    },
+    {
+      "name": "onNeedPrivacyAuthorization",
+      "status": "needs-adapter",
+      "reason": "Official API not found: wx.offNeedPrivacyAuthorization"
+    },
+    {
+      "name": "onNetworkStatusChange",
+      "status": "generated",
+      "service": "wx.onNetworkStatusChange"
+    },
+    {
+      "name": "onNetworkWeakChange",
+      "status": "generated",
+      "service": "wx.onNetworkWeakChange"
+    },
+    {
+      "name": "onOfficialComponentsInfoChange",
+      "status": "needs-adapter",
+      "reason": "Recursive or overly deep type: PropInfo"
+    },
+    {
+      "name": "onOfflineModeStateChange",
+      "status": "needs-adapter",
+      "reason": "Unsupported callback signature or synchronous provider return"
+    },
+    {
+      "name": "onScreenRecordingStateChanged",
+      "status": "generated",
+      "service": "wx.onScreenRecordingStateChanged"
+    },
+    {
+      "name": "onShareAppMessage",
+      "status": "needs-adapter",
+      "reason": "Synchronous share provider uses cached share.configure state"
+    },
+    {
+      "name": "onShareMessageToFriend",
+      "status": "generated",
+      "service": "wx.onShareMessageToFriend"
+    },
+    {
+      "name": "onShareTimeline",
+      "status": "needs-adapter",
+      "reason": "Synchronous share provider uses cached share.configure state"
+    },
+    {
+      "name": "onShow",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onSocketClose",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "onSocketError",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "onSocketMessage",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "onSocketOpen",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "onTouchCancel",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onTouchEnd",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onTouchMove",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onTouchStart",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onUnhandledRejection",
+      "status": "generated",
+      "service": "wx.onUnhandledRejection"
+    },
+    {
+      "name": "onUserCaptureScreen",
+      "status": "needs-adapter",
+      "reason": "Missing matching event cleanup: onUserCaptureScreen"
+    },
+    {
+      "name": "onVoIPChatInterrupted",
+      "status": "generated",
+      "service": "wx.onVoIPChatInterrupted"
+    },
+    {
+      "name": "onVoIPChatMembersChanged",
+      "status": "generated",
+      "service": "wx.onVoIPChatMembersChanged"
+    },
+    {
+      "name": "onVoIPChatSpeakersChanged",
+      "status": "generated",
+      "service": "wx.onVoIPChatSpeakersChanged"
+    },
+    {
+      "name": "onVoIPChatStateChanged",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "onWheel",
+      "status": "generated",
+      "service": "wx.onWheel"
+    },
+    {
+      "name": "onWindowResize",
+      "status": "needs-adapter",
+      "reason": "Engine-owned event; needs engine fan-out rather than a second native listener"
+    },
+    {
+      "name": "onWindowStateChange",
+      "status": "generated",
+      "service": "wx.onWindowStateChange"
+    },
+    {
+      "name": "openAppAuthorizeSetting",
+      "status": "generated",
+      "service": "wx.openAppAuthorizeSetting"
+    },
+    {
+      "name": "openBluetoothAdapter",
+      "status": "generated",
+      "service": "wx.openBluetoothAdapter"
+    },
+    {
+      "name": "openCard",
+      "status": "generated",
+      "service": "wx.openCard"
+    },
+    {
+      "name": "openChannelsActivity",
+      "status": "generated",
+      "service": "wx.openChannelsActivity"
+    },
+    {
+      "name": "openChannelsEvent",
+      "status": "generated",
+      "service": "wx.openChannelsEvent"
+    },
+    {
+      "name": "openChannelsLive",
+      "status": "generated",
+      "service": "wx.openChannelsLive"
+    },
+    {
+      "name": "openChannelsUserProfile",
+      "status": "generated",
+      "service": "wx.openChannelsUserProfile"
+    },
+    {
+      "name": "openChatTool",
+      "status": "generated",
+      "service": "wx.openChatTool"
+    },
+    {
+      "name": "openCustomerServiceChat",
+      "status": "generated",
+      "service": "wx.openCustomerServiceChat"
+    },
+    {
+      "name": "openCustomerServiceConversation",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "openPhotoTopicView",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "openPrivacyContract",
+      "status": "generated",
+      "service": "wx.openPrivacyContract"
+    },
+    {
+      "name": "openSetting",
+      "status": "generated",
+      "service": "wx.openSetting"
+    },
+    {
+      "name": "openSystemBluetoothSetting",
+      "status": "generated",
+      "service": "wx.openSystemBluetoothSetting"
+    },
+    {
+      "name": "operateGameRecorderVideo",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "previewImage",
+      "status": "generated",
+      "service": "wx.previewImage"
+    },
+    {
+      "name": "previewMedia",
+      "status": "generated",
+      "service": "wx.previewMedia"
+    },
+    {
+      "name": "readBLECharacteristicValue",
+      "status": "generated",
+      "service": "wx.readBLECharacteristicValue"
+    },
+    {
+      "name": "removeStorage",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "removeStorageSync",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "removeUserCloudStorage",
+      "status": "generated",
+      "service": "wx.removeUserCloudStorage"
+    },
+    {
+      "name": "reportEvent",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "reportMonitor",
+      "status": "generated",
+      "service": "wx.reportMonitor"
+    },
+    {
+      "name": "reportPerformance",
+      "status": "generated",
+      "service": "wx.reportPerformance"
+    },
+    {
+      "name": "reportScene",
+      "status": "needs-adapter",
+      "reason": "Unsupported untyped value: any"
+    },
+    {
+      "name": "reportUserBehaviorBranchAnalytics",
+      "status": "generated",
+      "service": "wx.reportUserBehaviorBranchAnalytics"
+    },
+    {
+      "name": "requestFacialRecognition",
+      "status": "generated",
+      "service": "wx.requestFacialRecognition"
+    },
+    {
+      "name": "requestFacialVerify",
+      "status": "generated",
+      "service": "wx.requestFacialVerify"
+    },
+    {
+      "name": "requestMidasFriendPayment",
+      "status": "needs-adapter",
+      "reason": "Payments require order verification and deduplication"
+    },
+    {
+      "name": "requestMidasPayment",
+      "status": "needs-adapter",
+      "reason": "Payments require order verification and deduplication"
+    },
+    {
+      "name": "requestMidasPaymentGameItem",
+      "status": "needs-adapter",
+      "reason": "Payments require order verification and deduplication"
+    },
+    {
+      "name": "requestPointerLock",
+      "status": "generated",
+      "service": "wx.requestPointerLock"
+    },
+    {
+      "name": "requestSubscribeMessage",
+      "status": "generated",
+      "service": "wx.requestSubscribeMessage"
+    },
+    {
+      "name": "requestSubscribeSystemMessage",
+      "status": "generated",
+      "service": "wx.requestSubscribeSystemMessage"
+    },
+    {
+      "name": "requirePrivacyAuthorize",
+      "status": "generated",
+      "service": "wx.requirePrivacyAuthorize"
+    },
+    {
+      "name": "reserveChannelsLive",
+      "status": "generated",
+      "service": "wx.reserveChannelsLive"
+    },
+    {
+      "name": "restartMiniProgram",
+      "status": "generated",
+      "service": "wx.restartMiniProgram"
+    },
+    {
+      "name": "revokeBufferURL",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "saveFileToDisk",
+      "status": "needs-adapter",
+      "reason": "File access requires a declared-path owner"
+    },
+    {
+      "name": "saveImageToPhotosAlbum",
+      "status": "needs-adapter",
+      "reason": "File path fields require an asset/file owner"
+    },
+    {
+      "name": "scanCode",
+      "status": "generated",
+      "service": "wx.scanCode"
+    },
+    {
+      "name": "selectGroupMembers",
+      "status": "generated",
+      "service": "wx.selectGroupMembers"
+    },
+    {
+      "name": "sendGiftToFriend",
+      "status": "generated",
+      "service": "wx.sendGiftToFriend"
+    },
+    {
+      "name": "sendSocketMessage",
+      "status": "needs-adapter",
+      "reason": "Task/binary/asset access requires an engine or resource owner"
+    },
+    {
+      "name": "setBLEMTU",
+      "status": "generated",
+      "service": "wx.setBLEMTU"
+    },
+    {
+      "name": "setBackgroundFetchToken",
+      "status": "generated",
+      "service": "wx.setBackgroundFetchToken"
+    },
+    {
+      "name": "setClipboardData",
+      "status": "generated",
+      "service": "wx.setClipboardData"
+    },
+    {
+      "name": "setDeviceOrientation",
+      "status": "generated",
+      "service": "wx.setDeviceOrientation"
+    },
+    {
+      "name": "setEnableDebug",
+      "status": "generated",
+      "service": "wx.setEnableDebug"
+    },
+    {
+      "name": "setInnerAudioOption",
+      "status": "generated",
+      "service": "wx.setInnerAudioOption"
+    },
+    {
+      "name": "setKeepScreenOn",
+      "status": "generated",
+      "service": "wx.setKeepScreenOn"
+    },
+    {
+      "name": "setMenuStyle",
+      "status": "generated",
+      "service": "wx.setMenuStyle"
+    },
+    {
+      "name": "setPreferredFramesPerSecond",
+      "status": "generated",
+      "service": "wx.setPreferredFramesPerSecond"
+    },
+    {
+      "name": "setScreenBrightness",
+      "status": "generated",
+      "service": "wx.setScreenBrightness"
+    },
+    {
+      "name": "setStatusBarStyle",
+      "status": "generated",
+      "service": "wx.setStatusBarStyle"
+    },
+    {
+      "name": "setStorage",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "setStorageSync",
+      "status": "needs-adapter",
+      "reason": "Local storage must retain isolated keys and save protection"
+    },
+    {
+      "name": "setUserCloudStorage",
+      "status": "generated",
+      "service": "wx.setUserCloudStorage"
+    },
+    {
+      "name": "setVisualEffectOnCapture",
+      "status": "generated",
+      "service": "wx.setVisualEffectOnCapture"
+    },
+    {
+      "name": "setWindowSize",
+      "status": "generated",
+      "service": "wx.setWindowSize"
+    },
+    {
+      "name": "shareAppMessage",
+      "status": "needs-adapter",
+      "reason": "Use share.direct/share.configure for cached sharing policy"
+    },
+    {
+      "name": "shareAppMessageToGroup",
+      "status": "generated",
+      "service": "wx.shareAppMessageToGroup"
+    },
+    {
+      "name": "shareEmojiToGroup",
+      "status": "generated",
+      "service": "wx.shareEmojiToGroup"
+    },
+    {
+      "name": "shareImageToGroup",
+      "status": "generated",
+      "service": "wx.shareImageToGroup"
+    },
+    {
+      "name": "shareMessageToFriend",
+      "status": "generated",
+      "service": "wx.shareMessageToFriend"
+    },
+    {
+      "name": "shareTextToGroup",
+      "status": "generated",
+      "service": "wx.shareTextToGroup"
+    },
+    {
+      "name": "shareVideoToGroup",
+      "status": "generated",
+      "service": "wx.shareVideoToGroup"
+    },
+    {
+      "name": "showActionSheet",
+      "status": "generated",
+      "service": "wx.showActionSheet"
+    },
+    {
+      "name": "showKeyboard",
+      "status": "needs-adapter",
+      "reason": "Keyboard UI is owned by the engine input adapter"
+    },
+    {
+      "name": "showLoading",
+      "status": "generated",
+      "service": "wx.showLoading"
+    },
+    {
+      "name": "showModal",
+      "status": "generated",
+      "service": "wx.showModal"
+    },
+    {
+      "name": "showShareImageMenu",
+      "status": "generated",
+      "service": "wx.showShareImageMenu"
+    },
+    {
+      "name": "showShareMenu",
+      "status": "generated",
+      "service": "wx.showShareMenu"
+    },
+    {
+      "name": "showToast",
+      "status": "generated",
+      "service": "wx.showToast"
+    },
+    {
+      "name": "startAccelerometer",
+      "status": "generated",
+      "service": "wx.startAccelerometer"
+    },
+    {
+      "name": "startBeaconDiscovery",
+      "status": "generated",
+      "service": "wx.startBeaconDiscovery"
+    },
+    {
+      "name": "startBluetoothDevicesDiscovery",
+      "status": "generated",
+      "service": "wx.startBluetoothDevicesDiscovery"
+    },
+    {
+      "name": "startCompass",
+      "status": "generated",
+      "service": "wx.startCompass"
+    },
+    {
+      "name": "startDeviceMotionListening",
+      "status": "generated",
+      "service": "wx.startDeviceMotionListening"
+    },
+    {
+      "name": "startGyroscope",
+      "status": "generated",
+      "service": "wx.startGyroscope"
+    },
+    {
+      "name": "startHandoff",
+      "status": "generated",
+      "service": "wx.startHandoff"
+    },
+    {
+      "name": "stopAccelerometer",
+      "status": "generated",
+      "service": "wx.stopAccelerometer"
+    },
+    {
+      "name": "stopBeaconDiscovery",
+      "status": "generated",
+      "service": "wx.stopBeaconDiscovery"
+    },
+    {
+      "name": "stopBluetoothDevicesDiscovery",
+      "status": "generated",
+      "service": "wx.stopBluetoothDevicesDiscovery"
+    },
+    {
+      "name": "stopCompass",
+      "status": "generated",
+      "service": "wx.stopCompass"
+    },
+    {
+      "name": "stopDeviceMotionListening",
+      "status": "generated",
+      "service": "wx.stopDeviceMotionListening"
+    },
+    {
+      "name": "stopFaceDetect",
+      "status": "generated",
+      "service": "wx.stopFaceDetect"
+    },
+    {
+      "name": "stopGyroscope",
+      "status": "generated",
+      "service": "wx.stopGyroscope"
+    },
+    {
+      "name": "triggerGC",
+      "status": "generated",
+      "service": "wx.triggerGC"
+    },
+    {
+      "name": "updateKeyboard",
+      "status": "needs-adapter",
+      "reason": "Keyboard UI is owned by the engine input adapter"
+    },
+    {
+      "name": "updateShareMenu",
+      "status": "generated",
+      "service": "wx.updateShareMenu"
+    },
+    {
+      "name": "updateVoIPChatMuteConfig",
+      "status": "generated",
+      "service": "wx.updateVoIPChatMuteConfig"
+    },
+    {
+      "name": "updateWeChatApp",
+      "status": "generated",
+      "service": "wx.updateWeChatApp"
+    },
+    {
+      "name": "vibrateLong",
+      "status": "generated",
+      "service": "wx.vibrateLong"
+    },
+    {
+      "name": "vibrateShort",
+      "status": "generated",
+      "service": "wx.vibrateShort"
+    },
+    {
+      "name": "writeBLECharacteristicValue",
+      "status": "needs-adapter",
+      "reason": "Unsupported function value"
+    },
+    {
+      "name": "cloud",
+      "status": "needs-adapter",
+      "reason": "Review overloaded API: wx.cloud"
+    },
+    {
+      "name": "env",
+      "status": "needs-adapter",
+      "reason": "Review overloaded API: wx.env"
+    }
+  ]
+}

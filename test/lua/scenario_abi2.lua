@@ -11,7 +11,7 @@ return function()
     local go, gui = {}, {}
     local hits = 0
     local function receive(self, data, err)
-        assert(current == "/game#gui" and self == gui and data.valid == false and not err)
+        assert(current == "/game#gui" and self == gui and next(data) == nil and not err)
         hits = hits + 1
     end
     local function flush(owner)
@@ -32,7 +32,7 @@ return function()
     check("duplicate pump is rejected", not pcall(sdk._attach))
     for i = 1, 120 do update() end
     current = "/game#gui"
-    local id = assert(sdk.request(gui, "account.check_session", {}, receive))
+    local id = assert(sdk.request(gui, "wx.checkSession", {}, receive))
     check("wrong instance cannot stop", not sdk.stop(go, id))
     update()
     check_equal("one ticket", #messages, 1)
@@ -41,7 +41,7 @@ return function()
     check_equal("sender checked", hits, 0)
     sdk.detach(gui)
     gui = {}
-    assert(sdk.request(gui, "account.check_session", {}, receive))
+    assert(sdk.request(gui, "wx.checkSession", {}, receive))
     flush(gui)
     check_equal("same URL different instance", hits, 0)
     update()
@@ -61,11 +61,11 @@ return function()
     check_equal("detach inside first callback suppresses second", hits, 2)
 
     current = "/game#gui"
-    assert(sdk.request(gui, "account.check_session", {}, receive))
+    assert(sdk.request(gui, "wx.checkSession", {}, receive))
     update()
     -- Component is paused or did not forward on_message.
     current = "/game#go"
-    assert(sdk.request(go, "account.check_session", {}, function(self)
+    assert(sdk.request(go, "wx.checkSession", {}, function(self)
         if self == go and current == "/game#go" then hits = hits + 1 end
     end))
     update()
@@ -86,9 +86,9 @@ return function()
     end
     local burst = 0
     for i = 1, 32 do
-        assert(sdk.request(gui, "account.check_session", {}, function() burst = burst + 1 end))
+        assert(sdk.request(gui, "wx.checkSession", {}, function() burst = burst + 1 end))
     end
-    local _, full = sdk.request(gui, "account.check_session", {}, receive)
+    local _, full = sdk.request(gui, "wx.checkSession", {}, receive)
     check_equal("backpressure", full.code, "BUSY")
     update()
     flush(gui)
@@ -98,7 +98,7 @@ return function()
     check_equal("burst complete", burst, 32)
     current = "/game#go"
     local outcome
-    assert(sdk.request(go, "account.check_session", {}, function(_, _, err) outcome = err.code end))
+    assert(sdk.request(go, "wx.checkSession", {}, function(_, _, err) outcome = err.code end))
     sleep(-2)
     update()
     flush(go)

@@ -3,9 +3,13 @@ local M = {}
 
 -- Verify dispatch separately from the user's account state.
 function M.check_delivery(self, done)
-    local id, issue = sdk.request(self, "account.check_session", {}, function(owner, result, err)
+    local info, failure = sdk.query("runtime.info", {})
+    if not info then return done(failure.code) end
+    local wechat = info.platform == "wechat"
+    local method = wechat and "wx.checkSession" or "account.check_session"
+    local id, issue = sdk.request(self, method, {}, function(owner, result, err)
         if owner ~= self then return done("WRONG OWNER") end
-        local state = err and err.code or (result.valid and "VALID" or "EXPIRED")
+        local state = err and err.code or (wechat and "CHECKED" or result.valid and "VALID" or "EXPIRED")
         done("OK / " .. state)
     end)
     if not id then done(issue.code) end

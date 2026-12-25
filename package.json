@@ -33,6 +33,7 @@
     "verify:defold": "node scripts/verify_defold_consumer.mjs",
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs",
+    "generate:wechat": "node scripts/generate_wechat_api.mjs",
     "check:local": "node scripts/check.mjs --strict",
     "site:build": "node website/build.mjs",
     "site:check": "node --test website/tests/*.test.mjs",
@@ -64,8 +65,10 @@
     "image-size": "^2.4.0",
     "ini": "^6.0.0",
     "marked": "^18.4.4",
+    "minigame-api-typings": "3.8.24",
     "mustache": "^4.2.0",
     "pngjs": "^7.0.0",
-    "sirv": "^3.0.2"
+    "sirv": "^3.0.2",
+    "typescript": "5.9.3"
   }
 }

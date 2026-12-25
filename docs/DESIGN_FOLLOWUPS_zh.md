@@ -23,6 +23,14 @@ Node 25.2.1、LuaJIT 及原生 Lua 5.1 语法检查下，319 项框架、42 项�
 
 ## 仍待收口
 
+微信接口扩展已从官方 minigame-api-typings 3.8.24 逐项梳理 387 个 Wx 声明成员，当前收敛为 184 个原生生成处理器和 28 个监听停止方法；其余逐项记录所有权或类型限制，见[完整覆盖清单](WECHAT_API.md)。所有原生服务使用 wx.*，不再转发到 account.*、ui.*、system.* 或 club.data。存储隔离、分享配置、支付去重、广告结算、SDK 对象与生命周期仅保留独立业务职责，空 registerProject 已移除。生成器、Lua 包装、类型校验和统一 example 接入同一 Node 检查链；JS 紧凑生成并共享类型定义。IAnyObject 不自动透传。新增调用仍待开发者工具与真机验收，不提高现有支持声明。
+
+原生契约收敛后的最终本地检查：Node 22.14.0 / 24.24.0 各通过 362 项主测试、42 项网站测试及 657 项 demo 检查，零跳过，包含原生 Lua 5.1 语法检查与 Lua→实际导出 JS 联测；独立 npm 消费及三平台模拟整包回退通过。证据为 `build/wechat-converge-check-node22.log`、`build/wechat-converge-check-node24.log`、`build/wechat-converge-consumer.log` 和 `build/wechat-converge-rollback.log`。运行时生成 JS 为 49,533 字节，包含从全部官方成员生成的原生绑定名，并去掉可推导的重复 service 字段。四项回归覆盖跨平台拒绝、系统订阅动态结果、Promise/Error 有界投影及字典结果元数据过滤；另覆盖非微信 off 方法不能撤销业务订阅、GO/GUI 投递检查迁移及旧服务入口缺失。统一 example 不再维护旧名称到微信名称的映射表。业务样例见 [WECHAT_BUSINESS_EXAMPLES_zh.md](WECHAT_BUSINESS_EXAMPLES_zh.md)。本轮未运行 Bob 或新一轮工具/真机验收，提交范围限 rebuild，不合主干、不发布。
+
+首批 17 个包装的历史基线为 Node 22/24 严格检查各 351 项主测试、42 项网站测试和 657 项 demo 检查，零跳过；独立 npm 消费与三平台模拟整包回退通过。当前扩展另加紧凑产物、全量声明清单、单一注册、位置参数和能力列表分页回归；本地 Lua 联测通过受控宿主调用首批包装及新增登录/会话入口，不代表所有声明已逐个实测。新增人工接口需先配置 example/test_config.lua，未配置跳过。本轮未重跑 Bob 或设备验收。
+
+收敛前的全量声明与紧凑输出基线为：Node 22.14.0 / 24.24.0 严格检查各通过 358 项主测试、42 项网站测试和 657 项 demo 检查，零跳过，包含原生 Lua 5.1 语法检查及 Lua 联测；独立 npm 消费和三平台模拟整包回退通过。日志为 `build/wechat-full-check-node22.log`、`build/wechat-full-check-node24.log`、`build/wechat-full-consumer.log` 和 `build/wechat-full-rollback.log`。该历史基线的运行时生成 JS 为 46,705 字节，同一份共享类型数据展开排版为 74,011 字节，紧凑输出约减少 37%。本轮保持未合主干、未发布，新增原生能力仍待工具及真机验收。
+
 本地补充：已恢复 Windows 项目内 LuaJIT 与原生 Lua 5.1.4，使用 `npm run check:local` 强制执行 Lua 联测及语法检查。已补显式开启的[最小诊断摘要](DIAGNOSTICS_zh.md)，覆盖启动阶段、引擎回调间隔、bridge 队列及排队时间、合并/拒绝和 SDK 对象数量。下表诊断项的首屏可见、Lua 投递时延及完整资源峰值仍待后续实测和扩展；设备、发布和远程 CI 状态不因此提升。
 
 恢复后的基线检查为 334 项主测试、42 项网站测试和 657 项 demo 检查，零跳过。诊断改动后 Node 22.14.0、24.24.0 严格检查各为 339 项主测试、42 项网站测试和 657 项 demo 检查，零跳过；统一 example 的 Lua→实际导出 JS 联测开启诊断并核对对象回落；独立 npm tarball 安装后三平台带诊断导出及三平台 0.4.0 整包模拟回退通过。日志分别保存在本机 `build/local-lua-baseline.log`、`build/diagnostics-check-node22.log`、`build/diagnostics-check-node24.log`、`build/diagnostics-consumer.log` 和 `build/diagnostics-rollback.log`。本轮未重跑 Bob、开发者工具或设备验收。

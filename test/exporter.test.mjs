@@ -50,6 +50,8 @@ const EXPECTED_FILES = [
   "js/services.js",
   "js/transactions.js",
   "js/transport.js",
+  "js/wechat.js",
+  "js/wechat_generated.js",
   "js/primitives.js",
   "project.config.json",
 ].sort();

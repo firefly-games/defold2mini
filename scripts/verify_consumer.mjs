@@ -26,7 +26,7 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
   const sdk = readFileSync(join(directory, "minigame", "sdk.lua"), "utf8");
   assert.ok(sdk.includes(matrix.toolVersion));
   assert.deepEqual(readdirSync(join(directory, "minigame")).sort(),
-    ["content_mount.lua", "editor", "pump.go", "pump.script", "sdk.lua"]);
+    ["content_mount.lua", "editor", "pump.go", "pump.script", "sdk.lua", "wechat.lua"]);
   assert.deepEqual(readdirSync(join(directory, "minigame", "editor")).sort(),
     ["build.lua", "export.editor_script"]);
   makeBundle({ directory: join(root, "input") });

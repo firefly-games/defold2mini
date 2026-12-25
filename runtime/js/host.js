@@ -1,3 +1,5 @@
+import { WECHAT_NATIVE_METHODS } from "./wechat_generated";
+
 function validate(target, config) {
   if (config.diagnostics !== undefined && typeof config.diagnostics !== "boolean") {
     throw new Error("Invalid diagnostics mode");
@@ -100,7 +102,7 @@ export function preflight(target, config, scope, boot) {
   const api = { env: host.env };
   const cleanup = [];
   let active = true;
-  for (const name of [
+  const nativeMethods = target === "wechat" ? WECHAT_NATIVE_METHODS : [
     "login", "shareAppMessage", "onShareAppMessage", "offShareAppMessage", "onCopyUrl", "offCopyUrl",
     "showToast", "hideToast", "showModal", "vibrateLong", "vibrateShort", "setClipboardData", "getClipboardData",
     "setKeepScreenOn", "getMenuButtonBoundingClientRect", "exitMiniProgram", "restartMiniProgram",
@@ -108,7 +110,8 @@ export function preflight(target, config, scope, boot) {
     "createInnerAudioContext", "createGameClubButton", "createPageManager", "getGameClubData",
     "requestMidasPayment", "requestGamePayment", "pay", "checkSession", "createCanvas", "createImage", "getPerformance", "request", "connectSocket",
     "getStorageSync", "setStorageSync", "removeStorageSync", "showLoading", "hideLoading", "loadSubpackage", "preDownloadSubpackage",
-    "createWebAudioContext", "getAudioContext", "showKeyboard", "hideKeyboard", "updateKeyboard"]) {
+    "createWebAudioContext", "getAudioContext", "showKeyboard", "hideKeyboard", "updateKeyboard"];
+  for (const name of new Set(nativeMethods)) {
     if (has(name)) api[name] = host[name].bind(host);
   }
   for (const event of ["Show", "Hide", "TouchStart", "TouchMove", "TouchEnd", "TouchCancel", "WindowResize",
