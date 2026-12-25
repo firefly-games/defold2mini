@@ -7,6 +7,10 @@ export const limits = Object.freeze({
 export const probe = '"defold-minigame:probe"';
 export const identity = '{"brand":"defold-minigame","abi":2}';
 const terminalBytes = 192;
+const diagnosticErrors = new Set([
+  "HOST_ERROR", "BUSY", "UNSUPPORTED", "INVALID_ARGUMENT", "TOO_LARGE", "ABI_MISMATCH",
+  "OUTCOME_UNKNOWN", "UNAVAILABLE", "TIMEOUT", "FORBIDDEN", "RELEASED",
+]);
 const shapes = new Map([
   ["query", ["method", "args"]], ["command", ["method", "args"]],
   ["request", ["method", "args", "id"]], ["subscribe", ["method", "args", "id"]],
@@ -64,14 +68,38 @@ function valid(value, depth = 0) {
 /**
  * Dispatch ABI 2 messages and hold asynchronous results until Lua polls.
  * @param {Map<string, SessionService>} methods Names and handlers for this session.
- * @returns {{run: function(string): string, close: function(): void}} close() stops delivery and runs service cleanup.
+ * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [diagnostics] Opt-in aggregate counters.
+ * @returns {object} run() dispatches, close() cleans up, snapshot() returns read-only diagnostic aggregates.
  */
-export function createTransport(methods) {
+export function createTransport(methods, diagnostics) {
   const pending = new Map();
   let lastId = 0;
   let queue = [];
   let used = 0;
   let closed = false;
+  const stats = diagnostics ? {
+    polls: 0, emptyPolls: 0, pollBytes: 0, maxBatchItems: 0, maxBatchBytes: 0, maxQueueWaitMs: 0,
+    peakQueueItems: 0, peakQueueBytes: 0, peakTerminalItems: 0, peakPending: 0,
+    coalesced: 0, dropped: 0, rejected: 0, failedResults: 0, lastError: "",
+  } : null;
+
+  function noteError(code) {
+    if (stats) stats.lastError = diagnosticErrors.has(code) ? code : "OTHER";
+  }
+
+  function reject(code) {
+    if (stats) stats.rejected++;
+    noteError(code);
+    return failure(code);
+  }
+
+  function updatePeaks() {
+    if (!stats) return;
+    stats.peakQueueItems = Math.max(stats.peakQueueItems, queue.length);
+    stats.peakQueueBytes = Math.max(stats.peakQueueBytes, used);
+    stats.peakTerminalItems = Math.max(stats.peakTerminalItems, queue.filter((item) => item.terminal).length);
+    stats.peakPending = Math.max(stats.peakPending, pending.size);
+  }
 
   function remove(id) {
     const entry = pending.get(id);
@@ -114,15 +142,31 @@ export function createTransport(methods) {
       else if (queue.length + pending.size + Number(stream && previous < 0) > limits.queueItems ||
           used - replaced + size + (pending.size - Number(!stream)) * terminalBytes > limits.queueBytes) {
         // Progress is a snapshot. Keep the prior sample and subscription under pressure.
-        if (stream && entry.coalesce && !code) return;
+        if (stream && entry.coalesce && !code) {
+          if (stats) stats.dropped++;
+          return;
+        }
         code = "BUSY";
       }
     } catch (_) { code = "HOST_ERROR"; }
     if (code) text = JSON.stringify(failed(code));
     const size = bytes(text);
-    if (!code && previous >= 0) used -= queue.splice(previous, 1)[0].size;
-    queue.push({ id, text, size, source });
+    if (!code && previous >= 0) {
+      used -= queue.splice(previous, 1)[0].size;
+      if (stats) stats.coalesced++;
+    }
+    if (stats && code) {
+      stats.failedResults++;
+      noteError(code);
+    }
+    const item = { id, text, size, source };
+    if (stats) {
+      item.queuedAt = diagnostics.now();
+      item.terminal = Boolean(code || !stream);
+    }
+    queue.push(item);
     used += size;
+    updatePeaks();
     if (code || !stream) remove(id);
   }
 
@@ -135,50 +179,63 @@ export function createTransport(methods) {
       size += item.size + 1;
     }
     const result = '{"ok":true,"data":{"items":[' + items.join(",") + ']}}';
-    for (const item of queue.splice(0, items.length)) used -= item.size;
+    for (const item of queue.splice(0, items.length)) {
+      used -= item.size;
+      if (stats) stats.maxQueueWaitMs = Math.max(stats.maxQueueWaitMs, diagnostics.now() - item.queuedAt);
+    }
+    if (stats) {
+      diagnostics.poll();
+      stats.polls++;
+      if (!items.length) stats.emptyPolls++;
+      const sizeBytes = bytes(result);
+      stats.pollBytes += sizeBytes;
+      stats.maxBatchBytes = Math.max(stats.maxBatchBytes, sizeBytes);
+      stats.maxBatchItems = Math.max(stats.maxBatchItems, items.length);
+    }
     return result;
   }
 
   function run(text) {
-    if (closed) return failure("UNAVAILABLE");
+    if (closed) return reject("UNAVAILABLE");
     if (text === probe) return identity;
     if (typeof text !== "string" || text[0] !== "{") throw new Error("Arbitrary scripts are disabled");
-    if (text.length > limits.requestBytes || bytes(text) > limits.requestBytes) return failure("TOO_LARGE");
+    if (text.length > limits.requestBytes || bytes(text) > limits.requestBytes) return reject("TOO_LARGE");
     let msg;
-    try { msg = JSON.parse(text); } catch (_) { return failure("INVALID_ARGUMENT"); }
-    if (msg.v !== 2) return failure("ABI_MISMATCH");
+    try { msg = JSON.parse(text); } catch (_) { return reject("INVALID_ARGUMENT"); }
+    if (msg.v !== 2) return reject("ABI_MISMATCH");
     const { op, method, args, id } = msg;
     const fields = shapes.get(op);
     if (!fields || !valid(msg) || Object.keys(msg).length !== fields.length + 2 ||
         fields.some((key) => !Object.prototype.hasOwnProperty.call(msg, key)) ||
-        (fields.includes("id") && (!Number.isSafeInteger(id) || id < 1))) return failure("INVALID_ARGUMENT");
+        (fields.includes("id") && (!Number.isSafeInteger(id) || id < 1))) return reject("INVALID_ARGUMENT");
     if (op === "poll") return poll();
     if (op === "stop") { stop(id); return accepted; }
-    if (!object(args) || typeof method !== "string") return failure("INVALID_ARGUMENT");
+    if (!object(args) || typeof method !== "string") return reject("INVALID_ARGUMENT");
     const service = methods.get(method);
-    if (!service) return failure("UNSUPPORTED");
-    if (service.op !== op) return failure("INVALID_ARGUMENT");
+    if (!service) return reject("UNSUPPORTED");
+    if (service.op !== op) return reject("INVALID_ARGUMENT");
     try {
       const issue = service.check ? service.check(args) : Object.keys(args).length && "INVALID_ARGUMENT";
-      if (issue) return failure(issue);
-    } catch (_) { return failure("INVALID_ARGUMENT"); }
+      if (issue) return reject(issue);
+    } catch (_) { return reject("INVALID_ARGUMENT"); }
     if (op === "query" || op === "command") {
       try {
         const data = service.call(args, limits);
         if (op === "command") return accepted;
-        if (!valid(data, 1)) return failure("HOST_ERROR");
+        if (!valid(data, 1)) return reject("HOST_ERROR");
         const result = success(data);
-        return bytes(result) <= limits.resultBytes ? result : failure("TOO_LARGE");
-      } catch (_) { return failure(op === "command" ? "OUTCOME_UNKNOWN" : "HOST_ERROR"); }
+        return bytes(result) <= limits.resultBytes ? result : reject("TOO_LARGE");
+      } catch (_) { return reject(op === "command" ? "OUTCOME_UNKNOWN" : "HOST_ERROR"); }
     }
-    if (id <= lastId) return failure("INVALID_ARGUMENT");
+    if (id <= lastId) return reject("INVALID_ARGUMENT");
     const max = op === "request" ? limits.requests : limits.subscriptions;
     if (Array.from(pending.values()).filter((entry) => entry.op === op).length >= max ||
         queue.length + pending.size >= limits.queueItems ||
-        used + (pending.size + 1) * terminalBytes > limits.queueBytes) return failure("BUSY");
+        used + (pending.size + 1) * terminalBytes > limits.queueBytes) return reject("BUSY");
     lastId = id;
     const entry = { op, coalesce: service.coalesce };
     pending.set(id, entry);
+    updatePeaks();
     try {
       const cleanup = service.call(args, (data, code) => deliver(id, data, code));
       if (typeof cleanup === "function") {
@@ -186,7 +243,7 @@ export function createTransport(methods) {
         else cleanup();
       }
     } catch (_) {
-      if (op === "subscribe") { stop(id); return failure("HOST_ERROR"); }
+      if (op === "subscribe") { stop(id); return reject("HOST_ERROR"); }
       deliver(id, null, "HOST_ERROR");
     }
     return accepted;
@@ -194,6 +251,16 @@ export function createTransport(methods) {
 
   return {
     run,
+    snapshot() {
+      if (!stats) return null;
+      const requests = Array.from(pending.values()).filter((entry) => entry.op === "request").length;
+      return Object.freeze({
+        ...stats, closed, queueItems: queue.length, queueBytes: used,
+        terminalItems: queue.filter((item) => item.terminal).length,
+        requests, subscriptions: pending.size - requests,
+        oldestQueuedMs: queue.reduce((oldest, item) => Math.max(oldest, diagnostics.now() - item.queuedAt), 0),
+      });
+    },
     close() {
       if (closed) return;
       closed = true;

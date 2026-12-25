@@ -31,15 +31,22 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
     ["build.lua", "export.editor_script"]);
   makeBundle({ directory: join(root, "input") });
   for (const platform of PLATFORMS) {
-    const result = JSON.parse(run(process.execPath, [cli, "export", "--bundle", "input",
-      "--platform", platform, "--appid", APP_ID, "--output", platform, "--json"]));
-    assert.equal(result.report.bridgeAbi, 2);
-    assert.equal(result.report.runtimeSchema, 2);
-    const output = join(root, platform);
-    for (const file of readdirSync(output, { recursive: true }).filter((name) => name.endsWith(".js"))) {
-      assert.doesNotMatch(file, /(?:^|[/\\])(?:adapter|loader|bridge|platform_runtime)\.js$/);
-      assert.doesNotMatch(readFileSync(join(output, file), "utf8"),
-        /DefoldMiniGameBridge|__defoldMiniGame(?:Loader|Adapter|Config|BootEngine)/);
+    for (const diagnostics of [false, true]) {
+      const outputName = platform + (diagnostics ? "-diagnostics" : "");
+      const result = JSON.parse(run(process.execPath, [cli, "export", "--bundle", "input",
+        "--platform", platform, "--appid", APP_ID, "--output", outputName,
+        ...(diagnostics ? ["--diagnostics"] : []), "--json"]));
+      assert.equal(result.report.bridgeAbi, 2);
+      assert.equal(result.report.runtimeSchema, 2);
+      const output = join(root, outputName);
+      const bootConfig = readFileSync(join(output, "js/boot_config.js"), "utf8");
+      assert.match(bootConfig, new RegExp('"diagnostics": ' + diagnostics));
+      assert.ok(readFileSync(join(output, "js/diagnostics.js"), "utf8").includes("createDiagnostics"));
+      for (const file of readdirSync(output, { recursive: true }).filter((name) => name.endsWith(".js"))) {
+        assert.doesNotMatch(file, /(?:^|[/\\])(?:adapter|loader|bridge|platform_runtime)\.js$/);
+        assert.doesNotMatch(readFileSync(join(output, file), "utf8"),
+          /DefoldMiniGameBridge|__defoldMiniGame(?:Loader|Adapter|Config|BootEngine)/);
+      }
     }
   }
 });

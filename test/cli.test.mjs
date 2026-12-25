@@ -7,6 +7,7 @@ import test from "node:test";
 import { main } from "../src/cli.mjs";
 import { createLogger } from "../src/core/logger.mjs";
 import { REPO_ROOT, loadSupportMatrix } from "../src/core/meta.mjs";
+import { findLua } from "../scripts/lib/lua_tools.mjs";
 import { buildBundle, buildBobArguments } from "../src/engine/bob_builder.mjs";
 import { locateBundle } from "../src/engine/bundle_reader.mjs";
 import { DEFOLD_VERSION, makeBundle } from "./helpers/bundle_fixture.mjs";
@@ -55,6 +56,22 @@ test("prints the version from the support matrix and the help text", () => {
   assert.match(run(["build", "--help"]).out, /--bob/);
   assert.match(run(["export", "--help"]).out, /--platform/);
   assert.doesNotMatch(run(["inspect", "--help"]).out, /--bob|--platform|--force/);
+});
+
+test("diagnostics flags override profile defaults and stay disabled by default", (t) => {
+  const ws = makeWorkspace(t);
+  const profile = join(ws.root, "export.json");
+  writeFileSync(profile, JSON.stringify({ wechat: { diagnostics: true } }));
+  const args = ["export", "--bundle", ws.bundleDir, "--platform", "wechat", "--appid", APP_ID,
+    "--output", ws.outputDir("wechat"), "--brotli-quality", "4"];
+  const config = () => JSON.parse(readFileSync(join(ws.outputDir("wechat"), "js/boot_config.js"), "utf8")
+    .slice("export default ".length).trim().replace(/;$/, ""));
+  for (const [flags, expected] of [[[], false], [["--diagnostics"], true],
+    [["--config", profile], true], [["--config", profile, "--no-diagnostics"], false]]) {
+    const result = run([...args, ...flags]);
+    assert.equal(result.code, 0, result.err);
+    assert.equal(config().diagnostics, expected);
+  }
 });
 
 test("export writes a project and prints the sizes and next steps", (t) => {
@@ -118,7 +135,7 @@ test("Bob output discovery does not follow links out of the specified container"
 });
 
 test("the Defold 1.14.2 Release hook passes its native output directory to the CLI", (t) => {
-  const lua = ["luajit", "lua5.1", "lua"].find((name) => spawnSync(name, ["-v"]).status === 0);
+  const lua = findLua();
   if (!lua) return t.skip("no Lua interpreter is installed");
   const result = spawnSync(lua, ["test/lua/editor_hook.lua"], { cwd: REPO_ROOT, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.error?.message);

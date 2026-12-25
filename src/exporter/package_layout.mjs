@@ -18,6 +18,7 @@ export const COMMON_RUNTIME_FILES = Object.freeze([
   "js/primitives.js",
   "js/package_loader.js",
   "js/bootstrap.js",
+  "js/diagnostics.js",
   "js/engine.js",
   "js/host.js",
   "js/packages.js",

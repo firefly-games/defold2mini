@@ -30,6 +30,7 @@ const EXPECTED_FILES = [
   "js/boot_config.js",
   "js/bootstrap.js",
   "js/defold_engine.js",
+  "js/diagnostics.js",
   "js/env/audio.js",
   "js/env/canvas.js",
   "js/env/dom.js",

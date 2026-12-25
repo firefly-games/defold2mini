@@ -33,6 +33,7 @@
     "verify:defold": "node scripts/verify_defold_consumer.mjs",
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs",
+    "check:local": "node scripts/check.mjs --strict",
     "site:build": "node website/build.mjs",
     "site:check": "node --test website/tests/*.test.mjs",
     "site:serve": "node website/serve.mjs"

@@ -7,6 +7,7 @@ import { ExportError } from "../core/errors.mjs";
 import { normalisePlatform } from "../platforms.mjs";
 
 const fields = {
+  diagnostics: z.boolean().optional(),
   appId: z.string().optional(),
   name: z.string().optional(),
   outputDir: z.string().min(1).optional(),

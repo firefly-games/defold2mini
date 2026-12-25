@@ -1,4 +1,7 @@
 function validate(target, config) {
+  if (config.diagnostics !== undefined && typeof config.diagnostics !== "boolean") {
+    throw new Error("Invalid diagnostics mode");
+  }
   if (config.schema !== 2 || config.bridgeAbi !== 2 || config.platform !== target ||
       config.engineVersion !== "1.14.2" || config.loaderGeneration !== "session") {
     throw new Error("Incompatible session configuration");

@@ -79,8 +79,9 @@ function invokeObject(object, action, op, args, send) {
  * Add per-object services. The JS registry owns native objects and their listeners until release or bridge close.
  * @param {Map<string, import("./transport").SessionService>} methods Session method table.
  * @param {object} runtime Host bindings used to create resources and select platform-specific services.
+ * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [diagnostics] Optional SDK object gauges.
  */
-export function registerObjects(methods, { api, platform }) {
+export function registerObjects(methods, { api, platform }, diagnostics) {
   const objects = new Map();
   let lastRef = 0;
 
@@ -88,6 +89,7 @@ export function registerObjects(methods, { api, platform }) {
     const entry = objects.get(ref);
     if (!entry) return;
     objects.delete(ref);
+    if (diagnostics) diagnostics.objects(objects.size);
     for (const remove of entry.listeners) {
       try { remove(true); } catch (_) { /* handler is already inactive */ }
     }
@@ -111,6 +113,7 @@ export function registerObjects(methods, { api, platform }) {
           if (object === other.object) throw new Error("Native resource already owned");
         }
         objects.set(ref, { type, object, listeners: new Set() });
+        if (diagnostics) diagnostics.objects(objects.size);
         if (type === "audio") {
           try {
             for (const key of Object.keys(audioOptions)) if (key in options) object[key] = options[key];

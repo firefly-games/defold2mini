@@ -60,6 +60,13 @@ local function configure(platform)
     text_field(rows, values, "Pixel ratio (auto or number)", "pixelRatio")
     text_field(rows, values, "Maximum pixel ratio", "maxPixelRatio")
     text_field(rows, values, "Package config JSON", "packageConfig")
+    add_field(rows, "Runtime diagnostics", ui.check_box({
+        text = "Collect read-only development counters",
+        value = values.diagnostics == true,
+        on_value_changed = function(value)
+            values.diagnostics = value
+        end,
+    }))
     add_field(rows, "Defold archives", ui.check_box({
         text = "Build Base and all named packages",
         value = values.allPackages == true,

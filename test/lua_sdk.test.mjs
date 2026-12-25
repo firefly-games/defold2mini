@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
 
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
+import { findLua } from "../scripts/lib/lua_tools.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { exportBundle } from "../src/exporter/exporter.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
@@ -14,7 +15,7 @@ import { makeWorkspace } from "./helpers/workspace.mjs";
 
 // Defold runs Lua 5.1 semantics (LuaJIT on most platforms), so LuaJIT is the
 // faithful interpreter for the SDK. Without it these tests are skipped.
-const LUAJIT = ["luajit", "lua5.1", "lua"].find((name) => spawnSync(name, ["-v"]).status === 0) || null;
+const LUAJIT = findLua() || null;
 const skip = LUAJIT ? false : "no LuaJIT or Lua 5.1 interpreter is installed";
 
 /**
@@ -274,6 +275,7 @@ test("unified example exercises advertised host operations including live object
   const outputDir = ws.outputDir("wechat");
   exportBundle({
     platform: "wechat", outputDir, appId: "wx0123456789abcdef", bundleDir: ws.bundleDir, brotliQuality: 4,
+    diagnostics: true,
   });
   const project = join(outputDir, "js/project.js");
   writeFileSync(project, readFileSync(project, "utf8").replace("Object.freeze({})",
@@ -313,7 +315,7 @@ test("unified example exercises advertised host operations including live object
     api.requestMidasPayment = () => { payments++; };
   } });
   host.storage.set("example_old", "migration-test");
-  await host.require("game.js").default;
+  const session = await host.require("game.js").default;
   const engine = host.gameGlobal.__sessionFixture;
   const methods = new Set();
   const called = new Set();
@@ -333,6 +335,9 @@ test("unified example exercises advertised host operations including live object
   assertAllPassed(results, 60);
   assert.equal(payments, 0);
   assert.equal(live, 0);
+  assert.equal(session.diagnostics.sdkObjects.current, 0);
+  assert.ok(session.diagnostics.sdkObjects.peak > 0);
+  assert.ok(session.diagnostics.transport.polls > 0);
   const { methods: handles } = readLuaApi();
   const actions = new Set([...called].filter((name) => /^(audio|club|ads)\./.test(name) && !name.startsWith("ads.rewarded."))
     .map((name) => name.split(".").at(-1)));

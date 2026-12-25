@@ -29,9 +29,10 @@ function options(source) {
  * @param {object} database IndexedDB facade, used here to report save health.
  * @param {function(): void} markPlayable Idempotent startup callback.
  * @param {object} config Data from boot_config.js.
+ * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [diagnostics] Optional SDK object gauges.
  * @returns {Map<string, import("./transport").SessionService>} Named services with their validation and cleanup.
  */
-export function sessionMethods(runtime, adapter, database, markPlayable, config) {
+export function sessionMethods(runtime, adapter, database, markPlayable, config, diagnostics) {
   const { api, lifecycle } = runtime;
   const listeners = new Set();
   const current = () => ({
@@ -85,7 +86,7 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config)
   }
   registerBusiness(methods, runtime);
   registerTransactions(methods, runtime);
-  registerObjects(methods, runtime);
+  registerObjects(methods, runtime, diagnostics);
   registerProject(methods, runtime.platform);
   return methods;
 }

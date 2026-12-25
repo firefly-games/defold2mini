@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 /**
- * Cross-platform equivalent of scripts/test.sh, powered by `execa` and `consola`.
+ * Shared Node verification entry for local checks and CI, using execa and consola.
  *
  * Runs the unit test suite, generated-file checks, website build and tests,
  * and (when LuaJIT or Lua 5.1 is on the PATH) the demo game's Lua tests.
- * Set REQUIRE_LUA=1 to fail when no Lua interpreter is installed.
- * Set LUAC51 to a stock Lua 5.1 compiler to check Defold source syntax.
+ * --strict requires both a Lua 5.1-compatible interpreter and a stock 5.1 compiler.
+ * --lua-dir selects a local tool directory (default: .cache/lua when present).
+ * REQUIRE_LUA=1 still requires the interpreter; LUAC51 can select the compiler.
  */
 
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { delimiter, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 
 import { execaSync } from "execa";
 
 import { listFiles } from "../src/core/fs.mjs";
 import { logger } from "../src/core/logger.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
+import { findLua, findLuac51 } from "./lib/lua_tools.mjs";
 
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 12)) {
@@ -23,12 +26,17 @@ if (major < 22 || (major === 22 && minor < 12)) {
   process.exit(1);
 }
 
-function findLua() {
-  for (const candidate of ["luajit", "lua5.1", "lua"]) {
-    const probe = execaSync(candidate, ["-v"], { stdio: "ignore", reject: false });
-    if (!probe.failed && probe.exitCode === 0) return candidate;
-  }
-  return "";
+const { values } = parseArgs({ options: { strict: { type: "boolean" }, "lua-dir": { type: "string" } } });
+const env = { ...process.env };
+const luaDir = resolve(REPO_ROOT, values["lua-dir"] || ".cache/lua");
+const hasLuaDir = existsSync(luaDir) && statSync(luaDir).isDirectory();
+if (values["lua-dir"] && !hasLuaDir) {
+  logger.error(`Lua tool directory does not exist: ${luaDir}`);
+  process.exit(1);
+}
+if (hasLuaDir) {
+  const pathKey = Object.keys(env).find((key) => key.toLowerCase() === "path") || "PATH";
+  env[pathKey] = [luaDir, env[pathKey]].filter(Boolean).join(delimiter);
 }
 
 function testFiles(relativeDir) {
@@ -39,7 +47,7 @@ function testFiles(relativeDir) {
 }
 
 function run(command, args, { cwd = REPO_ROOT } = {}) {
-  const result = execaSync(command, args, { cwd, stdio: "inherit", reject: false });
+  const result = execaSync(command, args, { cwd, env, stdio: "inherit", reject: false });
   if (result.failed && result.exitCode == null) {
     logger.error(`failed to start ${command}: ${result.shortMessage || result.message}`);
     process.exit(1);
@@ -49,17 +57,21 @@ function run(command, args, { cwd = REPO_ROOT } = {}) {
 
 const step = (title) => logger.log(`\n== ${title}`);
 
-const lua = findLua();
-if (!lua && process.env.REQUIRE_LUA === "1") {
-  logger.error("REQUIRE_LUA=1, but no LuaJIT or Lua 5.1 interpreter is on the PATH.");
+const lua = findLua(env);
+const compiler = findLuac51(env);
+if (!lua && (values.strict || env.REQUIRE_LUA === "1")) {
+  logger.error("LuaJIT or Lua 5.1 is required. Install it on PATH or select --lua-dir <directory>.");
+  process.exit(1);
+}
+if (!compiler && (values.strict || env.LUAC51)) {
+  logger.error("A native Lua 5.1 compiler is required. Install luac5.1 or set LUAC51 to its path.");
   process.exit(1);
 }
 
 // HTML5 uses stock Lua 5.1. LuaJIT accepts additional syntax.
-if (process.env.LUAC51) {
-  const compiler = process.env.LUAC51;
+if (compiler) {
   step("Defold Lua 5.1 syntax");
-  const version = execaSync(compiler, ["-v"], { all: true }).all;
+  const version = execaSync(compiler, ["-v"], { env, all: true }).all;
   if (!/^Lua 5\.1\./.test(version)) throw new Error(`Expected Lua 5.1, got ${version}`);
   for (const root of ["minigame", "example", "demo"]) {
     for (const file of listFiles(join(REPO_ROOT, root))) {

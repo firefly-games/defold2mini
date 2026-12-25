@@ -33,6 +33,8 @@ export function withExportOptions(command) {
     .option("--total-limit-mb <MB>", "Override the platform's total package limit")
     .option("--brotli-quality <n>", "Brotli compression quality (0–11, default: 11)")
     .option("--start-timeout-ms <ms>", "Startup timeout in milliseconds")
+    .option("--diagnostics", "Collect a read-only runtime diagnostic snapshot for development")
+    .option("--no-diagnostics", "Disable runtime diagnostics, including a profile default")
     .option("--no-brotli", "Ship the engine binary uncompressed")
     .option("--force", "Replace exporter-owned files that were edited by hand")
     .option("--json", "Print the result as JSON");
@@ -79,6 +81,7 @@ export function toExportOptions(parsed) {
     brotli: parsed.brotli !== false,
     brotliQuality: parsed.brotliQuality,
     startTimeoutMs: parsed.startTimeoutMs,
+    diagnostics: parsed.diagnostics,
     force: parsed.force === true,
   };
   return { ...profile, ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value !== undefined)) };

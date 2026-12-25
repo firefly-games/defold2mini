@@ -34,6 +34,7 @@ export function createBootConfig(tree, { config, bundle, matrix, engineModule })
     loadingText: config.loadingText,
     failureTitle: platform.text.failureTitle,
     startTimeoutMs: config.startTimeoutMs,
+    diagnostics: config.diagnostics,
     extraEngineArguments: config.extraEngineArguments,
   };
 }

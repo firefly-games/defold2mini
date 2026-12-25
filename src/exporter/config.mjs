@@ -236,6 +236,9 @@ export function prepareExportConfig(options) {
   }
 
   const startTimeoutMs = options.startTimeoutMs === undefined ? 45000 : Number(options.startTimeoutMs);
+  if (options.diagnostics !== undefined && typeof options.diagnostics !== "boolean") {
+    throw new ExportError("diagnostics must be a boolean");
+  }
   if (!Number.isFinite(startTimeoutMs) || startTimeoutMs <= 0) {
     throw new ExportError("the startup timeout must be a positive number of milliseconds");
   }
@@ -261,6 +264,7 @@ export function prepareExportConfig(options) {
     brotliQuality,
     loadingText: options.loadingText === undefined ? platform.text.loadingText : String(options.loadingText),
     startTimeoutMs,
+    diagnostics: options.diagnostics === true,
     extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
     force: options.force === true,
     engineOverrideRequested: Boolean(options.allowMissingBridge || options.allowWasmFeatures?.length),

@@ -193,10 +193,11 @@ function configureEngine(dm, { runtime, config, adapter, trace }, state, finish)
  * @param {{name: string, data: Uint8Array}[]} options.files Archive files in loader order.
  * @param {function(string): string} options.runScript ABI entry used by html5.run.
  * @param {?ReturnType<typeof import("./content").createContent>} options.content Optional package services.
+ * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [options.diagnostics] Development counters.
  * @returns {Promise<void>} Rejects if boot fails or the engine does not reach main before the timeout.
  */
 export function runEngine(options) {
-  const { runtime, config, adapter, boot, trace, files, runScript, content } = options;
+  const { runtime, config, adapter, boot, trace, files, runScript, content, diagnostics } = options;
   return new Promise((resolve, reject) => {
     const state = {
       settled: false,
@@ -240,6 +241,7 @@ export function runEngine(options) {
       Image: adapter.Image,
       requestAnimationFrame: (callback) => adapter.requestAnimationFrame((time) => {
         if (state.bootFailed) return;
+        if (diagnostics) diagnostics.frame();
         callback(time);
         if (state.mainStarted && !state.firstFrame && !state.bootFailed) {
           state.firstFrame = true;

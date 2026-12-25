@@ -23,6 +23,12 @@ Node 25.2.1、LuaJIT 及原生 Lua 5.1 语法检查下，319 项框架、42 项�
 
 ## 仍待收口
 
+本地补充：已恢复 Windows 项目内 LuaJIT 与原生 Lua 5.1.4，使用 `npm run check:local` 强制执行 Lua 联测及语法检查。已补显式开启的[最小诊断摘要](DIAGNOSTICS_zh.md)，覆盖启动阶段、引擎回调间隔、bridge 队列及排队时间、合并/拒绝和 SDK 对象数量。下表诊断项的首屏可见、Lua 投递时延及完整资源峰值仍待后续实测和扩展；设备、发布和远程 CI 状态不因此提升。
+
+恢复后的基线检查为 334 项主测试、42 项网站测试和 657 项 demo 检查，零跳过。诊断改动后 Node 22.14.0、24.24.0 严格检查各为 339 项主测试、42 项网站测试和 657 项 demo 检查，零跳过；统一 example 的 Lua→实际导出 JS 联测开启诊断并核对对象回落；独立 npm tarball 安装后三平台带诊断导出及三平台 0.4.0 整包模拟回退通过。日志分别保存在本机 `build/local-lua-baseline.log`、`build/diagnostics-check-node22.log`、`build/diagnostics-check-node24.log`、`build/diagnostics-consumer.log` 和 `build/diagnostics-rollback.log`。本轮未重跑 Bob、开发者工具或设备验收。
+
+后续 review 已将严格入口收敛为同一个 Node 脚本的 `--strict` 模式，移除新增的 PowerShell 脚本。检查与 Lua 联测共用解释器版本探测，严格模式还要求原生 5.1 编译器。队列峰值改在 cleanup 前采样，覆盖同步 cleanup 重入消费的情况；独立 npm 消费恢复三平台诊断关闭与开启两条路径。Node 22/24 各通过 341 项主测试、42 项网站测试和 657 项 demo 检查，零跳过。见 `build/review-check-node22.log`、`build/review-check-node24.log` 和 `build/review-consumer.log`。工具缓存保留复用，未引入新的 npm 工具链依赖。
+
 | 优先级 | 待收口项 | 通过条件 |
 |---|---|---|
 | 发布门禁 | 微信真机 CPU、内存、首屏和首次可玩 | 性能调整先留档。后续在低端 Android 及 iOS 上分冷下载、暖重开记录 P50/P90、失败率、进程内存峰值和退场回落。按[性能验收方案](WECHAT_PERFORMANCE_zh.md)保持画质基线并逐变量复跑 |

@@ -76,6 +76,7 @@ Exit codes: `0` success, `1` export refused (reason + hint), `2` CLI usage error
 | `--no-brotli` | off | Ship uncompressed `dmengine.wasm` |
 | `--force` | off | Overwrite hand-edited owned files and reset developer-tool project configs |
 | `--json` | off | Machine-readable result to stdout, diagnostics to stderr |
+| `--diagnostics` / `--no-diagnostics` | off | Opt-in read-only development snapshot; the latter overrides a profile default. Read `session.diagnostics` from the exported startup Promise for startup timings, engine RAF gaps, bridge queue/wait counters and SDK object counts. Snapshots exclude payloads and native errors; queue wait ends at JS poll and object counts are not process memory. Disable for delivery builds. |
 
 ### Shared editor and CI profiles
 

@@ -74,6 +74,7 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 | `--no-brotli` | 关闭 | 不压缩 `dmengine.wasm` |
 | `--force` | 关闭 | 覆盖手工改过的自有文件并重置工程配置文件 |
 | `--json` | 关闭 | JSON 结果写入 stdout，诊断信息写入 stderr |
+| `--diagnostics` / `--no-diagnostics` | 关闭 | 开发包只读运行时摘要；后者可覆盖平台配置中的开启状态，详见[运行时诊断](DIAGNOSTICS_zh.md) |
 
 ### Defold 编辑器和 CI 共用配置
 
