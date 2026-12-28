@@ -302,6 +302,29 @@ export function createHost(options) {
     },
   };
 
+  let pendingFileOperations = 0;
+  for (const [method, fields] of [
+    ["access", ["path"]], ["mkdir", ["dirPath", "recursive"]],
+    ["writeFile", ["filePath", "data", "encoding"]],
+    ["rename", ["oldPath", "newPath"]], ["unlink", ["filePath"]],
+    ["rmdir", ["dirPath", "recursive"]],
+  ]) {
+    fileSystemManager[method] = (options) => {
+      pendingFileOperations++;
+      setTimeout(() => {
+        try {
+          fileSystemManager[method + "Sync"](...fields.map((field) => options[field]));
+        } catch (error) {
+          pendingFileOperations--;
+          if (options.fail) options.fail(error);
+          return;
+        }
+        pendingFileOperations--;
+        if (options.success) options.success({});
+      }, 0);
+    };
+  }
+
   // ── canvas and WebGL ────────────────────────────────────────────
   function makeContext(type) {
     if (type === "webgl2") {
@@ -803,7 +826,11 @@ export function createHost(options) {
 
     /** Lets timers and promise reactions run. */
     async settle(rounds = 4) {
-      for (let n = 0; n < rounds; n += 1) await new Promise((resolve) => setTimeout(resolve, 2));
+      let n = 0;
+      do {
+        if (n++ > 1000) throw new Error("Simulated file operations did not settle");
+        await new Promise((resolve) => setTimeout(resolve, 2));
+      } while (n < rounds || pendingFileOperations > 0);
     },
 
     /** Runs `count` animation frames. */

@@ -37,7 +37,7 @@ function runLua({ mode, scenario, answer, onSignal, env = {} }) {
         }
       } else if (line.startsWith("~")) {
         const millis = Number(line.slice(1));
-        if (millis < 0) { onSignal(); reply("done"); } else setTimeout(() => reply("done"), millis);
+        if (millis < 0) { onSignal(millis); reply("done"); } else setTimeout(() => reply("done"), millis);
       } else if (line.startsWith("# ")) {
         logs.push(line.slice(2));
       } else if (line.startsWith("DONE ")) {
@@ -325,4 +325,53 @@ test("the Lua module and the runtime agree on the handshake and the ABI", async 
   assert.ok(lua.includes(`local HANDSHAKE = "${HANDSHAKE_EXPRESSION}"`));
   assert.ok(lua.includes(`local BRAND = "${BRIDGE_BRAND}"`));
   assert.match(lua, new RegExp(`\\nM\\.ABI = ${BRIDGE_ABI_VERSION}\\n`));
+});
+
+test("Lua destroy reports host failure and permits an explicit retry", { skip }, async (t) => {
+  let attempts=0;
+  const host=runtimeRealm(t,"wechat",{extendApi(api){
+    api.createCustomAd=()=>({show(){},destroy(){if(++attempts===1)throw new Error("transient failure");}});
+  }});
+  const { PlatformRuntime }=host.require("js/platform_runtime.js");
+  const bridge=host.require("js/bridge.js").createBridge(PlatformRuntime,{});
+  const { results }=await runLua({mode:"bridge",scenario:"scenario_destroy_retry.lua",answer:code=>bridge.run(code)});
+  assertAllPassed(results,4);
+  assert.equal(attempts,2);
+  assert.equal(bridge.handleCount,0);
+});
+
+test("legacy async destroy accepts once and reports optional final notifications", { skip }, async (t) => {
+  let jobs = [];
+  let methodJobs = [];
+  let attempts = 0;
+  const host = runtimeRealm(t, "wechat", { extendApi(api) {
+    api.createCustomAd = () => ({
+      show() { return new Promise(resolve => methodJobs.push(resolve)); },
+      destroy() {
+        attempts++;
+        return new Promise((resolve, reject) => jobs.push({ resolve, reject }));
+      },
+    });
+  } });
+  const { PlatformRuntime } = host.require("js/platform_runtime.js");
+  const bridge = host.require("js/bridge.js").createBridge(PlatformRuntime, {});
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_destroy_async.lua", answer: code => bridge.run(code),
+    onSignal(signal) {
+      if (signal === -3) {
+        for (const finish of methodJobs) finish({});
+        methodJobs = [];
+      }
+      const active = jobs;
+      jobs = [];
+      for (const job of active) {
+        if (signal === -2) job.reject(new Error("native cleanup rejected"));
+        else job.resolve();
+      }
+    },
+  });
+  assertAllPassed(results, 12);
+  assert.equal(attempts, 14);
+  assert.equal(bridge.handleCount, 0);
+  assert.equal(jobs.length, 0);
 });

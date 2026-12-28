@@ -342,7 +342,7 @@ Object.__index = Object
 -- @param callback function(result, err) for methods that return a promise, may be nil
 -- @return the method's return value for synchronous methods
 function Object:invoke(method, args, callback)
-    if self.destroyed then
+    if self.destroyed or self.releasing then
         safe_call(callback, nil, "the object was destroyed")
         return nil, "the object was destroyed"
     end
@@ -354,7 +354,12 @@ function Object:invoke(method, args, callback)
     end
     if callback then
         if reply.async then
-            state.pending[id] = callback
+            self.requests = self.requests or {}
+            self.requests[id] = true
+            state.pending[id] = function(...)
+                self.requests[id] = nil
+                callback(...)
+            end
             own(id)
         else
             safe_call(callback, reply.data or {}, nil)
@@ -365,7 +370,7 @@ end
 
 --- Subscribes to an event of a host object, for example "onClose".
 function Object:on(event, handler)
-    if self.destroyed then
+    if self.destroyed or self.releasing then
         return nil, "the object was destroyed"
     end
     local id = new_id()
@@ -381,7 +386,7 @@ end
 
 --- Reads a property of the host object.
 function Object:get(prop)
-    if self.destroyed then
+    if self.destroyed or self.releasing then
         return nil, "the object was destroyed"
     end
     local reply, err = request({ op = "get", handle = self.handle, prop = prop })
@@ -393,25 +398,43 @@ end
 
 --- Writes a property of the host object. Returns true, or false and an error string.
 function Object:set(prop, value)
-    if self.destroyed then
+    if self.destroyed or self.releasing then
         return false, "the object was destroyed"
     end
     local _, err = request({ op = "set", handle = self.handle, prop = prop, value = value })
     return err == nil, err
 end
 
---- Releases the host object and its subscriptions.
-function Object:destroy()
-    if self.destroyed then
-        return
-    end
-    self.destroyed = true
+--- Begins release. Returns accepted, err. Optional callback(result, err) reports native completion.
+function Object:destroy(callback)
+    if callback ~= nil and type(callback) ~= "function" then return false, "callback must be a function" end
+    self.releasing = true
     for index = 1, #self.subscriptions do
         state.listeners[self.subscriptions[index]] = nil
         state.owners[self.subscriptions[index]] = nil
     end
     self.subscriptions = {}
-    request({ op = "release", handle = self.handle })
+    for id in pairs(self.requests or {}) do
+        state.pending[id] = nil
+        state.owners[id] = nil
+    end
+    self.requests = {}
+    local id = callback and new_id() or nil
+    local reply, err = request({ op = "release", handle = self.handle, id = id })
+    if err then
+        safe_call(callback, nil, err)
+        return false, err
+    end
+    self.destroyed = true
+    if callback then
+        if reply.async then
+            state.pending[id] = callback
+            own(id)
+        else
+            safe_call(callback, {}, nil)
+        end
+    end
+    return true
 end
 
 --- Creates a host object, for example minigame.create("createRewardedVideoAd", { adUnitId = "..." }).

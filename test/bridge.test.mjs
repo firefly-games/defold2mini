@@ -263,3 +263,74 @@ test("nested property get/set mutates sub-objects like ad.style and rejects prot
     assert.equal(send({ op: "get", handle: "s1", prop: bad }).ok, false, `must reject get '${bad}'`);
   }
 });
+
+test("failed native destroy keeps the handle for retry and discards retired listener events", (t) => {
+  let attempts = 0;
+  let notify;
+  const { send, bridge, poll } = setup(t, "wechat", { extendApi(api) {
+    api.createCustomAd = () => ({
+      show() {},
+      onHide(fn) { notify = fn; }, offHide() {},
+      destroy() { if (++attempts === 1) throw new Error("transient failure"); },
+    });
+  } });
+  assert.ok(send({op:"new",api:"createCustomAd",handle:"ad",args:{adUnitId:"test"}}).ok);
+  assert.ok(send({op:"listen",handle:"ad",event:"onHide",id:"listener"}).ok);
+  notify({});
+  assert.equal(send({op:"release",handle:"ad"}).ok,false);
+  assert.equal(bridge.handleCount,1);
+  assert.equal(bridge.subscriptionCount,0);
+  notify({});
+  assert.equal(send({op:"invoke",handle:"ad",method:"show"}).ok,false);
+  assert.deepEqual(poll(),[]);
+  assert.ok(send({op:"release",handle:"ad"}).ok);
+  assert.equal(bridge.handleCount,0);
+  assert.ok(send({op:"release",handle:"ad"}).ok);
+  assert.equal(attempts,2);
+});
+
+test("asynchronous destroy only drops the native handle after fulfillment", async (t) => {
+  let attempts = 0;
+  let succeed;
+  let fail;
+  const { send, bridge, host, poll } = setup(t, "wechat", { extendApi(api) {
+    api.createCustomAd = () => ({
+      destroy() { attempts++; return new Promise((resolve, reject) => { succeed = resolve; fail = reject; }); },
+    });
+  } });
+  assert.ok(send({op:"new",api:"createCustomAd",handle:"ad",args:{adUnitId:"test"}}).ok);
+  const release = () => send({op:"release",handle:"ad"});
+  assert.ok(release().ok);
+  assert.ok(release().ok);
+  assert.ok(send({op:"release",handle:"ad",id:"notice1"}).async);
+  assert.equal(attempts, 1);
+  assert.equal(bridge.handleCount, 1);
+  fail(new Error("async native failure"));
+  await host.settle();
+  assert.equal(bridge.handleCount, 1);
+  assert.equal(poll()[0].ok, false);
+  assert.ok(send({op:"release",handle:"ad",id:"notice2"}).async);
+  assert.equal(attempts, 2);
+  succeed();
+  await host.settle();
+  assert.equal(bridge.handleCount, 0);
+  assert.equal(poll()[0].ok, true);
+  assert.ok(release().ok);
+  assert.equal(attempts, 2);
+});
+
+test("release suppresses late native method Promise results", async (t) => {
+  let finish;
+  const { send, poll, host } = setup(t, "wechat", { extendApi(api) {
+    api.createCustomAd = () => ({
+      show() { return new Promise(resolve => { finish = resolve; }); },
+      destroy() {},
+    });
+  } });
+  assert.ok(send({op:"new",api:"createCustomAd",handle:"ad",args:{adUnitId:"test"}}).ok);
+  assert.ok(send({op:"invoke",handle:"ad",method:"show",id:"show-result"}).async);
+  assert.ok(send({op:"release",handle:"ad"}).ok);
+  finish({ retiredPayload: "not forwarded" });
+  await host.settle();
+  assert.deepEqual(poll(), []);
+});

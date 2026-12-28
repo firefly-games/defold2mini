@@ -117,6 +117,8 @@ class MiniGameBridge {
     this._queue = [];
     this._subscriptions = new Map();
     this._handles = new Map();
+    this._releasing = new Set();
+    this._destroying = new Map();
     this._dropped = 0;
     // Every Lua state that finds the bridge is a client of its own.
     this._nextClient = 1;
@@ -174,6 +176,7 @@ class MiniGameBridge {
   }
 
   _unsubscribe(subscription) {
+    subscription.active = false;
     const offName = subscription.event.replace(/^on/, "off");
     const off = subscription.target[offName];
     if (typeof off === "function") {
@@ -183,15 +186,16 @@ class MiniGameBridge {
 
   _resolveHandle(handle) {
     const target = this._handles.get(handle);
+    if (this._releasing.has(handle)) return { error: "the object is being released" };
     return target ? { target } : { error: `unknown object handle ${handle}` };
   }
 
-  _settle(id, result) {
+  _settle(id, result, live) {
     if (id == null) return false;
     if (result && typeof result.then === "function") {
       result.then(
-        (value) => this.emit({ id, ok: true, data: toWire(value) }),
-        (error) => this.emit({ id, ok: false, error: formatError(error), data: toWire(error) }),
+        (value) => { if (!live || live()) this.emit({ id, ok: true, data: toWire(value) }); },
+        (error) => { if (!live || live()) this.emit({ id, ok: false, error: formatError(error), data: toWire(error) }); },
       );
       return true;
     }
@@ -311,13 +315,17 @@ class MiniGameBridge {
         const resolved = self._resolveApi(command.event);
         if (resolved.error) return self._fail(resolved.error);
         const id = command.id;
-        const handler = (res) => self.emit({ id, ok: true, data: toWire(res) });
+        const subscription = { target: resolved.target || self._api, event: command.event, active: true };
+        const handler = (res) => {
+          if (subscription.active) self.emit({ id, ok: true, data: toWire(res) });
+        };
+        subscription.handler = handler;
         try {
           resolved.fn.call(self._api, handler);
         } catch (error) {
           return self._fail(formatError(error));
         }
-        self._subscriptions.set(id, { target: self._api, event: command.event, handler });
+        self._subscriptions.set(id, subscription);
         return self._ok();
       },
 
@@ -333,6 +341,7 @@ class MiniGameBridge {
         const resolved = self._resolveApi(command.api);
         if (resolved.error) return self._fail(resolved.error);
         if (command.handle == null) return self._fail("an object handle is required");
+        if (self._handles.has(command.handle)) return self._fail("object handle already owned");
         const args = Array.isArray(command.args)
           ? fromWire(command.args)
           : (command.args === undefined ? [] : [fromWire(command.args)]);
@@ -361,7 +370,7 @@ class MiniGameBridge {
         } catch (error) {
           return self._fail(formatError(error));
         }
-        if (self._settle(command.id, result)) return { ok: true, async: true };
+        if (self._settle(command.id, result, () => self._handles.get(command.handle) === resolved.target && !self._releasing.has(command.handle))) return { ok: true, async: true };
         if (result && typeof result.then === "function") {
           result.then(() => {}, () => {});
           return { ok: true, async: true };
@@ -375,13 +384,17 @@ class MiniGameBridge {
         const register = resolved.target[command.event];
         if (typeof register !== "function") return self._fail(`the object has no event '${command.event}'`);
         const id = command.id;
-        const handler = (res) => self.emit({ id, ok: true, data: toWire(res) });
+        const subscription = { target: resolved.target || self._api, event: command.event, active: true };
+        const handler = (res) => {
+          if (subscription.active) self.emit({ id, ok: true, data: toWire(res) });
+        };
+        subscription.handler = handler;
         try {
           register.call(resolved.target, handler);
         } catch (error) {
           return self._fail(formatError(error));
         }
-        self._subscriptions.set(id, { target: resolved.target, event: command.event, handler });
+        self._subscriptions.set(id, subscription);
         return self._ok();
       },
 
@@ -412,16 +425,40 @@ class MiniGameBridge {
 
       release(command) {
         const target = self._handles.get(command.handle);
-        self._handles.delete(command.handle);
+        self._releasing.add(command.handle);
         for (const [id, subscription] of [...self._subscriptions]) {
           if (subscription.target === target) {
             self._subscriptions.delete(id);
             self._unsubscribe(subscription);
+            self._queue = self._queue.filter((event) => event.id !== id);
           }
         }
-        if (target && command.destroy !== false && typeof target.destroy === "function") {
-          try { target.destroy(); } catch (_) { /* best effort */ }
+        let cleanup = self._destroying.get(command.handle);
+        if (!cleanup && target && command.destroy !== false && typeof target.destroy === "function") {
+          let result;
+          try { result = target.destroy(); } catch (error) {
+            console.warn("[minigame] native resource cleanup failed");
+            return self._fail(formatError(error));
+          }
+          if (result && typeof result.then === "function") {
+            cleanup = Promise.resolve(result).then(() => {
+              self._handles.delete(command.handle);
+              self._releasing.delete(command.handle);
+              self._destroying.delete(command.handle);
+            }, (error) => {
+              self._destroying.delete(command.handle);
+              throw error;
+            });
+            self._destroying.set(command.handle, cleanup);
+            cleanup.catch(() => console.warn("[minigame] native resource cleanup failed"));
+          }
         }
+        if (cleanup) {
+          if (self._settle(command.id, cleanup)) return { ok: true, async: true };
+          return self._ok();
+        }
+        self._handles.delete(command.handle);
+        self._releasing.delete(command.handle);
         return self._ok();
       },
 

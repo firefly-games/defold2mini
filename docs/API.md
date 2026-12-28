@@ -291,6 +291,6 @@ Reads a property of the host object.
 
 Writes a property of the host object. Returns true, or false and an error string.
 
-### `object:destroy()`
+### `object:destroy(callback)`
 
-Releases the host object and its subscriptions.
+Begins release. Returns accepted, err. Optional callback(result, err) reports native completion.

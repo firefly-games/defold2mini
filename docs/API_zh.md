@@ -276,6 +276,6 @@ Banner 广告。style：left、top、width（逻辑像素）；options：adInter
 
 写入宿主对象的属性。成功返回 true，失败返回 false 和错误信息。
 
-### `object:destroy()`
+### `object:destroy(callback)`
 
 释放宿主对象及其订阅。
