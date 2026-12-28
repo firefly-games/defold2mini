@@ -202,7 +202,9 @@ test("a transaction completes after all of its requests, in order", async (t) =>
   const order = [];
   const transaction = db.transaction([STORE], "readwrite");
   const store = transaction.objectStore(STORE);
-  transaction.oncomplete = () => order.push("complete");
+  const done = new Promise(resolve => {
+    transaction.oncomplete = () => { order.push("complete"); resolve(); };
+  });
   for (const name of ["a", "b", "c"]) {
     store.put({ timestamp: date(1), mode: DIR_MODE }, name).onsuccess = () => {
       order.push(name);
@@ -210,7 +212,7 @@ test("a transaction completes after all of its requests, in order", async (t) =>
       if (name === "c") store.count().onsuccess = (event) => order.push(`count=${event.target.result}`);
     };
   }
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await done;
   assert.deepEqual(order, ["a", "b", "c", "count=3", "complete"]);
 });
 
@@ -307,7 +309,11 @@ test("missing atomic rename keeps existing saves readable and rejects writes bef
   await completed(write);
   const next = setup(t, "wechat", {
     userDataDir: first.host.userDataDir,
-    extendApi(api) { delete api.getFileSystemManager().renameSync; },
+    extendApi(api) {
+      const fs = api.getFileSystemManager();
+      delete fs.rename;
+      delete fs.renameSync;
+    },
   });
   assert.equal(next.indexedDB.durable, false);
   const reopened = await openLikeIdbfs(next.indexedDB);
@@ -318,3 +324,366 @@ test("missing atomic rename keeps existing saves readable and rejects writes bef
   await assert.rejects(completed(update));
   assert.equal(next.host.count("fs.writeFileSync"), 0);
 });
+
+test("async file commits yield and keep the write lock until index replacement finishes", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const fs = host.api.getFileSystemManager();
+  const rename = fs.rename;
+  let releaseIndex;
+  fs.rename = (options) => { releaseIndex = () => rename.call(fs, options); };
+  const write = db.transaction([STORE], "readwrite");
+  let finished = false;
+  const done = completed(write).then(() => { finished = true; });
+  const contents = Uint8Array.of(3, 4);
+  write.objectStore(STORE).put({ contents }, "/data/slot");
+  const read = db.transaction([STORE], "readonly");
+  let readFinished = false;
+  const result = request(read.objectStore(STORE).get("/data/slot")).then((value) => {
+    readFinished = true;
+    return value;
+  });
+  for (let i = 0; i < 100 && !releaseIndex; i++) await new Promise(resolve => setTimeout(resolve, 2));
+  assert.ok(releaseIndex, "commit reached asynchronous rename");
+  assert.equal(finished, false);
+  assert.equal(readFinished, false);
+  releaseIndex();
+  await done;
+  assert.deepEqual([...((await result).contents)], [3, 4]);
+});
+
+test("read-your-writes and abort work before an asynchronous file commit", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const write = db.transaction([STORE], "readwrite");
+  const store = write.objectStore(STORE);
+  store.put({ contents: Uint8Array.of(7) }, "/data/slot");
+  const read = store.get("/data/slot");
+  const aborted = new Promise(resolve => { write.onabort = resolve; });
+  read.onsuccess = () => {
+    assert.deepEqual([...read.result.contents], [7]);
+    write.abort();
+  };
+  await aborted;
+  assert.equal(listFiles(host.userDataDir).filter(name => name.endsWith(".bin")).length, 0);
+});
+
+test("one transaction commits multiple files with one index replacement", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const before = host.count("fs.renameSync");
+  const write = db.transaction([STORE], "readwrite");
+  const store = write.objectStore(STORE);
+  store.put({ contents: Uint8Array.of(1) }, "/data/config");
+  store.put({ contents: Uint8Array.of(2) }, "/data/feat");
+  await completed(write);
+  assert.equal(host.count("fs.renameSync") - before, 1);
+});
+
+test("file commits use host asynchronous APIs without synchronous writes", async (t) => {
+  const calls = [];
+  const { indexedDB } = setup(t, "wechat", { extendApi(api) {
+    const fs = api.getFileSystemManager();
+    for (const [name, fields] of [
+      ["access", ["path"]], ["mkdir", ["dirPath", "recursive"]],
+      ["writeFile", ["filePath", "data", "encoding"]],
+      ["rename", ["oldPath", "newPath"]], ["unlink", ["filePath"]],
+    ]) {
+      const original = fs[name + "Sync"].bind(fs);
+      fs[name] = (options) => setTimeout(() => {
+        calls.push(name);
+        try { original(...fields.map(field => options[field])); }
+        catch (error) { options.fail(error); return; }
+        options.success({});
+      }, 0);
+      if (name === "writeFile" || name === "rename" || name === "unlink") {
+        fs[name + "Sync"] = () => { throw new Error("synchronous disk write reached"); };
+      }
+    }
+  } });
+  const db = await openLikeIdbfs(indexedDB);
+  calls.length = 0;
+  for (const value of [1, 2]) {
+    const transaction = db.transaction([STORE], "readwrite");
+    transaction.objectStore(STORE).put({ contents: Uint8Array.of(value) }, "/data/slot");
+    await completed(transaction);
+  }
+  assert.equal(calls.filter(name => name === "writeFile").length, 4);
+  assert.equal(calls.filter(name => name === "rename").length, 2);
+  assert.equal(calls.filter(name => name === "unlink").length, 1);
+});
+
+test("overwritten and deleted transaction-local blobs never reach disk", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const before = host.count("fs.writeFileSync");
+  const write = db.transaction([STORE], "readwrite");
+  const store = write.objectStore(STORE);
+  store.put({ contents: Uint8Array.of(1) }, "/data/slot");
+  store.put({ contents: Uint8Array.of(2) }, "/data/slot");
+  store.put({ contents: Uint8Array.of(3) }, "/data/discard");
+  store.delete("/data/discard");
+  await completed(write);
+  assert.equal(host.count("fs.writeFileSync") - before, 2, "one blob and one index");
+  const read = db.transaction([STORE], "readonly").objectStore(STORE).get("/data/slot");
+  assert.deepEqual([...(await request(read)).contents], [2]);
+  assert.equal(listFiles(host.userDataDir).filter(name => name.endsWith(".bin")).length, 1);
+});
+
+test("asynchronous index failure rolls back before the next transaction", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const put = (value) => {
+    const transaction = db.transaction([STORE], "readwrite");
+    transaction.objectStore(STORE).put({ contents: Uint8Array.of(value) }, "/data/slot");
+    return transaction;
+  };
+  await completed(put(1));
+  const fs = host.api.getFileSystemManager();
+  const rename = fs.rename;
+  fs.rename = (options) => {
+    fs.rename = rename;
+    setTimeout(() => options.fail(new Error("injected rename rejection")), 0);
+  };
+  const failed = completed(put(2));
+  const next = completed(put(3));
+  await assert.rejects(failed);
+  await next;
+  const saved = await request(db.transaction([STORE], "readonly").objectStore(STORE).get("/data/slot"));
+  assert.deepEqual([...saved.contents], [3]);
+  assert.equal(listFiles(host.userDataDir).filter(name => name.endsWith(".bin")).length, 1);
+});
+
+async function waitForHostOperation(ready) {
+  for (let i = 0; i < 200; i++) {
+    if (ready()) return;
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+  throw new Error("Expected host operation did not start");
+}
+
+test("committing and finished transactions reject abort and new requests", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const fs = host.api.getFileSystemManager();
+  const writeFile = fs.writeFile;
+  let resume;
+  fs.writeFile = options => {
+    if (options.filePath.endsWith(".bin")) resume = () => writeFile(options);
+    else writeFile(options);
+  };
+  const transaction = db.transaction([STORE], "readwrite");
+  const store = transaction.objectStore(STORE);
+  const done = completed(transaction);
+  store.put({ contents: Uint8Array.of(1) }, "slot");
+  await waitForHostOperation(() => resume);
+  assert.throws(() => transaction.abort(), /InvalidStateError/);
+  assert.throws(() => store.get("slot"), /TransactionInactiveError/);
+  resume();
+  await done;
+  assert.throws(() => transaction.abort(), /InvalidStateError/);
+});
+
+test("an aborted queued upgrade cannot alter an earlier file commit", async (t) => {
+  const { indexedDB, host, reopen } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const fs = host.api.getFileSystemManager();
+  const writeFile = fs.writeFile;
+  let resume;
+  fs.writeFile = options => {
+    if (options.filePath.endsWith(".bin")) resume = () => writeFile(options);
+    else writeFile(options);
+  };
+  const write = db.transaction([STORE], "readwrite");
+  const done = completed(write);
+  write.objectStore(STORE).put({ contents: Uint8Array.of(9) }, "slot");
+  await waitForHostOperation(() => resume);
+  let upgraded = false;
+  const opening = indexedDB.open("/data", 22);
+  const rejected = request(opening);
+  opening.onupgradeneeded = () => {
+    upgraded = true;
+    opening.result.createObjectStore("ABORTED");
+    opening.transaction.abort();
+  };
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(upgraded, false);
+  resume();
+  await done;
+  await assert.rejects(rejected, /AbortError/);
+  const restored = await openLikeIdbfs(reopen());
+  assert.equal(restored.version, 21);
+  assert.equal(restored.objectStoreNames.contains("ABORTED"), false);
+  const saved = await request(restored.transaction([STORE], "readonly").objectStore(STORE).get("slot"));
+  assert.deepEqual([...saved.contents], [9]);
+});
+
+test("deletion waits for writes and invalidates transactions queued behind it", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const fs = host.api.getFileSystemManager();
+  const rename = fs.rename;
+  let resume;
+  fs.rename = options => {
+    fs.rename = rename;
+    resume = () => rename(options);
+  };
+  const write = db.transaction([STORE], "readwrite");
+  const written = completed(write);
+  write.objectStore(STORE).put({ contents: Uint8Array.of(1) }, "slot");
+  await waitForHostOperation(() => resume);
+  let deleted = false;
+  const deletion = request(indexedDB.deleteDatabase("/data")).then(() => { deleted = true; });
+  assert.equal(deleted, false);
+  const stale = db.transaction([STORE], "readwrite");
+  const staleRequest = request(stale.objectStore(STORE).put({ contents: Uint8Array.of(2) }, "stale"));
+  const staleDone = completed(stale);
+  // Attach rejection handlers before releasing the host operation.
+  const failedRequest = assert.rejects(staleRequest, /database was deleted/);
+  const failedTransaction = assert.rejects(staleDone, /database was deleted/);
+  const reopened = openLikeIdbfs(indexedDB);
+  resume();
+  await written;
+  await deletion;
+  await failedRequest;
+  await failedTransaction;
+  const fresh = await reopened;
+  assert.equal(await request(fresh.transaction([STORE], "readonly").objectStore(STORE).count()), 0);
+});
+
+test("host deletion failure is reported without clearing the stored index", async (t) => {
+  const { indexedDB, host, reopen } = setup(t, "wechat");
+  await openLikeIdbfs(indexedDB);
+  const fs = host.api.getFileSystemManager();
+  fs.rmdir = options => setTimeout(() => options.fail(new Error("permission denied")), 0);
+  await assert.rejects(request(indexedDB.deleteDatabase("/data")), /permission denied/);
+  const fresh = await openLikeIdbfs(reopen());
+  assert.equal(fresh.version, 21);
+});
+
+test("an exception in the upgrade handler rolls back version and schema", async (t) => {
+  const { indexedDB, reopen } = setup(t, "wechat");
+  await openLikeIdbfs(indexedDB);
+  const opening = indexedDB.open("/data", 22);
+  opening.onupgradeneeded = () => {
+    opening.result.createObjectStore("ABORTED");
+    throw new Error("injected upgrade exception");
+  };
+  await assert.rejects(request(opening), /injected upgrade exception/);
+  const restored = await openLikeIdbfs(reopen());
+  assert.equal(restored.version, 21);
+  assert.equal(restored.objectStoreNames.contains("ABORTED"), false);
+});
+
+test("a request callback exception aborts the write before persistence", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const initial = db.transaction([STORE], "readwrite");
+  initial.objectStore(STORE).put({ contents: Uint8Array.of(1) }, "slot");
+  await completed(initial);
+  const transaction = db.transaction([STORE], "readwrite");
+  const outcome = new Promise(resolve => {
+    transaction.onabort = () => resolve("abort");
+    transaction.oncomplete = () => resolve("complete");
+  });
+  transaction.objectStore(STORE).put({ contents: Uint8Array.of(2) }, "slot").onsuccess = () => {
+    throw new Error("injected request callback exception");
+  };
+  assert.equal(await outcome, "abort");
+  const saved = await request(db.transaction([STORE], "readonly").objectStore(STORE).get("slot"));
+  assert.deepEqual([...saved.contents], [1]);
+});
+
+test("queued upgrades report completion before the next upgrade handler runs", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  await openLikeIdbfs(indexedDB);
+  const events = [];
+  const open = version => new Promise((resolve, reject) => {
+    const opening = indexedDB.open("/data", version);
+    opening.onupgradeneeded = () => events.push("upgrade " + version);
+    opening.onsuccess = () => {
+      events.push("success " + opening.result.version);
+      resolve();
+    };
+    opening.onerror = () => reject(opening.error);
+  });
+  await Promise.all([open(22), open(23)]);
+  assert.deepEqual(events, ["upgrade 22", "success 22", "upgrade 23", "success 23"]);
+});
+
+test("requests appended while a queued transaction activates retain issuance order", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const first = db.transaction([STORE], "readwrite");
+  first.objectStore(STORE).put({ contents: Uint8Array.of(1) }, "first");
+  const second = db.transaction([STORE], "readwrite");
+  const store = second.objectStore(STORE);
+  const events = [];
+  store.put({ contents: Uint8Array.of(2) }, "earlier").onsuccess = () => events.push("earlier");
+  first.oncomplete = () => {
+    store.put({ contents: Uint8Array.of(3) }, "later").onsuccess = () => events.push("later");
+  };
+  await completed(second);
+  assert.deepEqual(events, ["earlier", "later"]);
+});
+
+test("aborting a transaction reports an error to a pending cursor continuation", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const initial = db.transaction([STORE], "readwrite");
+  initial.objectStore(STORE).put(1, "a");
+  initial.objectStore(STORE).put(2, "b");
+  await completed(initial);
+  const transaction = db.transaction([STORE], "readonly");
+  const store = transaction.objectStore(STORE);
+  const cursor = store.openKeyCursor();
+  let errors = 0;
+  cursor.onsuccess = () => { if (cursor.result) cursor.result.continue(); };
+  cursor.onerror = () => { errors++; };
+  store.count().onsuccess = () => transaction.abort();
+  await new Promise(resolve => { transaction.onabort = resolve; });
+  assert.equal(errors, 1);
+  assert.match(cursor.error.message, /AbortError/);
+});
+
+test("upgrade rollback is visible inside aborted request error handlers", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  await openLikeIdbfs(indexedDB);
+  const seen = [];
+  const opening = indexedDB.open("/data", 22);
+  opening.onupgradeneeded = () => {
+    const db = opening.result;
+    db.createObjectStore("ABORTED");
+    const transaction = opening.transaction;
+    const pending = transaction.objectStore(STORE).put(1, "cancelled");
+    pending.onerror = () => { seen.push(db.version, db.objectStoreNames.contains("ABORTED")); };
+    transaction.abort();
+  };
+  await assert.rejects(request(opening), /AbortError/);
+  assert.deepEqual(seen, [21, false]);
+});
+
+for (const source of ["request", "transaction"]) {
+  test(`aborting inside ${source} onerror reports one terminal event and releases the queue`, async (t) => {
+    const { indexedDB } = setup(t, "wechat");
+    const db = await openLikeIdbfs(indexedDB);
+    const transaction = db.transaction([STORE], "readwrite");
+    const failed = transaction.objectStore(STORE).put(1);
+    const events = [];
+    const outcome = new Promise(resolve => {
+      transaction.onabort = () => { events.push("abort"); resolve(); };
+      transaction.oncomplete = () => { events.push("complete"); resolve(); };
+    });
+    const target = source === "request" ? failed : transaction;
+    target.onerror = () => {
+      events.push("error");
+      transaction.abort();
+    };
+    const next = db.transaction([STORE], "readwrite");
+    next.objectStore(STORE).put(2, "next");
+    await Promise.all([outcome, completed(next)]);
+    const saved = await request(db.transaction([STORE], "readonly").objectStore(STORE).get("next"));
+    assert.equal(saved, 2);
+    assert.deepEqual(events, ["error", "abort"]);
+  });
+}

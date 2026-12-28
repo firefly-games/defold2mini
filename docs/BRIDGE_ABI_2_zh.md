@@ -145,3 +145,10 @@ JS 精确匹配，返回 JSON 文本 `{"brand":"defold-minigame","abi":2}`。普
 | 音频、横幅等独立实例 | 专用包装在创建前分配引用并记录所属实例，创建、控制、释放均为具名服务方法。JS 按类型与存活状态验证引用。创建失败清理，释放幂等。响应不明且桥仍可用时按原引用清理。无通用 get/set/invoke |
 | 内容 | `startup.first_playable` 是同步幂等标记。query `package.list` 分页返回声明包名，`package.status` 查询下载与激活，subscribe `package.progress` 按订阅和阶段合并。微信与抖音 query `package.text` 仅接受已激活包内显式声明的文本键。request `package.prefetch` 和 `package.load` 接收 `{name}`。微信专用包装内部使用 query `content.info`、request `content.stage`、command `content.release`，仅接受已声明的 ZIP 包名。[M4](USAGE_zh.md) 规定挂载与迟到结果，内部路径不作为文件 API |
 | 项目扩展 | 已移除未使用的空 registerProject；project.js 只保留 legacyKeys 存储迁移配置。项目业务直接组合生成 wx API 与现有 SDK 业务能力，不提供任意宿主路径调用 |
+
+
+### 独立资源的异步释放
+
+object:destroy(owner, callback) 返回 accepted、err。未传 callback 时，command *.release 受理清理后同步返回；JS 继续持有原生任务直到 Promise 完成。传入 callback 时，通过 request *.release_result 等待同一任务并投递 callback(owner, data, err)。正常等待不返回 OUTCOME_UNKNOWN，重复调用共享在途清理，实际失败后显式重试。
+
+Lua 在受理后移除本地资源登记，立即停止原对象的事件和动作。可选通知遵循原组件投递与实例检查，detach 只取消通知。原生释放由 JS 负责继续执行，完成后自动移除对象登记；失败时保留引用并给出失败通知或固定诊断日志。调用方无需轮询释放状态，也无需在 final 后保留组件来确认结果。

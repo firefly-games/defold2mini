@@ -83,24 +83,39 @@ function validateIndex(index) {
 }
 
 function createFsBackend(fs, rootDirectory) {
-  const writable = ["accessSync", "mkdirSync", "writeFileSync", "renameSync"].every((name) => typeof fs[name] === "function");
+  const writable = ["access", "mkdir", "writeFile", "rename"].every(
+    (name) => typeof fs[name] === "function" || typeof fs[name + "Sync"] === "function",
+  );
   const ensured = new Set();
 
-  function ensureDirectory(directory) {
+  function perform(method, options, args) {
+    return new Promise((resolve, reject) => {
+      if (typeof fs[method] === "function") {
+        fs[method]({ ...options, success: resolve, fail: reject });
+      } else {
+        // Older hosts yield between individual operations.
+        setTimeout(() => {
+          try { resolve(fs[method + "Sync"](...args)); } catch (error) { reject(error); }
+        }, 0);
+      }
+    });
+  }
+
+  async function ensureDirectory(directory) {
     if (ensured.has(directory)) return;
     try {
-      fs.accessSync(directory);
+      await perform("access", { path: directory }, [directory]);
     } catch (_) {
-      fs.mkdirSync(directory, true);
+      await perform("mkdir", { dirPath: directory, recursive: true }, [directory, true]);
     }
     ensured.add(directory);
   }
 
-  function directoryFor(dbKey) {
+  async function directoryFor(dbKey) {
     if (!writable) throw new Error("Atomic file storage unavailable");
-    const directory = `${rootDirectory}/${dbKey}`;
-    ensureDirectory(rootDirectory);
-    ensureDirectory(directory);
+    const directory = rootDirectory + "/" + dbKey;
+    await ensureDirectory(rootDirectory);
+    await ensureDirectory(directory);
     return directory;
   }
 
@@ -119,44 +134,44 @@ function createFsBackend(fs, rootDirectory) {
       }
       return parseIndex(text);
     },
-    saveIndex(dbKey, index) {
-      const directory = directoryFor(dbKey);
-      const path = `${directory}/index.json`;
-      const temporary = `${directory}/index.json.tmp`;
+    async saveIndex(dbKey, index) {
+      const directory = await directoryFor(dbKey);
+      const path = directory + "/index.json";
+      const temporary = path + ".tmp";
       const text = JSON.stringify(index);
-      // Rename is the closest thing to an atomic replace the host offers; a
-      // crash between the two calls leaves the previous index readable.
-      if (typeof fs.renameSync === "function") {
-        fs.writeFileSync(temporary, text, "utf8");
-        try {
-          fs.renameSync(temporary, path);
-          return;
-        } catch (error) {
-          try { fs.unlinkSync(temporary); } catch (_2) { /* nothing to clean */ }
-          throw error;
-        }
+      try {
+        await perform("writeFile", { filePath: temporary, data: text, encoding: "utf8" }, [temporary, text, "utf8"]);
+        await perform("rename", { oldPath: temporary, newPath: path }, [temporary, path]);
+      } catch (error) {
+        await this.removeFile(temporary);
+        throw error;
       }
-      throw new Error("Atomic index replacement unavailable");
     },
     readBlob(dbKey, id) {
       try {
-        const data = fs.readFileSync(`${rootDirectory}/${dbKey}/b${id}.bin`);
-        return BinaryCodec.toBytes(data);
-      } catch (_) {
-        return null;
-      }
+        return BinaryCodec.toBytes(fs.readFileSync(rootDirectory + "/" + dbKey + "/b" + id + ".bin"));
+      } catch (_) { return null; }
     },
-    writeBlob(dbKey, id, bytes) {
-      fs.writeFileSync(`${directoryFor(dbKey)}/b${id}.bin`, BinaryCodec.exactBuffer(bytes));
+    async writeBlob(dbKey, id, bytes) {
+      const directory = await directoryFor(dbKey);
+      const filePath = directory + "/b" + id + ".bin";
+      const data = BinaryCodec.exactBuffer(bytes);
+      await perform("writeFile", { filePath, data }, [filePath, data]);
+    },
+    async removeFile(filePath) {
+      try { await perform("unlink", { filePath }, [filePath]); } catch (_) { /* best effort */ }
     },
     removeBlob(dbKey, id) {
-      try { fs.unlinkSync(`${rootDirectory}/${dbKey}/b${id}.bin`); } catch (_) { /* already gone */ }
+      return this.removeFile(rootDirectory + "/" + dbKey + "/b" + id + ".bin");
     },
-    removeDatabase(dbKey) {
-      const directory = `${rootDirectory}/${dbKey}`;
+    async removeDatabase(dbKey) {
+      const directory = rootDirectory + "/" + dbKey;
       try {
-        if (typeof fs.rmdirSync === "function") fs.rmdirSync(directory, true);
-      } catch (_) { /* best effort */ }
+        await perform("rmdir", { dirPath: directory, recursive: true }, [directory, true]);
+      } catch (error) {
+        const message = String(error.errMsg || error.message || error);
+        if (error.code !== "ENOENT" && !/no such file|not exist|ENOENT/i.test(message)) throw error;
+      }
       ensured.delete(directory);
     },
   };
@@ -233,6 +248,7 @@ function fireEvent(target, type, extra) {
     try {
       handler.call(target, event);
     } catch (error) {
+      event.handlerError = error;
       console.error(`[DefoldMiniGame][persistence] on${type} handler failed:`, error);
     }
   }
@@ -304,7 +320,7 @@ class TransactionScheduler {
 }
 
 class Transaction {
-  constructor(db, mode) {
+  constructor(db, mode, start) {
     this.db = db;
     this.mode = mode;
     this.error = null;
@@ -313,18 +329,45 @@ class Transaction {
     this.onabort = null;
     this._pending = 0;
     this._finished = false;
+    this._committing = false;
+    this._generation = db._generation;
+    this._start = start;
+    this._requests = new Set();
     this._dirty = false;
     this._garbage = [];
     this._written = [];
+    this._stagedBlobs = new Map();
     this._tasks = [];
     this._active = db._scheduler.acquire(this);
     // A transaction that never receives a request still completes once active.
-    if (this._active) this._scheduleCommit();
+    if (this._active) defer(() => this._begin());
   }
 
   _activate() {
     if (this._active || this._finished) return;
-    this._active = true;
+    defer(() => {
+      if (this._finished) return;
+      this._active = true;
+      this._begin();
+    });
+  }
+
+  _begin() {
+    if (this._finished) return;
+    if (!this._start && this._generation !== this.db._generation) {
+      this.error = new Error("InvalidStateError: database was deleted");
+      this.abort();
+      return;
+    }
+    if (this._start) {
+      const start = this._start;
+      this._start = null;
+      try { start(this); } catch (error) {
+        this.error = error;
+        this.abort();
+        return;
+      }
+    }
     const queued = this._tasks.splice(0, this._tasks.length);
     for (const task of queued) defer(task);
     this._scheduleCommit();
@@ -338,35 +381,56 @@ class Transaction {
   }
 
   abort() {
-    if (this._finished) return;
+    if (this._finished || this._committing) throw new Error("InvalidStateError: transaction is committing or finished");
     const wasActive = this._active;
     this._finished = true;
     this._tasks.length = 0;
-    this._discardWrites();
+    this._stagedBlobs.clear();
     if (wasActive && this.mode !== "readonly") this.db._reload();
+    for (const request of this._requests) {
+      if (request.readyState === "done") continue;
+      request.error = this.error || new Error("AbortError: transaction aborted");
+      request.readyState = "done";
+      fireEvent(request, "error");
+    }
+    this._requests.clear();
     this.db._scheduler.release(this);
     fireEvent(this, "abort");
   }
 
   _run(request, operation) {
+    if (this._finished || this._committing) throw new Error("TransactionInactiveError");
+    request.readyState = "pending";
+    this._requests.add(request);
     this._pending += 1;
     const execute = () => {
       if (!this._finished) {
         try {
           request.result = operation();
           request.readyState = "done";
-          fireEvent(request, "success");
+          const event = fireEvent(request, "success");
+          if (event.handlerError && !this._finished) {
+            this.error = event.handlerError;
+            this.abort();
+          }
         } catch (error) {
           request.error = error;
           request.readyState = "done";
           this.error = error;
           const event = fireEvent(request, "error");
-          if (!event.defaultPrevented) {
+          if (event.handlerError && !this._finished) {
+            this.error = event.handlerError;
+            this.abort();
+          } else if (!this._finished && !event.defaultPrevented) {
             const transactionEvent = fireEvent(this, "error", { target: request });
-            if (!transactionEvent.defaultPrevented) this.abort();
+            if (!this._finished && (!transactionEvent.defaultPrevented || transactionEvent.handlerError)) {
+              this.error = transactionEvent.handlerError || error;
+              this.abort();
+            }
           }
         }
       }
+      if (request.readyState === "done") this._requests.delete(request);
       this._pending -= 1;
       this._scheduleCommit();
     };
@@ -376,38 +440,55 @@ class Transaction {
   }
 
   _scheduleCommit() {
-    if (!this._active || this._pending !== 0 || this._finished) return;
+    if (!this._active || this._pending !== 0 || this._finished || this._committing) return;
     defer(() => {
-      if (this._active && this._pending === 0 && !this._finished) this._commit();
+      if (this._active && this._pending === 0 && !this._finished && !this._committing) this._commit();
     });
   }
 
-  _commit() {
-    this._finished = true;
-    if (this._dirty) {
-      try {
-        this.db._persist();
-      } catch (error) {
-        this.error = error;
-        this._discardWrites();
-        this.db._reload();
-        this.db._scheduler.release(this);
-        const event = fireEvent(this, "error", { target: { error } });
-        if (!event.defaultPrevented) fireEvent(this, "abort", { target: { error } });
-        return;
+  async _commit() {
+    if (this._finished || this._committing) return;
+    this._committing = true;
+    try {
+      if (this._deleting) {
+        await this.db._backend.removeDatabase(this.db._key);
+        this.db._generation++;
+        this.db._index = { schema: INDEX_SCHEMA, version: 0, nextBlobId: 1, stores: {} };
+      } else if (this._dirty) {
+        for (const [id, bytes] of this._stagedBlobs) {
+          this._written.push(id);
+          await this.db._write(() => this.db._backend.writeBlob(this.db._key, id, bytes));
+        }
+        await this.db._persist();
       }
-      for (const id of this._garbage) this.db._backend.removeBlob(this.db._key, id);
+    } catch (error) {
+      this.error = error;
+      await this._discardWrites();
+      this.db._reload();
+      this._committing = false;
+      this._finished = true;
+      this.db._scheduler.release(this);
+      fireEvent(this, "error", { target: { error } });
+      fireEvent(this, "abort", { target: { error } });
+      return;
     }
+    for (const id of this._garbage) {
+      try { await this.db._backend.removeBlob(this.db._key, id); } catch (_) { /* best effort */ }
+    }
+    this._stagedBlobs.clear();
+    this._committing = false;
+    this._finished = true;
     this.db._scheduler.release(this);
     fireEvent(this, "complete");
   }
 
-  _discardWrites() {
+  async _discardWrites() {
     for (const id of this._written) {
-      try { this.db._backend.removeBlob(this.db._key, id); } catch (_) { /* best effort */ }
+      try { await this.db._backend.removeBlob(this.db._key, id); } catch (_) { /* best effort */ }
     }
     this._written = [];
     this._garbage = [];
+    this._stagedBlobs.clear();
   }
 }
 
@@ -444,7 +525,7 @@ class ObjectStore {
 
   get(key) {
     const request = createRequest(this, this.transaction);
-    return this.transaction._run(request, () => this.transaction.db._decode(this._state().entries[String(key)]));
+    return this.transaction._run(request, () => this.transaction.db._decode(this._state().entries[String(key)], this.transaction._stagedBlobs));
   }
 
   put(value, key) {
@@ -455,8 +536,10 @@ class ObjectStore {
       const entries = this._state().entries;
       const previous = entries[String(key)];
       const transaction = this.transaction;
-      const encoded = transaction.db._encode(value, (id) => transaction._written.push(id));
-      if (previous && previous.b != null) transaction._garbage.push(previous.b);
+      const encoded = transaction.db._encode(value, (id, bytes) => transaction._stagedBlobs.set(id, bytes.slice()));
+      if (previous && previous.b != null && !transaction._stagedBlobs.delete(previous.b)) {
+        transaction._garbage.push(previous.b);
+      }
       entries[String(key)] = encoded;
       transaction._dirty = true;
       return key;
@@ -472,7 +555,9 @@ class ObjectStore {
       const entries = this._state().entries;
       const previous = entries[String(key)];
       if (previous) {
-        if (previous.b != null) this.transaction._garbage.push(previous.b);
+        if (previous.b != null && !this.transaction._stagedBlobs.delete(previous.b)) {
+          this.transaction._garbage.push(previous.b);
+        }
         delete entries[String(key)];
         this.transaction._dirty = true;
       }
@@ -486,7 +571,9 @@ class ObjectStore {
       this._assertWritable();
       const state = this._state();
       for (const entry of Object.values(state.entries)) {
-        if (entry.b != null) this.transaction._garbage.push(entry.b);
+        if (entry.b != null && !this.transaction._stagedBlobs.delete(entry.b)) {
+          this.transaction._garbage.push(entry.b);
+        }
       }
       state.entries = {};
       this.transaction._dirty = true;
@@ -520,7 +607,7 @@ class ObjectStore {
       const row = rows[position];
       cursor.key = row.key;
       cursor.primaryKey = row.primaryKey;
-      if (withValues) cursor.value = transaction.db._decode(this._state().entries[row.primaryKey]);
+      if (withValues) cursor.value = transaction.db._decode(this._state().entries[row.primaryKey], transaction._stagedBlobs);
       return cursor;
     });
     advance();
@@ -565,6 +652,7 @@ class Database {
     this._backend = backend;
     this._index = null;
     this._scheduler = new TransactionScheduler();
+    this._generation = 0;
     this.objectStoreNames = createNameList(() => Object.keys(this._index.stores));
     this.onversionchange = null;
     this.onclose = null;
@@ -600,9 +688,9 @@ class Database {
     this._backend = createMemoryBackend();
   }
 
-  _write(operation) {
+  async _write(operation) {
     try {
-      operation();
+      await operation();
     } catch (error) {
       this._health.write = "failed";
       console.warn("[persistence] write failed");
@@ -610,12 +698,12 @@ class Database {
     }
   }
 
-  _persist() {
-    this._write(() => this._backend.saveIndex(this._key, this._index));
+  async _persist() {
+    await this._write(() => this._backend.saveIndex(this._key, this._index));
     if (!this._isolated) this._health.write = "ok";
   }
 
-  _encode(value, onBlobWritten) {
+  _encode(value, stageBlob) {
     const record = { t: null, m: null, b: null, n: 0 };
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
       record.v = value;
@@ -631,8 +719,7 @@ class Database {
         const bytes = BinaryCodec.toBytes(field);
         const id = this._index.nextBlobId;
         this._index.nextBlobId += 1;
-        this._write(() => this._backend.writeBlob(this._key, id, bytes));
-        onBlobWritten(id);
+        stageBlob(id, bytes);
         record.b = id;
         record.n = bytes.length;
       } else {
@@ -644,7 +731,7 @@ class Database {
     return record;
   }
 
-  _decode(record) {
+  _decode(record, blobs) {
     if (!record) return undefined;
     if ("v" in record) return record.v;
     const value = Object.assign({}, record.x || {});
@@ -653,7 +740,7 @@ class Database {
     if (record.b != null) {
       let bytes;
       try {
-        bytes = this._backend.readBlob(this._key, record.b);
+        bytes = (blobs && blobs.get(record.b)) || this._backend.readBlob(this._key, record.b);
       } catch (error) {
         this._protect();
         throw error;
@@ -715,75 +802,80 @@ export function createIndexedDB(backend) {
       const request = createRequest(null, null);
       request.onupgradeneeded = null;
       request.onblocked = null;
-      defer(() => {
-        let database;
-        try {
-          database = getDatabase(String(name));
-        } catch (error) {
-          request.error = error;
-          request.readyState = "done";
-          fireEvent(request, "error");
-          return;
-        }
+      let database;
+      try {
+        database = getDatabase(String(name));
+      } catch (error) {
+        request.error = error;
+        request.readyState = "done";
+        defer(() => fireEvent(request, "error"));
+        return request;
+      }
+      const operation = new Transaction(database, "versionchange", (transaction) => {
         const oldVersion = database.version;
         const requested = version === undefined ? Math.max(oldVersion, 1) : Number(version);
+        if (!Number.isSafeInteger(requested) || requested < 1 || requested < oldVersion) {
+          throw new Error("VersionError: invalid or older database version");
+        }
         request.result = database;
         request.readyState = "done";
-        if (requested < oldVersion) {
-          request.error = new Error(`VersionError: requested ${requested}, stored ${oldVersion}`);
-          request.result = undefined;
-          fireEvent(request, "error");
-          return;
-        }
-        const finish = () => fireEvent(request, "success");
-        if (requested === oldVersion) {
-          finish();
-          return;
-        }
-        const upgrade = new Transaction(database, "versionchange");
-        upgrade._dirty = true;
-        database._upgrade = upgrade;
+        if (requested === oldVersion) return;
+        database._upgrade = transaction;
         database._index.version = requested;
-        request.transaction = upgrade;
-        upgrade.oncomplete = () => {
-          database._upgrade = null;
-          request.transaction = null;
-          finish();
-        };
-        upgrade.onabort = () => {
-          database._upgrade = null;
-          request.error = upgrade.error || new Error("AbortError: the upgrade was aborted");
-          request.result = undefined;
-          fireEvent(request, "error");
-        };
-        // The upgrade handler runs inside the version-change transaction; a
-        // pending slot keeps the transaction open until it returns.
-        upgrade._pending += 1;
+        transaction._dirty = true;
+        request.transaction = transaction;
+        transaction._pending++;
         try {
-          fireEvent(request, "upgradeneeded", { oldVersion, newVersion: requested });
+          const event = fireEvent(request, "upgradeneeded", { oldVersion, newVersion: requested });
+          if (event.handlerError && !transaction._finished) {
+            transaction.error = event.handlerError;
+            transaction.abort();
+          }
         } finally {
-          upgrade._pending -= 1;
-          upgrade._scheduleCommit();
+          transaction._pending--;
         }
       });
+      operation.oncomplete = () => {
+        if (database._upgrade === operation) database._upgrade = null;
+        request.result = database;
+        request.transaction = null;
+        request.readyState = "done";
+        fireEvent(request, "success");
+      };
+      operation.onabort = () => {
+        if (database._upgrade === operation) database._upgrade = null;
+        request.transaction = null;
+        request.error = operation.error || new Error("AbortError: upgrade aborted");
+        request.result = undefined;
+        request.readyState = "done";
+        fireEvent(request, "error");
+      };
       return request;
     },
 
     deleteDatabase(name) {
       const request = createRequest(null, null);
-      defer(() => {
-        try {
+      try {
+        const database = getDatabase(String(name));
+        const operation = new Transaction(database, "versionchange", (transaction) => {
           if (health.isolated) throw new Error("Stored data protected");
-          backend.removeDatabase(dbKeyFor(String(name)));
-          databases.delete(String(name));
+          transaction._deleting = true;
+        });
+        operation.oncomplete = () => {
           request.readyState = "done";
           fireEvent(request, "success");
-        } catch (error) {
-          request.error = error;
+        };
+        operation.onabort = () => {
+          request.error = operation.error || new Error("AbortError: deletion aborted");
           request.readyState = "done";
           fireEvent(request, "error");
-        }
-      });
+        };
+      } catch (error) {
+        request.error = error;
+        request.readyState = "done";
+        defer(() => fireEvent(request, "error"));
+      }
+
       return request;
     },
   };

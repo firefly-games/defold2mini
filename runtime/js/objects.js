@@ -17,6 +17,7 @@ function listen(entry, event, send) {
   const on = "on" + event;
   const off = "off" + event;
   let live = true;
+  let removing = false;
   function handler(result) {
     if (!live) return;
     const data = {};
@@ -26,11 +27,18 @@ function listen(entry, event, send) {
     send(data);
   }
   function remove(released = false) {
-    if (!live) return;
-    live = false;
-    entry.listeners.delete(remove);
-    if (released) send(null, "RELEASED");
-    if (object[off]) object[off](handler);
+    if (removing || (!live && !entry.listeners.has(remove))) return;
+    removing = true;
+    try {
+      if (live) {
+        live = false;
+        if (released) send(null, "RELEASED");
+      }
+      if (object[off]) object[off](handler);
+      entry.listeners.delete(remove);
+    } finally {
+      removing = false;
+    }
   }
   entry.listeners.add(remove);
   try { object[on](handler); } catch (error) {
@@ -88,12 +96,31 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
   function destroy(ref) {
     const entry = objects.get(ref);
     if (!entry) return;
+    entry.releasing = true;
+    for (const remove of entry.listeners) {
+      try { remove(true); } catch (_) { /* retry on the next release */ }
+    }
+    if (entry.cleanup) return entry.cleanup;
+    let result;
+    try {
+      result = entry.object.destroy();
+    } catch (error) {
+      console.warn("[minigame] native resource cleanup failed");
+      throw error;
+    }
+    if (result && typeof result.then === "function") {
+      entry.cleanup = Promise.resolve(result).then(() => {
+        objects.delete(ref);
+        if (diagnostics) diagnostics.objects(objects.size);
+      }, (error) => {
+        entry.cleanup = null;
+        throw error;
+      });
+      entry.cleanup.catch(() => console.warn("[minigame] native resource cleanup failed"));
+      return entry.cleanup;
+    }
     objects.delete(ref);
     if (diagnostics) diagnostics.objects(objects.size);
-    for (const remove of entry.listeners) {
-      try { remove(true); } catch (_) { /* handler is already inactive */ }
-    }
-    entry.object.destroy();
   }
 
   function register(type, create, required, optional, actions, events) {
@@ -134,7 +161,7 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
 
     function available(member) {
       for (const entry of objects.values()) {
-        if (entry.type === type && supports(entry.object, member)) return true;
+        if (entry.type === type && !entry.releasing && supports(entry.object, member)) return true;
       }
       return false;
     }
@@ -143,10 +170,19 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       const entry = objects.get(args.ref);
       if (!entry) return member === "destroy" ? null : "INVALID_ARGUMENT";
       if (entry.type !== type) return "FORBIDDEN";
+      if (entry.releasing && member !== "destroy") return "RELEASED";
       if (!supports(entry.object, member)) return "UNSUPPORTED";
     }
     methods.set(name + "release", {
-      op: "command", check: (args) => check(args, {}, "destroy"), call: ({ ref }) => destroy(ref),
+      op: "command", check: (args) => check(args, {}, "destroy"), call: ({ ref }) => { destroy(ref); },
+    });
+    methods.set(name + "release_result", {
+      op: "request", check: (args) => check(args, {}, "destroy"),
+      call({ ref }, send) {
+        const cleanup = destroy(ref);
+        if (cleanup) cleanup.then(() => send({}), () => send(null, "HOST_ERROR"));
+        else send({});
+      },
     });
     for (const action of actions) {
       const fields = {};

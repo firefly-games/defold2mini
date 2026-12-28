@@ -210,7 +210,7 @@ test("ABI 2 Lua resource owners release listeners, queued tickets and pending ac
       play() {}, pause() {}, stop() {}, seek() {},
       onEnded(fn) { listener = fn; },
       offEnded(fn) { assert.equal(fn, listener); removed++; },
-      destroy() { destroyed++; },
+      destroy() { if (++destroyed === 1) throw new Error("transient destroy failure"); },
     });
   } });
   await host.require("game.js").default;
@@ -222,9 +222,9 @@ test("ABI 2 Lua resource owners release listeners, queued tickets and pending ac
     },
     answer: (text) => host.gameGlobal.__sessionFixture.luaRun(text),
   });
-  assertAllPassed(results, 15);
+  assertAllPassed(results, 17);
   assert.equal(removed, 1);
-  assert.equal(destroyed, 1);
+  assert.equal(destroyed, 2);
   assert.equal(host.state.lastGameClubButton.destroyed, true);
   assert.equal(host.state.lastBannerAd.destroyed, true);
 });
@@ -384,4 +384,34 @@ test("unified example exercises advertised host operations including live object
   t.diagnostic(methods.size + " simulated capabilities, " + handles.length + " public object methods");
   assert.ok(methods.size > 70);
   assert.deepEqual([...methods].filter((method) => !called.has(method)), []);
+});
+
+test("async destruction completes independently of its observers and scene lifetime", { skip }, async (t) => {
+  const ws = makeWorkspace(t);
+  let jobs = [];
+  let attempts = 0;
+  const host = await ws.run("wechat", { hostOptions: { extendApi(api) {
+    api.createCustomAd = options => ({
+      destroy() {
+        attempts++;
+        if (options.adUnitId === "throw") throw new Error("native cleanup refused");
+        return new Promise((resolve, reject) => jobs.push({ resolve, reject }));
+      },
+    });
+  } } });
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_destroy_async.lua",
+    answer: code => host.gameGlobal.__sessionFixture.luaRun(code),
+    onSignal(signal) {
+      const active = jobs;
+      jobs = [];
+      for (const job of active) {
+        if (signal === -2) job.reject(new Error("native cleanup rejected"));
+        else job.resolve();
+      }
+    },
+  });
+  assertAllPassed(results, 10);
+  assert.equal(attempts, 25);
+  assert.equal(jobs.length, 0);
 });

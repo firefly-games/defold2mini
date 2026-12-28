@@ -60,11 +60,11 @@ return function()
         "runtime.info", "runtime.capabilities", "subscribe", "unknown", "log", "first_playable", "kv", "storage.migrate",
         "package.list", "lifecycle.current",
         "share.configure", "share.direct",
-        "audio", "inner_audio", "audio.controls", "audio.pause", "audio.play", "audio.seek", "audio.stop",
-        "club.page", "club.load", "club.show", "club.button", "object.style", "object.hide", "object.show",
-        "ads.banner", "object.style", "object.show", "object.hide", "ads.custom", "object.style",
-        "object.show", "object.hide", "custom.visible", "ads.interstitial", "ad.load", "object.show",
-        "release", "rewarded.load", "rewarded.show",
+        "audio", "inner_audio", "audio.controls", "audio.pause", "audio.play", "audio.seek", "audio.stop", "release_confirmed", "inner_audio", "release",
+        "club.page", "club.load", "club.show", "release_confirmed", "club.load", "release", "club.button", "object.style", "object.hide", "object.show", "release_confirmed", "club.button", "release",
+        "ads.banner", "object.style", "object.show", "object.hide", "release_confirmed", "ads.banner", "release", "ads.custom", "object.style",
+        "object.show", "object.hide", "custom.visible", "release_confirmed", "ads.custom", "release", "ads.interstitial", "ad.load", "object.show", "release_confirmed", "ads.interstitial", "release",
+        "rewarded.load", "rewarded.show",
         "payment",
     }) do
         run(id)

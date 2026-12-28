@@ -82,7 +82,7 @@ local sdk = require "minigame.sdk"
 
 把创建时的 self 传给对象方法。宿主支持的方法随资源类型而异。在 final 中调用 sdk.detach。on_* 方法返回订阅编号，可用 sdk.stop 停止投递。
 
-### `object:destroy(owner)`
+### `object:destroy(owner, callback)`
 
 释放宿主对象并清掉已排队的回调。创建组件可重复调用。
 

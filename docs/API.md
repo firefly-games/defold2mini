@@ -82,9 +82,9 @@ Forward from the receiving component's on_message. Returns true for SDK messages
 
 Pass the creating self to object methods. Support depends on resource type and host. Call sdk.detach in final. Methods starting with on_ return a subscription id that sdk.stop can cancel.
 
-### `object:destroy(owner)`
+### `object:destroy(owner, callback)`
 
-Release the host object and discard its queued callbacks. The creating component can call this again after release.
+Begin release and discard queued callbacks. Returns accepted, err. An optional callback(owner, data, err) reports completion.
 
 ### `object:play(owner)`
 

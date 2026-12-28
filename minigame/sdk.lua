@@ -255,12 +255,19 @@ local function owns_resource(object, self)
     return resources[object.ref] == object and self.__minigame_instance == object.owner and msg.url() == object.url
 end
 
-local function release_resource(object)
-    resources[object.ref] = nil
+local function release_resource(object, owner, callback)
+    object.releasing = true
     for id, entry in pairs(pending) do
         if entry.resource == object then stop_delivery(id) end
     end
-    return command(object.name .. ".release", { ref = object.ref })
+    local ok, err
+    if callback then
+        ok, err = start_async_call(owner, "request", object.name .. ".release_result", { ref = object.ref }, callback)
+    else
+        ok, err = command(object.name .. ".release", { ref = object.ref })
+    end
+    if ok or owner == nil then resources[object.ref] = nil end
+    return ok ~= nil and ok ~= false, err
 end
 
 local function create_resource(self, name, options)
@@ -285,23 +292,28 @@ end
 
 local function command_resource(object, self, action, args)
     if not owns_resource(object, self) then return false, sdk_error("FORBIDDEN") end
+    if object.releasing then return false, sdk_error("RELEASED") end
     args.ref = object.ref
     return command(object.name .. "." .. action, args)
 end
 
 local function start_resource_call(object, self, op, action, args, callback)
     if not owns_resource(object, self) then return nil, sdk_error("FORBIDDEN") end
+    if object.releasing then return nil, sdk_error("RELEASED") end
     args.ref = object.ref
     local id, err = start_async_call(self, op, object.name .. "." .. action, args, callback)
     if id then pending[id].resource = object end
     return id, err
 end
 
---- Release the host object and discard its queued callbacks. The creating component can call this again after release.
-function Object:destroy(owner)
-    if not resources[self.ref] then return true end
-    if not owns_resource(self, owner) then return false, sdk_error("FORBIDDEN") end
-    return release_resource(self)
+--- Begin release and discard queued callbacks. Returns accepted, err. An optional callback(owner, data, err) reports completion.
+function Object:destroy(owner, callback)
+    if callback ~= nil and type(callback) ~= "function" then return false, sdk_error("INVALID_ARGUMENT") end
+    if self.owner ~= owner.__minigame_instance or self.url ~= msg.url() then
+        if not resources[self.ref] and not callback then return true end
+        return false, sdk_error("FORBIDDEN")
+    end
+    return release_resource(self, owner, callback)
 end
 
 --- Create an inner audio instance. For packaged audio, pass its path as options.src.

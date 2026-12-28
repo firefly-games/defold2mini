@@ -8,8 +8,10 @@ local M = {}
 function M.release(owner)
     if owner.resource then
         local ok, issue = owner.resource:destroy(owner)
-        owner.resource = nil
-        owner.kind = nil
+        if ok then
+            owner.resource = nil
+            owner.kind = nil
+        end
         return ok, issue
     end
     return true
@@ -152,10 +154,20 @@ function M.register(section, add, failed, response)
         if err then return failed(done, err) end
         done("pass", tostring(value))
     end)
+    add("release_confirmed", "Release / notify", false, function(done, owner)
+        if not owner.resource then return done("skip", "select a resource") end
+        local object = owner.resource
+        local ok, issue = object:destroy(owner, function(self, data, err)
+            if err then return failed(done, err) end
+            if self.resource == object then self.resource, self.kind = nil, nil end
+            response(done)(self, data, nil)
+        end)
+        if not ok then return failed(done, issue) end
+    end)
     add("release", "Release", false, function(done, owner)
         if not owner.resource then return done("skip", "no selection") end
         assert(M.release(owner))
-        done("pass", "released")
+        done("pass", "release accepted")
     end)
 end
 

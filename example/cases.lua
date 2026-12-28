@@ -230,10 +230,11 @@ add("audio", "Volume", true, function(done, owner)
     local audio, issue = sdk.create_audio(owner, { src = "assets/tone.wav", volume = 0 })
     if not audio then return failed(done, issue) end
     local gain = audio:get_volume(owner)
-    assert(audio:destroy(owner))
-    assert(audio:destroy(owner))
     assert(gain == 0)
-    done("pass", "gain 0 + destroy")
+    assert(audio:destroy(owner, function(_, _, err)
+        if err then return failed(done, err) end
+        done("pass", "gain 0 + destroy completed")
+    end))
 end)
 resources.register(section, add, failed, response)
 
@@ -248,8 +249,10 @@ end
 add("club.page", "Club page", true, function(done, owner)
     local page, issue = sdk.create_club_page(owner)
     if not page then return failed(done, issue) end
-    assert(page:destroy(owner))
-    done("pass", "created and released")
+    assert(page:destroy(owner, function(_, _, err)
+        if err then return failed(done, err) end
+        done("pass", "created and released")
+    end))
 end)
 section("Test placements", "No production orders")
 for _, method in ipairs({ "load", "show" }) do

@@ -430,3 +430,56 @@ test("timed out preload remains exclusive until native settlement", async (t) =>
   await client.host.settle();
   assert.equal(client.poll()[0].data.loaded, true);
 });
+
+test("failed native destroy remains retryable and queued events stay inactive", async (t) => {
+  let attempts = 0;
+  let callback;
+  const client = await project(t, "wechat")((api) => {
+    api.createCustomAd = () => ({
+      onHide(fn) { callback = fn; }, offHide() {},
+      show() { return Promise.resolve(); },
+      destroy() { if (++attempts === 1) throw new Error("transient failure"); },
+    });
+  });
+  assert.ok(client.command("ads.custom.create", { ref: 1, adUnitId: "test", style: {} }).ok);
+  assert.ok(client.subscribe("ads.custom.on_hide", { ref: 1 }).ok);
+  callback({});
+  assert.equal(client.command("ads.custom.release", { ref: 1 }).error.code, "OUTCOME_UNKNOWN");
+  callback({});
+  assert.equal(client.request("ads.custom.show", { ref: 1 }).error.code, "RELEASED");
+  assert.ok(client.command("ads.custom.release", { ref: 1 }).ok);
+  assert.ok(client.command("ads.custom.release", { ref: 1 }).ok);
+  assert.equal(attempts, 2);
+  const events = client.poll();
+  assert.equal(events.filter(event => event.kind === "end").length, 1);
+  // Lua invalidates earlier tickets when destroy starts.
+  assert.equal(events.filter(event => event.kind === "event").length, 1);
+});
+
+test("asynchronous native destruction retains ownership through rejection and success", async (t) => {
+  let attempts = 0;
+  let succeed;
+  let fail;
+  const client = await project(t, "wechat")((api) => {
+    api.createCustomAd = () => ({
+      destroy() { attempts++; return new Promise((resolve, reject) => { succeed = resolve; fail = reject; }); },
+    });
+  });
+  assert.ok(client.command("ads.custom.create", { ref: 1, adUnitId: "test", style: {} }).ok);
+  const release = () => client.command("ads.custom.release", { ref: 1 });
+  assert.ok(release().ok);
+  assert.ok(release().ok);
+  assert.ok(client.request("ads.custom.release_result", { ref: 1 }).ok);
+  assert.equal(attempts, 1);
+  fail(new Error("async native failure"));
+  await client.host.settle();
+  assert.equal(client.poll()[0].error.code, "HOST_ERROR");
+  assert.ok(client.request("ads.custom.release_result", { ref: 1 }).ok);
+  assert.equal(attempts, 2);
+  succeed();
+  await client.host.settle();
+  assert.equal(client.poll()[0].ok, true);
+  assert.ok(release().ok);
+  assert.equal(attempts, 2);
+  assert.deepEqual(client.host.errors(), []);
+});
