@@ -48,39 +48,106 @@ function listen(entry, event, send) {
   return remove;
 }
 
-function supports(object, member) {
-  if (member === "get_volume") return Number.isFinite(object.volume);
-  if (member === "style" || member === "get_style") return !!object.style;
-  if (member === "set_volume" || member === "set_loop") return true;
-  if (typeof object[member] !== "function") return false;
-  return !member.startsWith("on") || typeof object["off" + member.slice(2)] === "function";
+function settleRequest(task, send) {
+  if (!task || typeof task.then !== "function") {
+    send({});
+    return;
+  }
+  const timer = setTimeout(() => send(null, "TIMEOUT"), 30000);
+  Promise.resolve(task).then(() => send({}), () => send(null, "HOST_ERROR"));
+  return () => clearTimeout(timer);
 }
 
-function invokeObject(object, action, op, args, send) {
-  if (action === "get_volume") return object.volume;
-  if (action === "isShow") return object.isShow();
-  if (action === "get_style") {
+function initializeAudio(object, options) {
+  for (const key of Object.keys(audioOptions)) if (key in options) object[key] = options[key];
+  object.src = options.src;
+}
+
+function audioMethods({ command, query, event }) {
+  command("play", {}, hasMethod("play"), (audio) => audio.play());
+  command("pause", {}, hasMethod("pause"), (audio) => audio.pause());
+  command("stop", {}, hasMethod("stop"), (audio) => audio.stop());
+  command("seek", { seconds: position }, hasMethod("seek"), (audio, args) => audio.seek(args.seconds));
+  query("get_volume", (audio) => Number.isFinite(audio.volume), (audio) => audio.volume);
+  command("set_volume", { volume: audioOptions.volume }, () => true, (audio, args) => { audio.volume = args.volume; });
+  command("set_loop", { loop: flag }, () => true, (audio, args) => { audio.loop = args.loop; });
+  event("on_play", "Play");
+  event("on_pause", "Pause");
+  event("on_ended", "Ended");
+  event("on_error", "Error");
+  event("on_canplay", "Canplay");
+  event("on_stop", "Stop");
+}
+
+function layoutMethods({ command, query }) {
+  const styled = (object) => Boolean(object.style);
+  command("style", { style }, styled, (object, args) => {
+    for (const key of Object.keys(args.style)) object.style[key] = args.style[key];
+  });
+  query("get_style", styled, (object) => {
     const data = {};
     for (const key of [...Object.keys(styleFields), "realWidth", "realHeight"]) {
-      if (scalar(object.style[key])) data[key] = object.style[key];
+      const value = object.style[key];
+      if (scalar(value)) data[key] = value;
     }
     return data;
-  }
-  if (action === "set_loop") object.loop = args.loop;
-  else if (action === "set_volume") object.volume = args.volume;
-  else if (action === "style") {
-    for (const key of Object.keys(args.style)) object.style[key] = args.style[key];
-  } else if (action === "seek") object.seek(args.seconds);
-  else if (op === "request") {
-    const task = args.openlink ? object.load({ openlink: args.openlink }) : object[action]();
-    if (!task || typeof task.then !== "function") {
-      send({});
-      return;
-    }
-    const timer = setTimeout(() => send(null, "TIMEOUT"), 30000);
-    task.then(() => send({}), () => send(null, "HOST_ERROR"));
-    return () => clearTimeout(timer);
-  } else object[action]();
+  });
+}
+
+function bannerMethods(methods) {
+  methods.request("show", {}, hasMethod("show"), (ad) => ad.show());
+  methods.command("hide", {}, hasMethod("hide"), (ad) => ad.hide());
+  layoutMethods(methods);
+  methods.event("on_load", "Load");
+  methods.event("on_resize", "Resize");
+  methods.event("on_error", "Error");
+}
+
+function customMethods(methods) {
+  methods.request("show", {}, hasMethod("show"), (ad) => ad.show());
+  methods.request("hide", {}, hasMethod("hide"), (ad) => ad.hide());
+  layoutMethods(methods);
+  methods.query("is_show", hasMethod("isShow"), (ad) => ad.isShow());
+  methods.event("on_load", "Load");
+  methods.event("on_close", "Close");
+  methods.event("on_error", "Error");
+  methods.event("on_hide", "Hide");
+}
+
+function interstitialMethods({ request, event }) {
+  request("load", {}, hasMethod("load"), (ad) => ad.load());
+  request("show", {}, hasMethod("show"), (ad) => ad.show());
+  event("on_load", "Load");
+  event("on_close", "Close");
+  event("on_error", "Error");
+}
+
+function splashMethods({ command, request, event }) {
+  request("load", {}, hasMethod("load"), (ad) => ad.load());
+  request("show", {}, hasMethod("show"), (ad) => ad.show());
+  command("hide", {}, hasMethod("hide"), (ad) => ad.hide());
+  event("on_load", "Load");
+  event("on_close", "Close");
+  event("on_error", "Error");
+}
+
+function buttonMethods(methods) {
+  methods.command("show", {}, hasMethod("show"), (button) => button.show());
+  methods.command("hide", {}, hasMethod("hide"), (button) => button.hide());
+  layoutMethods(methods);
+  methods.event("on_tap", "Tap");
+}
+
+function pageMethods({ request }) {
+  request("load", { openlink: nonempty }, hasMethod("load"), (page, args) => page.load({ openlink: args.openlink }));
+  request("show", {}, hasMethod("show"), (page) => page.show());
+}
+
+const hasMethod = (name) => (object) => typeof object[name] === "function";
+
+// Optional members can be throwing getters. Keep other handles and runtime.info usable.
+function supports(object, predicate) {
+  try { return predicate(object); } catch (_) { return false; }
 }
 
 /**
@@ -156,7 +223,7 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
     return stop;
   }
 
-  function register(type, create, required, optional, actions, events) {
+  function register(type, create, required, optional, define, initialize) {
     if (!create) return;
     const name = type + ".";
     methods.set(name + "create", {
@@ -167,17 +234,16 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       },
       call({ ref, ...options }) {
         lastRef = ref;
-        const object = type === "audio" || type === "club.page" ? create() : create(options);
+        const object = create(options);
         if (!object || typeof object.destroy !== "function") throw new Error("Missing resource");
         for (const other of objects.values()) {
           if (object === other.object) throw new Error("Native resource already owned");
         }
         objects.set(ref, { type, object, listeners: new Set(), observers: new Set() });
         reportObjects();
-        if (type === "audio") {
+        if (initialize) {
           try {
-            for (const key of Object.keys(audioOptions)) if (key in options) object[key] = options[key];
-            object.src = options.src;
+            initialize(object, options);
           } catch (error) {
             destroy(ref);
             throw error;
@@ -198,16 +264,16 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       }
       return false;
     }
-    function check(args, fields, member, optional) {
+    function check(args, fields, member, optional, release = false) {
       if (!matches(args, { ref: positive, ...fields }, optional)) return INVALID;
       const entry = objects.get(args.ref);
-      if (!entry) return member === "destroy" ? null : "INVALID_ARGUMENT";
+      if (!entry) return release ? null : "INVALID_ARGUMENT";
       if (entry.type !== type) return "FORBIDDEN";
-      if (entry.releasing && member !== "destroy") return "RELEASED";
+      if (entry.releasing && !release) return "RELEASED";
       if (!supports(entry.object, member)) return "UNSUPPORTED";
     }
     methods.set(name + "release", {
-      op: "command", check: (args) => check(args, {}, "destroy", { abandoned: flag }),
+      op: "command", check: (args) => check(args, {}, hasMethod("destroy"), { abandoned: flag }, true),
       call({ ref, abandoned }) {
         // A rejection may already be queued when the receiving component goes away.
         const entry = objects.get(ref);
@@ -216,52 +282,45 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       },
     });
     methods.set(name + "release_result", {
-      op: "request", check: (args) => check(args, {}, "destroy"),
+      op: "request", check: (args) => check(args, {}, hasMethod("destroy"), {}, true),
       call: ({ ref }, send) => destroy(ref, send),
     });
-    for (const action of actions) {
-      const fields = {};
-      if (action === "style") fields.style = style;
-      if (action === "seek") fields.seconds = position;
-      if (action === "load" && type === "club.page") fields.openlink = nonempty;
-      if (action === "set_volume") fields.volume = audioOptions.volume;
-      if (action === "set_loop") fields.loop = flag;
-      const query = action === "get_volume" || action === "get_style" || action === "isShow";
-      const async = action === "load" || (action === "show" && type !== "club.button") ||
-        (action === "hide" && type === "ads.custom");
-      const op = query ? "query" : async ? "request" : "command";
-      methods.set(name + (action === "isShow" ? "is_show" : action), {
+    function add(action, op, fields, supported, call) {
+      methods.set(name + action, {
         op,
-        available: () => available(action),
-        check: (args) => check(args, fields, action),
-        call(args, send) {
-          const object = objects.get(args.ref).object;
-          return invokeObject(object, action, op, args, send);
-        },
+        available: () => available(supported),
+        check: (args) => check(args, fields, supported),
+        call: (args, send) => call(objects.get(args.ref), args, send),
       });
     }
-    for (const event of events) {
-      methods.set(name + "on_" + event.toLowerCase(), {
-        op: "subscribe", available: () => available("on" + event),
-        check: (args) => check(args, {}, "on" + event),
-        call: ({ ref }, send) => listen(objects.get(ref), event, send),
-      });
-    }
+
+    define({
+      command(action, fields, supported, call) {
+        add(action, "command", fields, supported, (entry, args) => call(entry.object, args));
+      },
+      query(action, supported, read) {
+        add(action, "query", {}, supported, (entry) => read(entry.object));
+      },
+      request(action, fields, supported, call) {
+        add(action, "request", fields, supported, (entry, args, send) => settleRequest(call(entry.object, args), send));
+      },
+      event(action, event) {
+        const paired = (object) => typeof object["on" + event] === "function" && typeof object["off" + event] === "function";
+        add(action, "subscribe", {}, paired, (entry, _, send) => listen(entry, event, send));
+      },
+    });
   }
 
-  register("audio", api.createInnerAudioContext, { src: nonempty }, audioOptions,
-    ["play", "pause", "stop", "seek", "get_volume", "set_volume", "set_loop"], ["Play", "Pause", "Ended", "Error", "Canplay", "Stop"]);
-  register("ads.banner", api.createBannerAd, { ...unit, style }, { adIntervals: positive },
-    ["show", "hide", "style", "get_style"], ["Load", "Resize", "Error"]);
-  register("ads.custom", api.createCustomAd, { ...unit, style }, { adIntervals: positive },
-    ["show", "hide", "style", "get_style", "isShow"], ["Load", "Close", "Error", "Hide"]);
-  register("ads.interstitial", api.createInterstitialAd, unit, {},
-    ["load", "show"], ["Load", "Close", "Error"]);
-  register("ads.splash", api.createSplashAd, unit, {},
-    ["load", "show", "hide"], ["Load", "Close", "Error"]);
+  if (api.createInnerAudioContext) {
+    register("audio", () => api.createInnerAudioContext(), { src: nonempty }, audioOptions, audioMethods, initializeAudio);
+  }
+  register("ads.banner", api.createBannerAd, { ...unit, style }, { adIntervals: positive }, bannerMethods);
+  register("ads.custom", api.createCustomAd, { ...unit, style }, { adIntervals: positive }, customMethods);
+  register("ads.interstitial", api.createInterstitialAd, unit, {}, interstitialMethods);
+  register("ads.splash", api.createSplashAd, unit, {}, splashMethods);
   if (platform === "wechat") {
     register("club.button", api.createGameClubButton, { type: (value) => value === "image" || value === "text", style },
-      { text, image: text, icon: text, openlink: text, hasRedDot: flag }, ["show", "hide", "style", "get_style"], ["Tap"]);
-    register("club.page", api.createPageManager, {}, {}, ["load", "show"], []);
+      { text, image: text, icon: text, openlink: text, hasRedDot: flag }, buttonMethods);
+    if (api.createPageManager) register("club.page", () => api.createPageManager(), {}, {}, pageMethods);
   }
 }

@@ -330,6 +330,49 @@ test("services: platform UI, system and club calls only use declared arguments",
   assert.equal(client.poll()[0].data.data, "text");
 });
 
+test("an inaccessible native member does not hide other object capabilities", async (t) => {
+  const client = await project(t, "wechat")((api) => {
+    api.createInnerAudioContext = () => ({
+      get volume() { throw new Error("not readable"); },
+      play() {},
+      destroy() {},
+    });
+  });
+  assert.ok(client.command("audio.create", { ref: 1, src: "local" }).ok);
+  const info = client.query("runtime.info");
+  assert.ok(info.ok);
+  assert.ok(info.data.capabilities.includes("audio.play"));
+  assert.ok(!info.data.capabilities.includes("audio.get_volume"));
+  assert.equal(client.query("audio.get_volume", { ref: 1 }).error.code, "UNSUPPORTED");
+  assert.ok(client.command("audio.play", { ref: 1 }).ok);
+  assert.ok(client.command("audio.release", { ref: 1 }).ok);
+});
+
+test("object action forms reject mismatched operations before touching the host", async (t) => {
+  const calls = [];
+  const client = await project(t, "wechat")((api) => {
+    api.createCustomAd = () => ({
+      hide() { calls.push("hide"); return Promise.reject(new Error("host refused")); },
+      destroy() {},
+    });
+    api.createGameClubButton = () => ({ show() { calls.push("show"); }, destroy() {} });
+    api.createPageManager = () => ({ load(args) { calls.push(args.openlink); }, destroy() {} });
+  });
+  assert.ok(client.command("ads.custom.create", { ref: 1, adUnitId: "test", style: {} }).ok);
+  assert.ok(client.command("club.button.create", { ref: 2, type: "image", style: {} }).ok);
+  assert.ok(client.command("club.page.create", { ref: 3 }).ok);
+  assert.equal(client.command("ads.custom.hide", { ref: 1 }).error.code, "INVALID_ARGUMENT");
+  assert.equal(client.request("club.button.show", { ref: 2 }).error.code, "INVALID_ARGUMENT");
+  assert.equal(client.request("club.page.load", { ref: 3 }).error.code, "INVALID_ARGUMENT");
+  assert.deepEqual(calls, []);
+  assert.ok(client.request("ads.custom.hide", { ref: 1 }).ok);
+  assert.ok(client.command("club.button.show", { ref: 2 }).ok);
+  assert.ok(client.request("club.page.load", { ref: 3, openlink: "club" }).ok);
+  await client.host.settle();
+  assert.deepEqual(calls, ["hide", "show", "club"]);
+  assert.deepEqual(client.poll().map((item) => item.ok ? "ok" : item.error.code).sort(), ["HOST_ERROR", "ok"]);
+});
+
 test("services: resource actions match live types and native methods, limits recover on release", async (t) => {
   let destroyed = 0;
   let removed = 0;
