@@ -42,34 +42,35 @@ export class StartupPackage {
         lastProgress = value;
         this.showLoading(value / 100);
       };
-      const finish = (ok, error) => {
+      const finish = (ok, code = "HOST_ERROR") => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
-        if (task && typeof task.offProgressUpdate === "function") {
-          try { task.offProgressUpdate(onProgress); } catch (_) { /* older host */ }
-        }
+        try {
+          if (task && typeof task.offProgressUpdate === "function") task.offProgressUpdate(onProgress);
+        } catch (_) { /* progress is already inert */ }
         this.trace(ok ? "engine_subpackage_ready" : "engine_subpackage_failed", {
           name, lastProgress, durationMs: this.trace.now() - started,
+          ...(!ok ? { error: code } : {}),
         });
         if (ok) resolve();
-        else reject(new Error(`loadSubpackage('${name}') failed: ${error && (error.errMsg || error.message) || error}`));
+        else reject(new Error(`loadSubpackage('${name}') failed: ${code}`));
       };
-      const timer = setTimeout(() => finish(false, new Error(`timed out after ${this.timeout} ms`)), this.timeout);
+      const timer = setTimeout(() => finish(false, "TIMEOUT"), this.timeout);
       try {
         task = this.runtime.api.loadSubpackage({
           name,
           success: () => finish(true),
-          fail: (error) => finish(false, error),
+          fail: () => finish(false),
         });
         if (task && typeof task.then === "function") {
-          task.then(() => finish(true), (error) => finish(false, error));
+          task.then(() => finish(true), () => finish(false));
         }
-        if (!finished && task && typeof task.onProgressUpdate === "function") {
-          try { task.onProgressUpdate(onProgress); } catch (_) { /* optional */ }
-        }
-      } catch (error) {
-        finish(false, error);
+        try {
+          if (!finished && task && typeof task.onProgressUpdate === "function") task.onProgressUpdate(onProgress);
+        } catch (_) { /* optional */ }
+      } catch (_) {
+        finish(false);
       }
     });
   }

@@ -25,6 +25,16 @@ test("the engine mixer gets a Web Audio context on WeChat and Douyin", async (t)
   }
 });
 
+test("WeChat Web Audio fallback capability uses the same bound factory as the mixer", async (t) => {
+  const host = await makeWorkspace(t).run("wechat", { hostOptions: { extendApi(api) {
+    api.getAudioContext = api.createWebAudioContext;
+    delete api.createWebAudioContext;
+  } } });
+  assert.equal(host.adapter.engineAudio, true);
+  assert.equal(host.engine.audio.available, true);
+  assert.equal(host.state.audioContexts.length, 1);
+});
+
 test("the engine mixer is suspended in the background and resumed in the foreground", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("wechat");
@@ -336,6 +346,102 @@ test("XHR abort, duplicate delivery and reentrant open cannot change the next re
   pending[2].success({ statusCode: 200, header: { value: "duplicate" } });
   assert.equal(xhr.getResponseHeader("value"), "first");
   assert.deepEqual(events, ["load", "loadend"]);
+});
+
+test("a duplicate XHR send cannot replace the task owned by environment teardown", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let started = 0;
+  let aborted = 0;
+  host.api.request = () => { started++; return { abort() { aborted++; } }; };
+  const env = host.environment();
+  const xhr = new env.XMLHttpRequest();
+  xhr.open("POST", "https://example.test");
+  xhr.send();
+  assert.throws(() => xhr.send(), /InvalidStateError/);
+  env.dispose();
+  assert.equal(started, 1);
+  assert.equal(aborted, 1);
+});
+
+test("a rejected socket close reports one error and allows explicit retry", async (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let opened, closed;
+  let calls = 0;
+  host.api.connectSocket = () => ({
+    onOpen(fn) { opened = fn; }, onMessage() {}, onError() {}, onClose(fn) { closed = fn; },
+    close() {
+      if (++calls === 1) return Promise.reject(new Error("private-error"));
+      closed({ code: 1000 });
+    },
+  });
+  const env = host.environment();
+  const socket = new env.WebSocket("wss://example.test");
+  opened();
+  const errors = [];
+  socket.onerror = event => errors.push(event.message);
+  socket.close();
+  await host.settle();
+  assert.deepEqual(errors, ["HOST_ERROR"]);
+  assert.equal(socket.readyState, env.WebSocket.OPEN);
+  socket.close();
+  assert.equal(socket.readyState, env.WebSocket.CLOSED);
+  env.dispose();
+  assert.equal(calls, 2);
+});
+
+test("partial socket setup detaches even the listener that threw, then closes only once", (t) => {
+  const realm = runtimeRealm(t, "wechat");
+  const live = new Map();
+  let closed = 0;
+  const task = { close() { closed++; } };
+  for (const event of ["Open", "Message", "Error", "Close"]) {
+    task["on" + event] = fn => {
+      live.set(event, fn);
+      if (event === "Error") throw new Error("registration failed");
+    };
+    task["off" + event] = fn => {
+      if (live.get(event) === fn) live.delete(event);
+      if (event === "Message") throw new Error("late off failure");
+    };
+  }
+  realm.api.connectSocket = () => task;
+  const env = realm.environment();
+  assert.throws(() => new env.WebSocket("wss://example.test"), /registration failed/);
+  assert.equal(closed, 1);
+  assert.equal(live.size, 0);
+  env.dispose();
+  assert.equal(closed, 1);
+});
+
+test("socket close preserves abnormal outcomes and unbinds exactly the installed listeners", (t) => {
+  const realm = runtimeRealm(t, "wechat");
+  const live = new Map();
+  realm.api.connectSocket = () => {
+    const task = { close() {} };
+    for (const event of ["Open", "Message", "Error", "Close"]) {
+      task["on" + event] = fn => live.set(event, fn);
+      task["off" + event] = fn => { if (live.get(event) === fn) live.delete(event); };
+    }
+    return task;
+  };
+  const env = realm.environment();
+  for (const [native, code, clean, error] of [
+    [{}, 1006, false], [{ code: 1006, wasClean: true }, 1006, false],
+    [{ code: 1000, wasClean: false }, 1000, false], [{ code: 1000 }, 1000, true],
+    [{ code: 1000 }, 1000, false, true], [{ code: 4001, reason: "end", wasClean: true }, 4001, true],
+  ]) {
+    const ws = new env.WebSocket("wss://example.test");
+    const events = [];
+    ws.onclose = event => events.push([event.code, event.wasClean, event.reason]);
+    live.get("Open")();
+    if (error) live.get("Error")({});
+    const finish = live.get("Close");
+    finish(native);
+    finish({ code: 1000 });
+    assert.deepEqual(events, [[code, clean, native.reason || ""]]);
+    assert.equal(live.size, 0);
+  }
+  env.dispose();
 });
 
 test("a closed socket ignores queued host callbacks and repeated close", (t) => {

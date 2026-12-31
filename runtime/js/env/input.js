@@ -188,8 +188,8 @@ class KeyboardBridge {
       } else {
         this._api.hideKeyboard({});
       }
-    } catch (error) {
-      this._logger.warn("the host keyboard call failed:", error && error.message);
+    } catch (_) {
+      this._logger.warn("the host keyboard call failed: HOST_ERROR");
     }
   }
 

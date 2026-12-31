@@ -81,8 +81,12 @@ export function registerWechat(methods, { platform, api }) {
       },
 
       call(args, send) {
-        const project = (value) => typed(entry.result, entry.projection === "rejection"
-          ? { reason: rejectionReason(value && value.reason) } : value, false, entry.name);
+        const project = (value) => {
+          const result = typed(entry.result, entry.projection === "rejection"
+            ? { reason: rejectionReason(value && value.reason) } : value, false, entry.name);
+          if (entry.name === "login" && (!result.code || !result.code.trim())) throw new Error("Missing login code");
+          return result;
+        };
         const input = typed(entry.args, args, true);
         const parameters = entry.form === "positional" ? entry.parameters.map((name) => input[name]) : [];
         if (entry.op === "query") return project(api[entry.name](...parameters));

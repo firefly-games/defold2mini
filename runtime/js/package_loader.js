@@ -131,14 +131,14 @@ export class PackageLoader {
       const listeners = this._listeners.get(name);
       if (listeners) for (const send of listeners) send(progress);
     };
-    const finish = (ok, value) => {
+    const finish = (ok, value, code = "HOST_ERROR") => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       this._pending.delete(key);
-      if (nativeTask && typeof nativeTask.offProgressUpdate === "function") {
-        try { nativeTask.offProgressUpdate(onProgress); } catch (_) { /* older host */ }
-      }
+      try {
+        if (nativeTask && typeof nativeTask.offProgressUpdate === "function") nativeTask.offProgressUpdate(onProgress);
+      } catch (_) { /* progress is already inert */ }
       if (ok) {
         completed.add(name);
         this._downloaded.add(name);
@@ -147,7 +147,7 @@ export class PackageLoader {
         name,
         durationMs: this._trace.now() - started,
         ...(progress ? { bytesWritten: progress.totalBytesWritten } : {}),
-        ...(!ok ? { error: String(value && (value.errMsg || value.message) || value) } : {}),
+        ...(!ok ? { error: code } : {}),
       });
       for (const callbacksForCall of callbacks) (ok ? callbacksForCall.success : callbacksForCall.fail)(value);
       callbacks.clear();
@@ -156,7 +156,7 @@ export class PackageLoader {
     let timer;
     const startNative = () => {
       if (settled) return;
-      timer = setTimeout(() => finish(false, new Error(method + " timed out")), this._timeout);
+      timer = setTimeout(() => finish(false, new Error(method + " timed out"), "TIMEOUT"), this._timeout);
       try {
         nativeTask = this._api[method]({
           name,
@@ -167,9 +167,9 @@ export class PackageLoader {
         if (nativeTask && typeof nativeTask.then === "function") {
           nativeTask.then((value) => finish(true, value), (error) => finish(false, error));
         }
-        if (!settled && nativeTask && typeof nativeTask.onProgressUpdate === "function") {
-          try { nativeTask.onProgressUpdate(onProgress); } catch (_) { /* progress is optional */ }
-        }
+        try {
+          if (!settled && nativeTask && typeof nativeTask.onProgressUpdate === "function") nativeTask.onProgressUpdate(onProgress);
+        } catch (_) { /* progress is optional */ }
       } catch (error) {
         finish(false, error);
       }

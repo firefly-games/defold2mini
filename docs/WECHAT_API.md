@@ -28,7 +28,11 @@ Lua 使用 snake_case，参数和结果字段保留官方拼写。普通查询�
 
 所有可跨 JSON bridge 的微信原生接口统一注册为 wx.*，Lua 包装只调用生成服务。微信不再注册 account.login/check_session、ui.*、system.info/safe_area/menu_rect/exit/restart 或 club.data 的旧转发服务；抖音和 TikTok 保留自身实现。注册表拒绝同名覆盖，不提供旧名称兼容别名。
 
-login 采用官方 {timeout?} 参数并返回 {code}，不再接受 mode 或添加 loggedIn。check_session 成功返回空对象，不再添加 valid，失败按 err 处理。微信宿主绑定名称也从全部官方成员生成。业务层仅保留 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重/核实、广告结算与受组件所有权约束的 SDK Object，以及 lifecycle.* 和 diagnostics.*；这些能力不生成伪原生 wx 别名。空的 registerProject 已移除，project.js 只保留 legacyKeys 迁移配置。
+login 采用官方 {timeout?} 参数并返回 {code}，缺少 code、类型错误或仅有空白时回调收到 HOST_ERROR。check_session 成功返回空对象，失败按 err 处理。
+
+构建工具保留全部官方声明的覆盖清单。首次使用 SDK 时，运行时只为已生成的 wx.* 方法及其配对退订方法绑定宿主函数。可选方法不可读或缺少配对退订时，该服务不可用。
+
+业务层单独管理 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重与核实、广告结算、组件持有的 SDK Object、lifecycle.* 和 diagnostics.*。这些能力不生成 wx 别名。project.js 只保留 legacyKeys 迁移配置。
 
 ## 声明边界与人工验证
 

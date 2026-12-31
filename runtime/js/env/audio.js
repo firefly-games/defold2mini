@@ -11,8 +11,8 @@ function createNativeContext(api, logger) {
   try {
     if (typeof api.createWebAudioContext === "function") return api.createWebAudioContext();
     if (typeof api.getAudioContext === "function") return api.getAudioContext();
-  } catch (error) {
-    logger.warn("the host Web Audio context could not be created:", error && error.message);
+  } catch (_) {
+    logger.warn("the host Web Audio context could not be created: HOST_ERROR");
   }
   return null;
 }

@@ -44,6 +44,38 @@ async function start(ws, extendApi) {
   };
 }
 
+test("main with game packages requires loadSubpackage before allocating the environment", async (t) => {
+  const host = project(t, "main").host("wechat", { extendApi(api) { delete api.loadSubpackage; } });
+  await assert.rejects(host.require("game.js").default, /Missing host method loadSubpackage/);
+  assert.equal(host.count("createCanvas"), 0);
+  assert.equal(host.state.hideHandlers.length, 0);
+  assert.equal(host.count("fs.readFileSync"), 0);
+});
+
+test("an inaccessible progress cleanup property cannot swallow package completion", async (t) => {
+  let complete;
+  const { request, poll } = await start(project(t, "main"), (api) => {
+    api.loadSubpackage = ({ success }) => {
+      complete = success;
+      return { get offProgressUpdate() { throw new Error("unavailable"); } };
+    };
+  });
+  assert.ok(request("package.load").ok);
+  complete();
+  assert.equal(poll()[0].data.name, "next");
+});
+
+test("business subpackage logs report the failure without inspecting native errors", async (t) => {
+  const { host, request, poll } = await start(project(t, "main"), (api) => {
+    api.loadSubpackage = ({ fail }) => fail({ errMsg: "private-content-url" });
+  });
+  assert.ok(request("package.load").ok);
+  assert.equal(poll()[0].error.code, "HOST_ERROR");
+  const trace = host.logs.find(({ line }) => line.includes("load_subpackage_failed")).line;
+  assert.doesNotMatch(trace, /private-content-url/);
+  assert.match(trace, /HOST_ERROR/);
+});
+
 for (const layout of ["engine-subpackage", "main"]) {
   test(`M4 ${layout}: no playable signal, declared ZIP stages once and releases by name`, async (t) => {
     const { host, engine, request, poll, release } = await start(project(t, layout));

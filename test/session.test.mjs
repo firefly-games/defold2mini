@@ -57,6 +57,47 @@ for (const [platform, bootLayout] of [...PLATFORMS.map((p) => [p, "engine-subpac
   });
 }
 
+test("plain main leaves unused and service-only WeChat properties alone until first bridge use", async (t) => {
+  const reads = [];
+  const host = candidate(t, "wechat", { bootLayout: "main" }).host({ extendApi(api) {
+    for (const name of ["loadSubpackage", "createCamera", "login", "createCustomAd", "createSplashAd"]) {
+      Object.defineProperty(api, name, { get() { reads.push(name); throw new Error("unavailable"); } });
+    }
+  } });
+  const engine = await launch(host);
+  assert.deepEqual(reads, []);
+  engine.luaRun('"defold-minigame:probe"');
+  const call = (op, method) => JSON.parse(engine.luaRun(JSON.stringify({
+    v: 2, op, method, args: {}, ...(op === "request" ? { id: 1 } : {}),
+  })));
+  assert.ok(call("query", "runtime.info").ok);
+  assert.equal(call("request", "wx.login").error.code, "UNSUPPORTED");
+  assert.equal(call("command", "ads.custom.create").error.code, "UNSUPPORTED");
+  assert.deepEqual(reads.sort(), ["createCustomAd", "login"]);
+});
+
+test("a required host getter is read once and bound to its owner", async (t) => {
+  let reads = 0;
+  const instance = candidate(t, "wechat").host({ extendApi(api) {
+    const create = api.createCanvas;
+    Object.defineProperty(api, "createCanvas", { get() {
+      if (++reads > 1) throw new Error("second read");
+      return function() { assert.equal(this, api); return create.call(this); };
+    } });
+  } });
+  await launch(instance);
+  assert.equal(reads, 1);
+});
+
+test("startup logging never forwards the native error text", async (t) => {
+  const instance = candidate(t, "wechat").host({ extendApi(api) {
+    api.createCanvas = () => { throw new Error("private-canvas-data"); };
+  } });
+  await assert.rejects(instance.require("game.js").default);
+  assert.doesNotMatch(instance.errors().join(" "), /private-canvas-data/);
+  assert.match(instance.errors().join(" "), /STARTUP_FAILED/);
+});
+
 test("session: reject incompatible loader", (t) => {
   assert.throws(() => candidate(t, "wechat", {}, { defoldVersion: "1.14.0" }), /1.14.2/);
 });
@@ -127,7 +168,7 @@ test("session: late package success cannot start an expired session", async (t) 
   const host = candidate(t, "wechat", { startTimeoutMs: 40 }).host({
     extendApi(api) { api.loadSubpackage = ({ success }) => { complete = success; }; },
   });
-  await assert.rejects(host.require("game.js").default, /timed out/);
+  await assert.rejects(host.require("game.js").default, /TIMEOUT/);
   complete();
   await host.settle();
   assert.equal(host.count("wasm.instantiate"), 0);

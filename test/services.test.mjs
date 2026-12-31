@@ -86,7 +86,7 @@ for (const platform of PLATFORMS) {
       assert.equal(client.request("account.login", { mode: "silent" }).error.code, "UNSUPPORTED");
       assert.equal(client.request("wx.login", { mode: "silent" }).error.code, "INVALID_ARGUMENT");
       assert.ok(client.request("wx.login").ok);
-      assert.deepEqual(client.poll()[0].data, {});
+      assert.equal(client.poll()[0].error.code, "HOST_ERROR");
       assert.ok(client.request("wx.login").ok);
       assert.deepEqual(client.poll()[0].data, { code: "valid" });
       assert.deepEqual(options, [undefined, undefined]);

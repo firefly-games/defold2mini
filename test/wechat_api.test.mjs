@@ -8,7 +8,7 @@ import { makeWorkspace } from "./helpers/workspace.mjs";
 import { installWechatFixture } from "./helpers/wechat_fixture.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { createTransport } from "../runtime/js/transport.js";
-import { WECHAT_APIS, WECHAT_TYPES, WECHAT_NATIVE_METHODS } from "../runtime/js/wechat_generated.js";
+import { WECHAT_APIS, WECHAT_TYPES } from "../runtime/js/wechat_generated.js";
 
 async function client(t, { platform = "wechat", extend } = {}) {
   const ws = makeWorkspace(t);
@@ -33,9 +33,8 @@ test("WeChat generation is current, pins the official source, and refuses unknow
   for (const [file, content] of renderWechatFiles()) {
     assert.equal(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), content, file);
   }
-  const { entries, inventory, nativeNames, officialApiCount } = collectWechatApi();
+  const { entries, inventory, officialApiCount } = collectWechatApi();
   assert.equal(officialApiCount, 387);
-  assert.equal(nativeNames.length, officialApiCount);
   assert.ok(entries.every((entry) => entry.provider === "generated" && entry.service === "wx." + entry.name));
   assert.equal(inventory.length, officialApiCount);
   assert.equal(new Set(inventory.map((entry) => entry.name)).size, officialApiCount);
@@ -67,7 +66,8 @@ test("WeChat codegen fails closed when official signatures become unsupported", 
 
 test("generated runtime data is compact and excludes documentation metadata", () => {
   const source = readFileSync(new URL("../runtime/js/wechat_generated.js", import.meta.url), "utf8");
-  const pretty = JSON.stringify(WECHAT_NATIVE_METHODS, null, 2) + JSON.stringify(WECHAT_TYPES, null, 2) + JSON.stringify(WECHAT_APIS, null, 2);
+  const pretty = JSON.stringify(WECHAT_TYPES, null, 2) + JSON.stringify(WECHAT_APIS, null, 2);
+  assert.doesNotMatch(source, /WECHAT_NATIVE_METHODS|createCamera/);
   assert.ok(Buffer.byteLength(source) < Buffer.byteLength(pretty) * 0.65);
   assert.ok(WECHAT_TYPES.length > 0);
   for (const entry of WECHAT_APIS) {
@@ -139,6 +139,21 @@ test("login uses the generated official options and code result without legacy m
   assert.deepEqual(timeouts, [1000]);
   assert.equal(c.call("request", "account.login", { mode: "silent" }).error.code, "UNSUPPORTED");
   assert.equal(c.call("request", "wx.login", { mode: "silent" }).error.code, "INVALID_ARGUMENT");
+});
+
+test("login requires a nonblank code on callback and Promise success", async (t) => {
+  let result;
+  const c = await client(t, { extend(api) {
+    api.login = ({ success }) => {
+      if (!result) success({});
+      return Promise.resolve(result);
+    };
+  } });
+  for (result of [null, {}, { code: "" }, { code: "   " }, { code: 42 }]) {
+    assert.ok(c.call("request", "wx.login").ok);
+    await c.host.settle();
+    assert.deepEqual(c.poll().map(item => item.error?.code), ["HOST_ERROR"]);
+  }
 });
 
 test("WeChat generation keeps domain ownership boundaries and forbids service aliases", () => {

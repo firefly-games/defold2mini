@@ -42,6 +42,7 @@ function options(source) {
  * @returns {Map<string, import("./transport").SessionService>} Named services with their validation and cleanup.
  */
 export function sessionMethods(runtime, adapter, database, markPlayable, config, diagnostics) {
+  runtime.bindServices();
   const { api, lifecycle } = runtime;
   const listeners = new Set();
   const current = () => ({

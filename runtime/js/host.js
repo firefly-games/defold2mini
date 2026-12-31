@@ -1,4 +1,47 @@
-import { WECHAT_NATIVE_METHODS } from "./wechat_generated";
+import { WECHAT_APIS } from "./wechat_generated";
+
+const ENGINE_METHODS = [
+  "createCanvas", "createImage", "getFileSystemManager", "getPerformance", "getLaunchOptionsSync",
+  "getWindowInfo", "getSystemInfoSync", "getDeviceInfo", "request", "connectSocket",
+  "getStorageSync", "setStorageSync", "removeStorageSync", "showLoading", "hideLoading",
+  "createWebAudioContext", "getAudioContext", "showKeyboard", "hideKeyboard",
+];
+const SERVICE_METHODS = [
+  "shareAppMessage", "createRewardedVideoAd", "createBannerAd", "createCustomAd",
+  "createInterstitialAd", "createInnerAudioContext",
+];
+const TT_METHODS = [
+  "login", "checkSession", "showToast", "hideToast", "showModal", "vibrateLong", "vibrateShort",
+  "setClipboardData", "getClipboardData", "setKeepScreenOn", "getMenuButtonBoundingClientRect",
+  "exitMiniProgram", "restartMiniProgram", "createSplashAd",
+];
+
+// Optional properties can be throwing accessors on older hosts. Test and bind the same value.
+function bindMethod(host, api, name) {
+  if (Object.prototype.hasOwnProperty.call(api, name)) return;
+  try {
+    const method = host[name];
+    api[name] = typeof method === "function" ? method.bind(host) : undefined;
+  } catch (_) {
+    api[name] = undefined;
+  }
+}
+
+function bindServices(host, api, target) {
+  const names = target === "tiktok" ? ["onCopyUrl", "offCopyUrl", "pay"] : ["onShareAppMessage", "offShareAppMessage"];
+  if (target === "wechat") {
+    names.push("requestMidasPayment", "createGameClubButton", "createPageManager");
+    for (const { name, off } of WECHAT_APIS) {
+      bindMethod(host, api, name);
+      if (off) bindMethod(host, api, off);
+    }
+  } else {
+    names.push(...TT_METHODS);
+    if (target === "douyin") names.push("requestGamePayment");
+  }
+  for (const name of SERVICE_METHODS) bindMethod(host, api, name);
+  for (const name of names) bindMethod(host, api, name);
+}
 
 function validate(target, config) {
   if (config.diagnostics !== undefined && typeof config.diagnostics !== "boolean") {
@@ -90,43 +133,40 @@ export function preflight(target, config, scope, boot) {
       (config.wasm.candidates[0].endsWith(".br") || !standard || typeof standard.instantiate !== "function")) {
     throw new Error("Unavailable WASM loader");
   }
-  const has = (name) => typeof host[name] === "function";
+  const api = Object.create(null);
+  for (const name of ENGINE_METHODS) bindMethod(host, api, name);
+  try { api.env = host.env; } catch (_) { /* storage falls back to memory */ }
+  if (config.subpackages.length && target === "wechat") bindMethod(host, api, "preDownloadSubpackage");
+  const has = (name) => typeof api[name] === "function";
   const required = ["createCanvas", "getFileSystemManager", "onShow", "onHide", "onTouchStart", "onTouchMove", "onTouchEnd"];
-  if (config.engineSubpackage) required.push("loadSubpackage");
+  if (config.engineSubpackage || config.subpackages.length) required.push("loadSubpackage");
   if (!has("getWindowInfo")) required.push("getSystemInfoSync");
-  for (const name of required) if (!has(name)) throw new Error("Missing host method " + name);
-  const fs = host.getFileSystemManager();
+  for (const name of required) {
+    bindMethod(host, api, name);
+    if (!has(name)) throw new Error("Missing host method " + name);
+  }
+  const fs = api.getFileSystemManager();
   if (!fs || typeof fs.readFileSync !== "function") throw new Error("Missing package reader");
 
   // Bind native methods to their actual receiver. Invalidate handlers even on hosts without off*.
-  const api = { env: host.env };
   const cleanup = [];
   let active = true;
-  const nativeMethods = target === "wechat" ? WECHAT_NATIVE_METHODS : [
-    "login", "shareAppMessage", "onShareAppMessage", "offShareAppMessage", "onCopyUrl", "offCopyUrl",
-    "showToast", "hideToast", "showModal", "vibrateLong", "vibrateShort", "setClipboardData", "getClipboardData",
-    "setKeepScreenOn", "getMenuButtonBoundingClientRect", "exitMiniProgram", "restartMiniProgram",
-    "createRewardedVideoAd", "createBannerAd", "createCustomAd", "createSplashAd", "createInterstitialAd",
-    "createInnerAudioContext", "createGameClubButton", "createPageManager", "getGameClubData",
-    "requestMidasPayment", "requestGamePayment", "pay", "checkSession", "createCanvas", "createImage", "getPerformance", "request", "connectSocket",
-    "getStorageSync", "setStorageSync", "removeStorageSync", "showLoading", "hideLoading", "loadSubpackage", "preDownloadSubpackage",
-    "createWebAudioContext", "getAudioContext", "showKeyboard", "hideKeyboard", "updateKeyboard"];
-  for (const name of new Set(nativeMethods)) {
-    if (has(name)) api[name] = host[name].bind(host);
-  }
   for (const event of ["Show", "Hide", "TouchStart", "TouchMove", "TouchEnd", "TouchCancel", "WindowResize",
     "AudioInterruptionBegin", "AudioInterruptionEnd", "KeyboardInput", "KeyboardConfirm", "KeyboardComplete"]) {
     const on = "on" + event;
     const off = "off" + event;
+    bindMethod(host, api, on);
     if (!has(on)) continue;
+    bindMethod(host, api, off);
+    const register = api[on];
     api[on] = (fn) => {
       const handler = (...args) => { if (active) fn(...args); };
-      cleanup.push(() => { if (has(off)) host[off](handler); });
-      host[on](handler);
+      if (has(off)) cleanup.push(() => api[off](handler));
+      register(handler);
     };
   }
   const info = (name) => {
-    try { return has(name) ? host[name]() : {}; } catch (_) { return {}; }
+    try { return has(name) ? api[name]() : {}; } catch (_) { return {}; }
   };
   const animationHost = [global, scope].find((candidate) =>
     typeof candidate.requestAnimationFrame === "function" && typeof candidate.cancelAnimationFrame === "function");
@@ -134,6 +174,7 @@ export function preflight(target, config, scope, boot) {
   const lifecycle = { launch, latest: launch, visible: true, version: 0 };
   return {
     api, fs, global, animationHost, lifecycle, platform: target,
+    bindServices: () => bindServices(host, api, target),
     capabilities: {
       loading: has("showLoading") && has("hideLoading"),
       keyboard: has("showKeyboard") && has("hideKeyboard") && has("onKeyboardInput"),

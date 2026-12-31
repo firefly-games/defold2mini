@@ -10,7 +10,7 @@ function luaValue(value) {
 }
 
 /** Compact runtime-only metadata and structurally intern schemas, keeping the legal notice intact. */
-export function renderRuntime(entries, nativeNames, banner, license) {
+export function renderRuntime(entries, banner, license) {
   const types = [];
   const ids = new Map();
   const intern = (schema) => {
@@ -35,7 +35,7 @@ export function renderRuntime(entries, nativeNames, banner, license) {
     ...(entry.parameters ? { parameters: entry.parameters } : {}), ...(entry.off ? { off: entry.off } : {}),
     ...(entry.failure ? { failure: entry.failure } : {}), ...(entry.projection ? { projection: entry.projection } : {}), args: intern(entry.args), result: intern(entry.result),
   }));
-  return `// ${banner}\n${license}\nexport const WECHAT_NATIVE_METHODS=${JSON.stringify(nativeNames.join(" "))}.split(" ");\nexport const WECHAT_TYPES=${JSON.stringify(types)};\nexport const WECHAT_APIS=${JSON.stringify(runtime)};\n`;
+  return `// ${banner}\n${license}\nexport const WECHAT_TYPES=${JSON.stringify(types)};\nexport const WECHAT_APIS=${JSON.stringify(runtime)};\n`;
 }
 
 function luaFunction(entry) {
@@ -123,7 +123,9 @@ export function renderDocumentation({ entries, inventory, officialApiCount, vers
     "Lua 使用 snake_case，参数和结果字段保留官方拼写。普通查询的有参形式是具名表，例如 wx.some_query({ key = value })。异步接口使用 (self, args, callback)。事件使用 (self, callback)，对应 off_xxx(self, id) 仅停止当前组件通过配对 on_xxx 获得的订阅。传入其他活动请求或事件的编号会被拒绝。重复停止安全。组件仍转发 sdk.on_message 并在 final 调用 sdk.detach，一个 VM 只放一个 pump。", "",
     "## 只保留一份处理器", "",
     "所有可跨 JSON bridge 的微信原生接口统一注册为 wx.*，Lua 包装只调用生成服务。微信不再注册 account.login/check_session、ui.*、system.info/safe_area/menu_rect/exit/restart 或 club.data 的旧转发服务；抖音和 TikTok 保留自身实现。注册表拒绝同名覆盖，不提供旧名称兼容别名。", "",
-    "login 采用官方 {timeout?} 参数并返回 {code}，不再接受 mode 或添加 loggedIn。check_session 成功返回空对象，不再添加 valid，失败按 err 处理。微信宿主绑定名称也从全部官方成员生成。业务层仅保留 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重/核实、广告结算与受组件所有权约束的 SDK Object，以及 lifecycle.* 和 diagnostics.*；这些能力不生成伪原生 wx 别名。空的 registerProject 已移除，project.js 只保留 legacyKeys 迁移配置。", "",
+    "login 采用官方 {timeout?} 参数并返回 {code}，缺少 code、类型错误或仅有空白时回调收到 HOST_ERROR。check_session 成功返回空对象，失败按 err 处理。", "",
+    "构建工具保留全部官方声明的覆盖清单。首次使用 SDK 时，运行时只为已生成的 wx.* 方法及其配对退订方法绑定宿主函数。可选方法不可读或缺少配对退订时，该服务不可用。", "",
+    "业务层单独管理 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重与核实、广告结算、组件持有的 SDK Object、lifecycle.* 和 diagnostics.*。这些能力不生成 wx 别名。project.js 只保留 legacyKeys 迁移配置。", "",
     "## 声明边界与人工验证", "",
     "文件系统、Task、二进制、同步返回值回调、无类型 any、空值及递归形状不能直接成为 JSON 透传。需要专门适配的接口全部列在下表，并非遗漏。getSetting/openSetting 的 SubscriptionsSetting.itemSettings 仍是 IAnyObject，本轮只省略该字段而不自动放宽类型。输入检查必填和已声明字段；结果只复制实际存在的已声明 JSON 字段，不转发 errMsg/errno 或未知字段。", "",
     "requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban。onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果显式剔除 errMsg/errno。微信开发者工具在基础库 3.18.1 下返回数字型 getDeviceInfo.memorySize，桥接层仅将该字段的有限数字转换为声明约定的字符串。", "",

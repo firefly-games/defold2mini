@@ -3,5 +3,5 @@ import boot from "./js/defold_engine";
 import { start } from "./js/bootstrap";
 
 const ready = start("{{PLATFORM}}", config, globalThis, boot);
-ready.catch((error) => console.error("[DefoldMiniGame] startup failed", error));
+ready.catch(() => console.error("[DefoldMiniGame] STARTUP_FAILED"));
 export default ready;

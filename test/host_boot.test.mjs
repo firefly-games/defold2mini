@@ -11,7 +11,7 @@ test("a subpackage that never calls back stops with a timeout and clears loading
   const workspace = makeWorkspace(t);
   workspace.export("wechat", { startTimeoutMs: 35 });
   const host = workspace.host("wechat", { extendApi(api) { api.loadSubpackage = () => ({}); } });
-  await assert.rejects(host.start(), /loadSubpackage\('engine'\) failed: timed out/);
+  await assert.rejects(host.start(), /loadSubpackage\('engine'\) failed: TIMEOUT/);
   assert.equal(host.state.loading.at(-1).shown, false);
   assert.equal(host.loader, undefined);
 });
@@ -172,11 +172,12 @@ test("TikTok boots although GameGlobal is not the global object", async (t) => {
   }
 });
 
-test("a failed subpackage download fails the start with the host's message", async (t) => {
+test("a failed engine download reports a stable code without leaking the host message", async (t) => {
   const workspace = makeWorkspace(t);
   workspace.export("wechat");
   const host = workspace.host("wechat", { failSubpackage: true });
-  await assert.rejects(host.start(), /loadSubpackage\('engine'\) failed: loadSubpackage:fail module not found/);
+  await assert.rejects(host.start(), /loadSubpackage\('engine'\) failed: HOST_ERROR/);
+  assert.doesNotMatch(JSON.stringify(host.logs), /module not found/);
   assert.equal(host.loader, undefined);
   assert.equal(host.state.loading.at(-1).shown, false);
   assert.equal(host.engine, undefined);

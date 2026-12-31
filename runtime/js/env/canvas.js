@@ -115,8 +115,8 @@ class CanvasHost {
     let context = null;
     try {
       context = this._nativeGetContext(type, attributes);
-    } catch (error) {
-      this._logger.warn(`getContext('${type}') threw:`, error && error.message);
+    } catch (_) {
+      this._logger.warn(`getContext('${type}') failed: HOST_ERROR`);
     }
     if (context) this._contextCache.set(type, context);
     return context || null;
