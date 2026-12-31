@@ -7,6 +7,22 @@ import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 const root = new URL("../example/", import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), "utf8");
 
+test("the SDK shares one delivery module and only the transport crosses the JSON bridge", () => {
+  const graph = {
+    sdk: ["delivery", "objects", "transport"],
+    "internal/objects": ["delivery", "transport"],
+    "internal/delivery": ["content_mount", "transport"],
+    "internal/content_mount": [],
+    "internal/transport": [],
+  };
+  for (const [file, dependencies] of Object.entries(graph)) {
+    const source = read("../minigame/" + file + ".lua");
+    const imports = [...source.matchAll(/require "minigame\.([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(imports.sort(), dependencies.map((name) => "internal." + name), file);
+    if (file !== "internal/transport") assert.doesNotMatch(source, /html5\.run|json\.(encode|decode)/, file);
+  }
+});
+
 // Check the shipped integration fixture's direct component bindings before invoking Bob.
 function check(collection, scripts) {
   const pumps = collection.match(/prototype:\s*"\/minigame\/pump\.go"/g) || [];

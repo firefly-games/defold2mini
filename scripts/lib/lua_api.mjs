@@ -4,7 +4,7 @@
  * Lua source stays the single place where a function is described.
  */
 
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { readText } from "../../src/core/fs.mjs";
 import { REPO_ROOT } from "../../src/core/meta.mjs";
@@ -16,6 +16,10 @@ const SECTION_RULE = /^-- -{20,}$/;
  */
 export function readLuaApi(path = join(REPO_ROOT, "minigame", "sdk.lua")) {
   const lines = readText(path).split("\n");
+  const entryLines = lines.length;
+  if (basename(path) === "sdk.lua") {
+    lines.push(...readText(join(dirname(path), "internal", "objects.lua")).split("\n"));
+  }
   const groups = [{ title: "Setup", functions: [] }];
   const methods = [];
   let comment = [];
@@ -36,7 +40,7 @@ export function readLuaApi(path = join(REPO_ROOT, "minigame", "sdk.lua")) {
       comment.push(line.replace(/^--\s?/, ""));
       continue;
     }
-    const publicFunction = /^function M\.([a-z_]+)\((.*)\)$/.exec(line);
+    const publicFunction = index < entryLines && /^function M\.([a-z_]+)\((.*)\)$/.exec(line);
     const method = /^function Object:([a-z_]+)\((.*)\)$/.exec(line);
     if (publicFunction || method) {
       const [, name, parameters] = publicFunction || method;

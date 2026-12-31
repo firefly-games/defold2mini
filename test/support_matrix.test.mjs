@@ -51,7 +51,8 @@ test("both sides of the Lua bridge speak the ABI in the matrix", () => {
   assert.ok(Number.isInteger(matrix.bridgeAbi) && matrix.bridgeAbi >= 1);
   assert.ok(platformRuntime.includes(`config.bridgeAbi !== ${matrix.bridgeAbi}`));
   assert.ok(read("runtime/js/transport.js").includes(`"abi":${matrix.bridgeAbi}}`));
-  assert.ok(lua.includes(`ABI = ${matrix.bridgeAbi} }`));
+  assert.ok(lua.includes("ABI = transport.ABI"));
+  assert.ok(read("minigame/internal/transport.lua").includes(`ABI = ${matrix.bridgeAbi},`));
 });
 
 test("the runtime and manifest schemas match the matrix", () => {

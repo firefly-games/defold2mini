@@ -63,7 +63,8 @@ async function verify({ bob, java, ref }) {
     });
     await execa(java, args, { cwd: root, stdio: "inherit" });
     if (downloads === 0) throw new Error("Bob did not request the library ZIP");
-    for (const resource of ["sdk.luac", "content_mount.luac", "pump.scriptc", "pump.goc"]) {
+    for (const resource of ["sdk.luac", "internal/content_mount.luac", "internal/delivery.luac",
+      "internal/objects.luac", "internal/transport.luac", "pump.scriptc", "pump.goc"]) {
       if (!isFile(join(root, "build", "default", "minigame", resource))) {
         throw new Error("the consumer project did not compile SDK resource " + resource);
       }
