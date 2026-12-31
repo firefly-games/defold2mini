@@ -55,6 +55,10 @@ export function registerTransactions(methods, { api, platform }) {
   let cleanup;
   const singleUse = typeof WeakSet === "function" ? new WeakSet() : null;
 
+  function needsReplacement() {
+    return (onClose && !ad.offClose) || (onError && !ad.offError);
+  }
+
   function finish(attempt, data, code) {
     if (active !== attempt) return;
     active = null;
@@ -96,8 +100,7 @@ export function registerTransactions(methods, { api, platform }) {
     if (!matches(args, { adUnitId: nonempty })) return INVALID;
     if (active) return "BUSY";
     if (ad && unit !== args.adUnitId && platform === "douyin") return "UNSUPPORTED";
-    // A singleton with a permanent listener cannot attribute a late close to a show.
-    if (onClose && !ad.offClose && (platform === "douyin" || !singleUse || !ad.destroy)) return "UNSUPPORTED";
+    if (needsReplacement() && (platform === "douyin" || !singleUse || !ad.destroy)) return "UNSUPPORTED";
   }
 
   function load(attempt) {
@@ -112,16 +115,16 @@ export function registerTransactions(methods, { api, platform }) {
       return finish(attempt, null, "UNSUPPORTED");
     }
     if (onClose) ad.offClose(onClose);
-    if (!ad.offClose && singleUse) singleUse.add(ad);
+    if (singleUse && (!ad.offClose || (ad.onError && !ad.offError))) singleUse.add(ad);
     onClose = (result) => {
       if (attempt.showing) finish(attempt, { completed: !!result && result.isEnded === true });
     };
     ad.onClose(onClose);
-    if (ad.onError && (!onError || ad.offError)) {
+    if (ad.onError) {
       if (onError) ad.offError(onError);
       const error = () => {
         // An error alone does not prove native presentation has ended.
-        if (error === onError && active && active.showing && active.send) active.send(null, "HOST_ERROR");
+        if (active === attempt && attempt.showing && attempt.send) attempt.send(null, "HOST_ERROR");
       };
       onError = error;
       ad.onError(error);
@@ -156,7 +159,7 @@ export function registerTransactions(methods, { api, platform }) {
       if (active === attempt && attempt.send) attempt.send(null, "TIMEOUT");
     }, action === load ? 30000 : 120000);
     try {
-      const replace = retiring || (ad && unit !== adUnitId) || (onClose && !ad.offClose);
+      const replace = retiring || (ad && unit !== adUnitId) || needsReplacement();
       const task = replace && releaseAd();
       if (task) task.then(begin, failed);
       else begin();

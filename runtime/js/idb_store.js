@@ -244,7 +244,10 @@ function createStorageBackend(api, prefix) {
       // dropped; orphaned blobs are unreachable and overwritten on reuse.
       const key = indexKey(dbKey);
       const current = api.getStorageSync(key);
-      if (current !== "" && current !== undefined) api.removeStorageSync(key);
+      if (current === "" || current === undefined) return;
+      api.removeStorageSync(key);
+      const remaining = api.getStorageSync(key);
+      if (remaining !== "" && remaining !== undefined) throw new Error("Storage index was not removed");
     },
   };
 }

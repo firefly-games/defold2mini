@@ -401,11 +401,14 @@ test("async destruction completes independently of its observers and scene lifet
   const ws = makeWorkspace(t);
   let jobs = [];
   let attempts = 0;
+  const byPhase = {};
   const host = await ws.run("wechat", { hostOptions: { extendApi(api) {
     api.createCustomAd = options => ({
       destroy() {
         attempts++;
-        if (options.adUnitId === "throw") throw new Error("native cleanup refused");
+        const phase = options.adUnitId;
+        byPhase[phase] = (byPhase[phase] || 0) + 1;
+        if (phase === "throw" || phase === "unknown") throw new Error("native cleanup refused");
         return new Promise((resolve, reject) => jobs.push({ resolve, reject }));
       },
     });
@@ -423,6 +426,7 @@ test("async destruction completes independently of its observers and scene lifet
     },
   });
   assertAllPassed(results, 10);
-  assert.equal(attempts, 26, "detach cannot retry a destroy with an unknown outcome");
+  assert.deepEqual(byPhase, { test: 24, throw: 2, queued: 2, posted: 2, delivered: 2, unknown: 1 });
+  assert.equal(attempts, 33);
   assert.equal(jobs.length, 0);
 });

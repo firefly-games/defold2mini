@@ -198,8 +198,15 @@ local function stop_delivery(id)
         if not ok then return false, sdk_error(code) end
         return true
     end
-    if not needs_host_stop then return true end
-    local _, err = call_bridge("stop", id)
+    local err
+    if needs_host_stop then
+        local _
+        _, err = call_bridge("stop", id)
+    end
+    local object = entry.release
+    if object and object.release_id == id then
+        command(object.name .. ".release", { ref = object.ref, abandoned = true })
+    end
     return err == nil, err
 end
 
@@ -277,11 +284,15 @@ local function release_resource(object, owner, callback)
     local ok, err
     if callback then
         ok, err = start_async_call(owner, "request", object.name .. ".release_result", { ref = object.ref }, callback)
+    elseif not owner and object.releasing then
+        ok, err = command(object.name .. ".release", { ref = object.ref, abandoned = true })
     else
         ok, err = command(object.name .. ".release", { ref = object.ref })
     end
     -- A refused request has no effects. A lost reply may follow a native destroy.
     if not ok and owner and err.code ~= "OUTCOME_UNKNOWN" then return false, err end
+    object.release_id = callback and ok or nil
+    if object.release_id then pending[object.release_id].release = object end
     object.releasing = true
     for id, entry in pairs(pending) do
         if entry.resource == object then stop_delivery(id) end
@@ -552,6 +563,11 @@ function M.on_message(self, message_id, message, sender)
     if not entry or entry.owner ~= self.__minigame_instance or entry.url ~= msg.url() then return true end
     discard_ticket(message.ticket)
     if item.kind ~= "event" then pending[item.id] = nil end
+    local object = entry.release
+    if object and object.release_id == item.id and item.error and item.error.code == "HOST_ERROR" then
+        -- Keep only failed handles for detach. A retry issued inside the callback supersedes this one.
+        resources[object.ref] = object
+    end
     if entry.content and item.ok and not content.is_ready(entry.content, entry.owner) then
         content.release(entry.content, entry.owner)
         item.data, item.error = nil, sdk_error("MOUNT_UNKNOWN")

@@ -163,6 +163,26 @@ test("a singleton without offClose refuses ambiguous subsequent shows", async (t
   assert.deepEqual(client.poll(), []);
 });
 
+test("an unremovable rewarded error listener cannot fail the next show", async (t) => {
+  const errors = [];
+  const closes = [];
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => ({
+      onClose(fn) { closes.push(fn); }, offClose() {}, onError(fn) { errors.push(fn); },
+      show() {}, destroy() {},
+    });
+  });
+  const show = () => client.request("ads.rewarded.show", { adUnitId: "a" });
+  assert.ok(show().ok);
+  closes[0]({ isEnded: false });
+  client.poll();
+  assert.ok(show().ok);
+  errors[0]();
+  closes[1]({ isEnded: true });
+  assert.deepEqual(client.poll().map(item => item.data?.completed), [true]);
+  assert.equal(errors.length, 2);
+});
+
 test("without offClose, replacement waits for destroy and rejects stale close", async (t) => {
   const closes = [];
   let release;

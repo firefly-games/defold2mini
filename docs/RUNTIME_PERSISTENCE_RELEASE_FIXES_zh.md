@@ -20,7 +20,7 @@ destroy 返回 accepted、err，表示清理是否受理。明确拒绝时保留
 
 当前框架使用 object:destroy(owner, callback)，可选回调为 callback(owner, data, err)，通过原组件 on_message 投递。detach 只撤销该通知，清理继续。底层 command *.release 受理无通知清理，request *.release_result 受理并等待结果，两者复用同一任务。
 
-rebuild 在 Promise 拒绝时检查通知接收者。仍有接收者时报告 HOST_ERROR，由持有原对象的调用方决定是否重试。无人接收时只在该原生对象上补一次清理，再次失败则保留登记并告警。诊断中的 sdkObjects.current 包含正在释放和失败的对象，分别用 releasing 和 failed 区分。通知已排队后退出组件会丢弃该通知，不触发第二轮自动清理。
+rebuild 在 Promise 拒绝时检查通知接收者。仍有接收者时报告 HOST_ERROR，由持有原对象的调用方决定是否重试。无人接收时只在该原生对象上补一次清理，再次失败则保留登记并告警。诊断中的 sdkObjects.current 包含正在释放和失败的对象，分别用 releasing 和 failed 区分。组件在失败通知排队、投递或送达后退出且未重试时，JS 也执行同样的一次补试。同步抛错或正在清理的对象不触发补试。
 
 0.4.0 保留 object:destroy()，并增加可选 callback(result, err)。异步结果通过原有 poll 投递，同步结果可立即通知。两个版本都无需调用方再次确认正常清理。等待状态不作为失败或 OUTCOME_UNKNOWN 返回。
 

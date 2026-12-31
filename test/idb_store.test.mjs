@@ -727,6 +727,15 @@ test("storage deletion errors preserve the database and fail the request", async
   assert.equal((await request(fresh.transaction(STORE).objectStore(STORE).get("slot"))).contents[0], 7);
 });
 
+test("a storage host that silently keeps the index cannot report a successful deletion", async (t) => {
+  const { indexedDB, runtime, reopen } = setup(t, "tiktok");
+  await openLikeIdbfs(indexedDB);
+  runtime.api.removeStorageSync = () => {};
+  await assert.rejects(request(indexedDB.deleteDatabase("/data")), /index/);
+  assert.equal(indexedDB.health.write, "failed");
+  assert.equal((await request(reopen().open("/data"))).version, 21);
+});
+
 test("schema changes require the active upgrade and cannot use stale store handles", async (t) => {
   const { indexedDB } = setup(t, "wechat");
   const db = await openLikeIdbfs(indexedDB);

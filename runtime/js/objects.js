@@ -107,6 +107,7 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
   function finishRelease(ref, entry, code) {
     if (code) {
       entry.failed = true;
+      entry.retryOnDetach = code === "HOST_ERROR" && entry.observers.size > 0;
       console.warn("[minigame] native resource cleanup failed");
     } else {
       objects.delete(ref);
@@ -126,6 +127,7 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
     const stop = observer ? () => entry.observers.delete(observer) : undefined;
     if (entry.releasing && !entry.failed) return stop;
     entry.failed = false;
+    entry.retryOnDetach = false;
     entry.releasing = true;
     reportObjects();
     for (const remove of entry.listeners) {
@@ -184,8 +186,8 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       },
       dispose() {
         for (const [ref, entry] of objects) {
-          if (entry.type !== type) continue;
-          try { destroy(ref); } catch (_) { /* continue unloading other native resources */ }
+          if (entry.type !== type || (entry.releasing && !entry.retryOnDetach)) continue;
+          try { destroy(ref, undefined, entry.retryOnDetach); } catch (_) { /* continue unloading other native resources */ }
         }
       },
     });
@@ -196,8 +198,8 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       }
       return false;
     }
-    function check(args, fields, member) {
-      if (!matches(args, { ref: positive, ...fields })) return INVALID;
+    function check(args, fields, member, optional) {
+      if (!matches(args, { ref: positive, ...fields }, optional)) return INVALID;
       const entry = objects.get(args.ref);
       if (!entry) return member === "destroy" ? null : "INVALID_ARGUMENT";
       if (entry.type !== type) return "FORBIDDEN";
@@ -205,7 +207,13 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       if (!supports(entry.object, member)) return "UNSUPPORTED";
     }
     methods.set(name + "release", {
-      op: "command", check: (args) => check(args, {}, "destroy"), call: ({ ref }) => { destroy(ref); },
+      op: "command", check: (args) => check(args, {}, "destroy", { abandoned: flag }),
+      call({ ref, abandoned }) {
+        // A rejection may already be queued when the receiving component goes away.
+        const entry = objects.get(ref);
+        if (abandoned && (!entry || !entry.retryOnDetach)) return;
+        destroy(ref, undefined, abandoned);
+      },
     });
     methods.set(name + "release_result", {
       op: "request", check: (args) => check(args, {}, "destroy"),
