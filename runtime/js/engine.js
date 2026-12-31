@@ -26,16 +26,13 @@ function lookupMember(root, path) {
  * Global, and the error constructors from here.
  */
 function createWebAssemblyFacade(runtime) {
-  const native = runtime.nativeWasm;
-  const standard = runtime.standardWasm;
   const facade = {};
   for (const name of ["Memory", "Table", "Global", "Module", "Instance", "Tag", "Exception"]) {
-    const source = (native && native[name]) ? native : (standard && standard[name]) ? standard : null;
-    if (source) facade[name] = source[name];
+    const ctor = runtime.wasmConstructor(name);
+    if (ctor) facade[name] = ctor;
   }
   for (const name of ["CompileError", "LinkError", "RuntimeError"]) {
-    const source = (native && native[name]) ? native : (standard && standard[name]) ? standard : null;
-    facade[name] = source ? source[name] : class extends Error {
+    facade[name] = runtime.wasmConstructor(name) || class extends Error {
       constructor(message) { super(message); this.name = name; }
     };
   }
@@ -46,7 +43,7 @@ function createWebAssemblyFacade(runtime) {
   return facade;
 }
 
-function startSession({ dm, files, config, trace, finish, state }) {
+function startSession({ dm, files, config, trace, state }) {
   const module = dm.Module;
   // GameStartup would download the archive and the engine with XHR.
   // The loader keeps its session object, which the Emscripten hooks
@@ -68,36 +65,30 @@ function startSession({ dm, files, config, trace, finish, state }) {
     session.state = "started";
   }).catch((error) => {
     try { dm.GameStartup.fail(session, error); } catch (_) { /* reported below */ }
-    finish(error);
+    state.fail(error);
   });
 }
 
-function instantiateWasm({ runtime, config, trace, module, imports, successCallback, finish, state }) {
-  const native = runtime.nativeWasm;
-  const standard = runtime.standardWasm;
+function instantiateWasm({ runtime, config, trace, module, imports, successCallback, state }) {
   const [path] = config.wasm.candidates;
 
   const loadFromBytes = (path) => {
     // Development fallback for a host without a path-based WebAssembly API.
-    if (!standard || path.endsWith(".br")) {
-      return Promise.reject(new Error(`no host API can load ${path}`));
-    }
     const bytes = BinaryCodec.requireBytes(runtime.fs.readFileSync(path));
     if (bytes.length !== config.wasm.size) throw new Error("Incorrect WASM length");
-    return standard.instantiate(bytes, imports);
+    return runtime.instantiateBytes(bytes, imports);
   };
 
   const started = trace("wasm_start", { path });
   Promise.resolve().then(() => {
     if (state.settled) return;
-    return native && typeof native.instantiate === "function"
-      ? native.instantiate(path, imports) : loadFromBytes(path);
+    return runtime.instantiatePath ? runtime.instantiatePath(path, imports) : loadFromBytes(path);
   }).then((output) => {
     if (state.settled) return;
     trace("wasm_ready", { path, durationMs: trace.now() - started });
     module.instance = output.instance;
     successCallback(output.instance, output.module);
-  }).catch(finish);
+  }).catch(state.fail);
 }
 
 function bindContentFiles(content, FS) {
@@ -113,7 +104,7 @@ function bindContentFiles(content, FS) {
   }
 }
 
-function configureEngine(dm, { runtime, config, adapter, trace }, state, finish) {
+function configureEngine(dm, { runtime, config, adapter, trace }, state) {
   if (dm.generation !== "session") throw new Error("Expected session loader");
   for (const [path, type] of REQUIRED_DMLOADER_MEMBERS) {
     if (typeof lookupMember(dm, path) !== type) {
@@ -129,9 +120,9 @@ function configureEngine(dm, { runtime, config, adapter, trace }, state, finish)
   parameters.exe_name = config.exeName;
   parameters.disable_context_menu = false;
   parameters.resize_window_callback = function () {};
-  parameters.unsupported_webgl_callback = () => finish(new Error("the host did not provide a WebGL context"));
+  parameters.unsupported_webgl_callback = () => state.fail(new Error("the host did not provide a WebGL context"));
   parameters.start_success = function () {};
-  parameters.start_error = (error) => finish((error && (error.error || error.message)) || error);
+  parameters.start_error = (error) => state.fail((error && (error.error || error.message)) || error);
   parameters.can_not_download_file_callback = undefined;
   if (Array.isArray(config.extraEngineArguments) && config.extraEngineArguments.length > 0) {
     parameters.engine_arguments = (parameters.engine_arguments || []).concat(config.extraEngineArguments);
@@ -149,14 +140,14 @@ function configureEngine(dm, { runtime, config, adapter, trace }, state, finish)
   module.hasWebGLSupport = function () { return true; };
   module.isWASMSupported = true;
   module.isWASMPthreadSupported = false;
-  module.onAbort = (reason) => finish(new Error(`the engine aborted: ${reason}`));
+  module.onAbort = (reason) => state.fail(new Error(`the engine aborted: ${reason}`));
   // window.get_display_scale() must describe the canvas the adapter created.
   if (typeof module.getPixelRatio === "function") {
     module.getPixelRatio = function () { return adapter.pixelRatio; };
   }
   module.instantiateWasm = (imports, successCallback) => {
     if (typeof parameters.update_imports === "function") parameters.update_imports(imports);
-    instantiateWasm({ runtime, config, trace, module, imports, successCallback, finish, state });
+    instantiateWasm({ runtime, config, trace, module, imports, successCallback, state });
     return {}; // compiled asynchronously
   };
 
@@ -173,12 +164,13 @@ function configureEngine(dm, { runtime, config, adapter, trace }, state, finish)
     } catch (error) {
       // Reported through the loader; rethrowing would only surface it
       // again in whichever host callback happened to reach main().
-      state.mainError = error;
-      finish(error);
+      state.mainError = error instanceof Error ? error : new Error("main threw an exception");
+      state.fail(state.mainError);
       return;
     }
+    if (state.settled) return;
     trace("main_return", { durationMs: trace.now() - started });
-    finish(null);
+    state.started();
   };
 }
 
@@ -205,22 +197,28 @@ export function runEngine(options) {
       mainStarted: false,
       firstFrame: false,
       mainError: null,
+      started() {
+        if (state.settled) return;
+        state.settled = true;
+        clearTimeout(watchdog);
+        resolve();
+      },
+      fail(reason) {
+        if (state.settled) return;
+        state.settled = true;
+        state.bootFailed = true;
+        clearTimeout(watchdog);
+        // A host may reject with no reason. Only a normal main return signifies success.
+        if (reason instanceof Error) reject(reason);
+        else reject(new Error(typeof reason === "string" && reason ? reason : "Engine startup failed"));
+      },
     };
     const timeout = config.startTimeoutMs;
     const watchdog = setTimeout(() => {
-      finish(new Error(
+      state.fail(new Error(
         `the engine did not start within ${timeout} ms; check the console for the last log line`,
       ));
     }, timeout);
-
-    function finish(error) {
-      if (state.settled) return;
-      state.settled = true;
-      state.bootFailed = Boolean(error);
-      clearTimeout(watchdog);
-      if (error) reject(error instanceof Error ? error : new Error(String(error)));
-      else resolve();
-    }
 
     const host = {
       window: adapter.window,
@@ -252,8 +250,8 @@ export function runEngine(options) {
       runScript,
 
       configure(dm) {
-        configureEngine(dm, options, state, finish);
-        startSession({ dm, files, config, trace, finish, state });
+        configureEngine(dm, options, state);
+        startSession({ dm, files, config, trace, state });
       },
       onGlueLoaded({ FS }) {
         bindContentFiles(content, FS);
@@ -264,7 +262,7 @@ export function runEngine(options) {
     try {
       boot(host);
     } catch (error) {
-      finish(error);
+      state.fail(error);
     }
   });
 }

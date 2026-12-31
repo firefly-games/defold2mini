@@ -378,6 +378,46 @@ test("session: Promise-only engine subpackage completion starts main once", asyn
   assert.equal(engine.mainCalled, 1);
 });
 
+test("session: inaccessible optional WASM constructors do not prevent startup", async (t) => {
+  const instance = candidate(t, "wechat").host();
+  Object.defineProperty(instance.global.WXWebAssembly, "Tag", { get() { throw new Error("unsupported"); } });
+  await launch(instance);
+});
+
+test("session: WASM instantiation uses the exact method checked before allocation", async (t) => {
+  const instance = candidate(t, "wechat").host();
+  const native = instance.global.WXWebAssembly;
+  const load = native.instantiate;
+  let reads = 0;
+  Object.defineProperty(native, "instantiate", { get() {
+    if (++reads > 1) throw new Error("second read of instantiate");
+    return function (...args) {
+      assert.equal(this, native);
+      return load.apply(this, args);
+    };
+  } });
+  await launch(instance);
+  assert.equal(reads, 1);
+});
+
+test("session: a WASM rejection with no reason never reports a running engine", async (t) => {
+  const instance = candidate(t, "wechat").host();
+  instance.global.WXWebAssembly.instantiate = () => Promise.reject();
+  const ready = instance.require("game.js").default;
+  await assert.rejects(ready);
+  assert.equal(instance.gameGlobal.__sessionFixture.mainCalled, 0);
+  assert.doesNotMatch(JSON.stringify(instance.logs), /engine_running/);
+  assert.equal(instance.state.loading.at(-1).shown, false);
+});
+
+test("session: a falsy exception from main fails startup and releases the mixer", async (t) => {
+  const glue = readFakeGlue().replace("fakeEngineMain(args);", "fakeEngineMain(args); throw 0;");
+  const instance = candidate(t, "wechat", {}, { glue }).host();
+  await assert.rejects(instance.require("game.js").default);
+  assert.equal(instance.state.audioContexts[0].onstatechange, null);
+  assert.doesNotMatch(JSON.stringify(instance.logs), /engine_running|main_return/);
+});
+
 test("failed main releases already opened audio contexts", async (t) => {
   const glue = readFakeGlue().replace("fakeEngineMain(args);", 'fakeEngineMain(args); throw new Error("after audio");');
   const instance = candidate(t, "wechat", {}, { glue }).host();
@@ -404,6 +444,7 @@ test("startup failure cancels XHR and ignores synchronous and late callbacks", a
     };
   } });
   await assert.rejects(instance.require("game.js").default, /stop during main/);
+  assert.doesNotMatch(JSON.stringify(instance.logs), /main_return|engine_running/);
   callbacks.success({ statusCode: 200, data: "late" });
   assert.equal(aborts, 1);
   assert.equal(instance.adapter.window.lateNetwork, undefined);

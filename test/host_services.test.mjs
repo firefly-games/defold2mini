@@ -50,6 +50,55 @@ test("the engine mixer is suspended in the background and resumed in the foregro
   assert.deepEqual(plain(host.engine.audio.changes), ["running", "suspended", "running"], "the engine is told about each change");
 });
 
+test("engine retries and late contexts cannot restart the mixer while the host has paused it", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  await context.resume();
+  host.hide();
+  await context.resume();
+  assert.equal(context.state, "suspended");
+  const late = new host.adapter.AudioContext();
+  await late.resume();
+  assert.equal(late.state, "suspended");
+  host.show();
+  await host.settle(1);
+  assert.deepEqual([context.state, late.state], ["running", "running"]);
+  host.audioInterruptBegin();
+  await context.resume();
+  assert.equal(context.state, "suspended");
+  host.audioInterruptEnd();
+  await host.settle(1);
+  assert.equal(context.state, "running");
+});
+
+test("late audio completion cannot reverse a more recent hide or show", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  let finish;
+  function delayNext(method) {
+    const invoke = native[method].bind(native);
+    native[method] = () => new Promise((resolve) => {
+      native[method] = invoke;
+      finish = () => resolve(invoke());
+    });
+  }
+  delayNext("resume");
+  const pending = context.resume();
+  host.hide();
+  finish();
+  await pending;
+  assert.equal(context.state, "suspended");
+  host.show();
+  await host.settle(1);
+  delayNext("suspend");
+  host.hide();
+  host.show();
+  finish();
+  await host.settle(1);
+  assert.equal(context.state, "running");
+});
+
 test("audio interruption suspends the engine mixer without latching against missed end events", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("wechat");
@@ -552,6 +601,26 @@ test("DOM dispatch snapshots additions but respects removal before delivery", (t
   assert.deepEqual(events, ["first"]);
   window.dispatchEvent({ type: "resize" });
   assert.deepEqual(events, ["first", "first", "later"]);
+});
+
+test("a blocked GameGlobal scheduler falls back to a single bound pair from the entry scope", (t) => {
+  const host = runtimeRealm(t, "tiktok");
+  Object.defineProperty(host.gameGlobal, "requestAnimationFrame", { get() { throw new Error("blocked"); } });
+  let reads = 0;
+  const calls = [];
+  for (const name of ["requestAnimationFrame", "cancelAnimationFrame"]) {
+    Object.defineProperty(host.global, name, { get() {
+      reads++;
+      return function (value) {
+        calls.push([this.GameGlobal === host.gameGlobal, name, typeof value === "function" ? "callback" : value]);
+        return 42;
+      };
+    } });
+  }
+  const adapter = host.environment();
+  adapter.cancelAnimationFrame(adapter.requestAnimationFrame(() => {}));
+  assert.deepEqual(calls, [[true, "requestAnimationFrame", "callback"], [true, "cancelAnimationFrame", 42]]);
+  assert.equal(reads, 2);
 });
 
 test("canvas frame ids are cancelled by the canvas even if the host has a cancellation method", (t) => {

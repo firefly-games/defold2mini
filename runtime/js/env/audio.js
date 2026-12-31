@@ -18,10 +18,11 @@ function createNativeContext(api, logger) {
 }
 
 class MiniGameAudioContext {
-  constructor(native, release) {
+  constructor(native, release, isPaused) {
     if (!native) throw new Error("Web Audio is not available on this host");
     this._native = native;
     this._release = release;
+    this._isPaused = isPaused;
     this._onstatechange = null;
     this._notifiedState = native.state;
     this.destination = native.destination;
@@ -62,9 +63,17 @@ class MiniGameAudioContext {
 
   _call(method) {
     if (this._closed) return Promise.reject(new Error("Audio context closed"));
+    // The engine retries resume while suspended, even during an interruption.
+    if (method === "resume" && this._isPaused()) return Promise.resolve();
+    this._requested = method;
     let result;
     try { result = this._native[method](); } catch (error) { return Promise.reject(error); }
     return Promise.resolve(result).then((value) => {
+      // Native promises can settle out of order across a quick hide/show.
+      const completedState = method === "resume" ? "running" : "suspended";
+      if (!this._closed && method !== this._requested && this.state === completedState) {
+        return this._call(this._requested);
+      }
       this._notify();
       return value;
     });
@@ -98,6 +107,8 @@ class MiniGameAudioContext {
  */
 export function createAudioHost({ api, platform, capabilities, config, logger }) {
   const contexts = new Set();
+  let paused = false;
+  const isPaused = () => paused;
   const setting = config.engineAudio;
   const enabled = capabilities.webAudio === true && setting !== "off" &&
     (platform !== "tiktok" || setting === "on");
@@ -111,16 +122,23 @@ export function createAudioHost({ api, platform, capabilities, config, logger })
   const release = (context) => contexts.delete(context);
   class AudioContext extends MiniGameAudioContext {
     constructor() {
-      super(createNativeContext(api, logger), release);
+      super(createNativeContext(api, logger), release, isPaused);
       contexts.add(this);
+      if (paused && this.state === "running") this.suspend().catch(() => {});
     }
   }
 
   return {
     enabled,
     AudioContext: enabled ? AudioContext : undefined,
-    suspendAll: () => applyToAll("suspend"),
-    resumeAll: () => applyToAll("resume"),
+    suspendAll() {
+      paused = true;
+      applyToAll("suspend");
+    },
+    resumeAll() {
+      paused = false;
+      applyToAll("resume");
+    },
     closeAll: () => applyToAll("close"),
   };
 }

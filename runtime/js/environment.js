@@ -94,14 +94,9 @@ export class BrowserEnvironment {
       : null;
     this.canvasHost.setKeyboard(this.keyboard);
 
-    const canvas = this.canvasHost.nativeCanvas;
-    const animationHost = runtime.animationHost || (
-      typeof canvas.requestAnimationFrame === "function" && typeof canvas.cancelAnimationFrame === "function" ? canvas : null
-    );
-    this._requestFrame = animationHost
-      ? animationHost.requestAnimationFrame.bind(animationHost)
-      : (tick) => setTimeout(tick, 16);
-    this.cancelAnimationFrame = animationHost ? animationHost.cancelAnimationFrame.bind(animationHost) : clearTimeout;
+    const scheduler = runtime.frameScheduler(this.canvasHost.nativeCanvas);
+    this._requestFrame = scheduler.request;
+    this.cancelAnimationFrame = scheduler.cancel;
     this.requestAnimationFrame = (callback) => this._requestAnimationFrame(callback);
 
     const canvasHost = this.canvasHost;

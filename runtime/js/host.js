@@ -11,15 +11,30 @@ const SERVICE_METHODS = [
   "createInterstitialAd", "createInnerAudioContext",
 ];
 
-// Optional properties can be throwing accessors on older hosts. Test and bind the same value.
+// Optional properties can be throwing accessors on older hosts.
+function readProperty(host, name) {
+  try { return host && host[name]; } catch (_) { return undefined; }
+}
+
+function boundMethod(host, name) {
+  const method = readProperty(host, name);
+  if (typeof method !== "function") return undefined;
+  try { return method.bind(host); } catch (_) { return undefined; }
+}
+
 function bindMethod(host, api, name) {
-  if (Object.prototype.hasOwnProperty.call(api, name)) return;
-  try {
-    const method = host[name];
-    api[name] = typeof method === "function" ? method.bind(host) : undefined;
-  } catch (_) {
-    api[name] = undefined;
+  if (!Object.prototype.hasOwnProperty.call(api, name)) api[name] = boundMethod(host, name);
+}
+
+function frameScheduler(global, scope, canvas) {
+  // Frame IDs only belong to the scheduler that issued them.
+  for (const source of new Set([global, scope, canvas])) {
+    const request = boundMethod(source, "requestAnimationFrame");
+    if (!request) continue;
+    const cancel = boundMethod(source, "cancelAnimationFrame");
+    if (cancel) return { request, cancel };
   }
+  return { request: (tick) => setTimeout(tick, 16), cancel: clearTimeout };
 }
 
 function validate(target, config) {
@@ -107,11 +122,13 @@ export function preflight(target, config, scope, boot, platformServices) {
   const host = target === "wechat" ? scope.wx : target === "douyin" ? scope.tt : target === "tiktok" ? game : null;
   if (!host || typeof boot !== "function") throw new Error("Missing host or engine entry");
   const wasmName = target === "wechat" ? "WXWebAssembly" : "TTWebAssembly";
-  const native = scope[wasmName] || global[wasmName];
-  const standard = scope.WebAssembly;
-  if ((!native || typeof native.instantiate !== "function") &&
-      (config.wasm.candidates[0].endsWith(".br") || !standard || typeof standard.instantiate !== "function")) {
-    throw new Error("Unavailable WASM loader");
+  const native = readProperty(scope, wasmName) || (scope !== global && readProperty(global, wasmName));
+  const standard = readProperty(scope, "WebAssembly");
+  const instantiatePath = boundMethod(native, "instantiate");
+  let instantiateBytes;
+  if (!instantiatePath) {
+    if (!config.wasm.candidates[0].endsWith(".br")) instantiateBytes = boundMethod(standard, "instantiate");
+    if (!instantiateBytes) throw new Error("Unavailable WASM loader");
   }
   const api = Object.create(null);
   for (const name of ENGINE_METHODS) bindMethod(host, api, name);
@@ -151,12 +168,11 @@ export function preflight(target, config, scope, boot, platformServices) {
   const info = (name) => {
     try { return has(name) ? api[name]() : {}; } catch (_) { return {}; }
   };
-  const animationHost = [global, scope].find((candidate) =>
-    typeof candidate.requestAnimationFrame === "function" && typeof candidate.cancelAnimationFrame === "function");
   const launch = info("getLaunchOptionsSync") || {};
   const lifecycle = { launch, latest: launch, visible: true, version: 0 };
   return {
-    api, fs, global, animationHost, lifecycle, platform: target,
+    api, fs, global, lifecycle, platform: target,
+    frameScheduler: (canvas) => frameScheduler(global, scope, canvas),
     performance: createPerformanceShim(api, global, scope),
     platformServices,
     bindServices() {
@@ -169,7 +185,8 @@ export function preflight(target, config, scope, boot, platformServices) {
       webAudio: has("createWebAudioContext") || has("getAudioContext"),
     },
     getSystemInfo: () => Object.assign({}, info("getSystemInfoSync"), info("getDeviceInfo"), info("getWindowInfo")),
-    nativeWasm: native, standardWasm: standard,
+    instantiatePath, instantiateBytes,
+    wasmConstructor: (name) => readProperty(native, name) || readProperty(standard, name),
     dispose() {
       active = false;
       while (cleanup.length) {
