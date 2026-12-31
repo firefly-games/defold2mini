@@ -3,6 +3,7 @@ import { join, posix } from "node:path";
 import test from "node:test";
 
 import { parse } from "acorn";
+import ts from "typescript";
 
 import { readFileSync } from "node:fs";
 
@@ -182,51 +183,35 @@ test("tooling stays free of stateless class wrappers and default dependency chai
   dependencies("test", "function f(api) { return class extends A { constructor() { super(api); } }; }");
 });
 
+// Use the same parser as the WeChat generator. Resolve local aliases without following imports.
 function checkEntryDocs(file, source) {
-  const comments = [];
-  const ast = parse(source, { sourceType: "module", ecmaVersion: 2023, onComment: comments });
-  const exported = new Set();
-  for (const node of ast.body) {
-    if (node.type === "ExportNamedDeclaration" && !node.source) {
-      for (const spec of node.specifiers) exported.add(spec.local.name);
-    }
-    if (node.type === "ExportDefaultDeclaration" && node.declaration.type === "Identifier") {
-      exported.add(node.declaration.name);
-    }
-  }
-
-  function check(node, start, name) {
-    if (!node) return;
-    const isClass = node.type === "ClassDeclaration" || node.type === "ClassExpression";
-    const ctor = isClass && node.body.body.find((member) => member.kind === "constructor");
-    if (!isClass && !["FunctionDeclaration", "ArrowFunctionExpression", "FunctionExpression"].includes(node.type)) return;
-    const at = file + " " + name;
-    const before = (pos) => comments.find((comment) => comment.type === "Block" && comment.value.startsWith("*") &&
-      comment.end <= pos && !source.slice(comment.end, pos).trim());
-    const doc = (ctor && before(ctor.start)) || before(start);
-    assert.ok(doc, at + " requires JSDoc");
-    if (node.type === "ArrowFunctionExpression" && node.expression && /@internal\b/.test(doc.value)) return;
-    const body = doc.value.replace(/\n\s*\*\s?/g, "\n");
-    const params = isClass ? ctor?.value.params || [] : node.params;
-    const names = Array.from(body.matchAll(/@param\s+\{([^@]+?)\}\s+\[?(\w+)(?=[\s\]=]|$)/g), (match) => match[2]);
-    assert.equal(names.length, params.length, at + " must document each parameter");
-    for (const [index, param] of params.entries()) {
-      const key = param.type === "AssignmentPattern" ? param.left : param;
-      if (key.type === "Identifier") assert.equal(names[index], key.name, at + " parameter name");
-    }
-    if (!isClass) assert.match(body, /@returns\s+\{[^}]+\}/, at + " must document its return value");
-  }
-
-  for (const statement of ast.body) {
-    const direct = statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration";
-    const decl = direct ? statement.declaration : statement;
-    if (!decl) continue;
-    if (decl.type === "VariableDeclaration") {
-      for (const { id, init } of decl.declarations) {
-        if (direct || exported.has(id.name)) check(init, statement.start, id.name);
+  const options = { allowJs: true, noLib: true, noResolve: true, target: ts.ScriptTarget.Latest };
+  const host = ts.createCompilerHost(options);
+  const ast = ts.createSourceFile("entry.js", source, options.target, true);
+  host.getSourceFile = (path) => path === ast.fileName ? ast : undefined;
+  const program = ts.createProgram([ast.fileName], options, host);
+  const checker = program.getTypeChecker();
+  const module = checker.getSymbolAtLocation(ast);
+  if (!module) return;
+  for (const symbol of checker.getExportsOfModule(module)) {
+    const type = checker.getTypeOfSymbolAtLocation(symbol, ast);
+    for (const signature of [...type.getCallSignatures(), ...type.getConstructSignatures()]) {
+      const fn = signature.getDeclaration();
+      if (!fn || fn.getSourceFile() !== ast) continue;
+      const ctor = ts.isConstructorDeclaration(fn);
+      const doc = ctor && !fn.jsDoc?.length ? fn.parent : fn;
+      const at = file + " " + symbol.name;
+      assert.ok(ts.getJSDocCommentsAndTags(doc).length, at + " requires JSDoc");
+      const tags = ts.getJSDocTags(doc);
+      if (ts.isArrowFunction(fn) && !ts.isBlock(fn.body) && tags.some((tag) => tag.tagName.text === "internal")) continue;
+      const params = tags.filter(ts.isJSDocParameterTag);
+      assert.equal(params.length, fn.parameters.length, at + " must document each parameter");
+      for (const [i, param] of fn.parameters.entries()) {
+        assert.ok(params[i].typeExpression?.type.getWidth(), at + " parameter type");
+        if (ts.isIdentifier(param.name)) assert.equal(params[i].name.getText(), param.name.text, at + " parameter name");
       }
-    } else if (direct || exported.has(decl.id?.name)) {
-      check(decl, statement.start, decl.id?.name || "default");
+      if (!ctor) assert.ok(tags.find(ts.isJSDocReturnTag)?.typeExpression?.type.getWidth(),
+        at + " must document its return value");
     }
   }
 }
@@ -248,6 +233,8 @@ test("JSDoc follows local exports, including aliases, constructors and default e
     "export default function () {}",
     "export class Service { constructor(host) {} }",
     "export const start = function () {};",
+    "const run = () => 1; export const start = run;",
+    "const run = () => 1; const start = run; export { start as default };",
   ]) assert.throws(() => checkEntryDocs("fixture", input), /requires JSDoc/);
   checkEntryDocs("fixture", "function helper() {} export const limit = 2; export { api } from './api';");
   checkEntryDocs("fixture", "/** @internal */ export const flag = (value) => typeof value === 'boolean';");
@@ -255,4 +242,8 @@ test("JSDoc follows local exports, including aliases, constructors and default e
   const input = "export function start(config) {}";
   assert.throws(() => checkEntryDocs("fixture", "/** @param {object} options */ " + input), /parameter name/);
   assert.throws(() => checkEntryDocs("fixture", "/** @param {object} config */ " + input), /return value/);
+  assert.throws(() => checkEntryDocs("fixture", "/** @param {...number} values @returns {void} */ " +
+    "export function start(...args) {}"), /parameter name/);
+  assert.throws(() => checkEntryDocs("fixture", "/** @param config @returns {void} */ " + input), /parameter type/);
+  checkEntryDocs("fixture", "/** @param {import('@team/api').Host} config @returns {void} */ " + input);
 });

@@ -67,7 +67,7 @@ end
 
 跨模块的 JavaScript 入口用 JSDoc 交代参数、返回值和失败条件。涉及宿主回调或资源时，说明调用时机、是否可能同步完成、由谁取消或释放。简单字段和局部函数无需复述参数名。
 
-[导出检查](../test/runtime_contract.test.mjs)扫描 `runtime/js` 和 `src` 的实际声明，包含别名、默认导出和构造函数。函数写明带类型的 `@param` 和 `@returns`，构造函数只检查参数。常量无需套用函数注释，简单的内部单表达式箭头函数可标记 `@internal`。失败条件、时机与资源归属需逐项人工复核。
+[导出检查](../test/runtime_contract.test.mjs)使用 TypeScript 解析 `runtime/js` 和 `src` 的 JS 模块和 JSDoc，跟踪本地别名、默认导出和显式构造函数。跨文件重导出在原定义处检查。函数写明带类型的 `@param` 和 `@returns`，构造函数只检查参数。常量无需套用函数注释，简单的内部单表达式箭头函数可标记 `@internal`。失败条件、时机与资源归属需逐项人工复核。
 
 微信接口的英文用途和使用限制由[说明表](../scripts/lib/wechat_descriptions.mjs)维护。参数、类型、投递方式和配对退订从同一份已审查签名生成。更新声明包时同时复核权限、平台和业务限制，运行 `npm run generate:wechat` 后检查产物。说明表不随运行时加载。
 
