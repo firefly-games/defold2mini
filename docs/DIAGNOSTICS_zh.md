@@ -29,6 +29,6 @@ ready.then((session) => {
 | `transport` 拒绝 | `coalesced` 为替换的快照数，`dropped` 为背压下丢弃的进度数，`rejected` 为同步拒绝次数，`failedResults` 为异步错误结果数。`lastError` 仅保留固定错误码白名单，其他值归为 OTHER |
 | `sdkObjects` | 独立资源的登记总数 current 和峰值 peak。releasing 为等待原生销毁的数量，failed 为失败后保留的数量，两者都计入 current，正常可用数量为 current 减去这两项 |
 
-所有时间基于 JS wall clock，负时间差按零处理。摘要仅保留固定数量的累计值，不保存事件历史、报文、订单、凭证、宿主错误文本或业务内容。每帧及报文上的额外采样仅在开启时执行。
+启动耗时、帧间隔和排队时间使用引擎适配层的会话时钟，单位为毫秒。系统时间只用于启动标识、平台时钟单位校准和无可靠时钟时的降级。摘要仅保留固定数量的累计值，不保存事件历史、报文、订单、凭证、宿主错误文本或业务内容。每帧及报文上的额外诊断采样仅在开启时执行。
 
 `first_frame_callback` 不能证明首屏可见；`first_playable` 仍由游戏主动上报。帧指标是引擎回调，不是 GPU 呈现 FPS。队列等待止于 JS poll，不包含 Lua 票据投递及业务回调耗时。`sdkObjects` 不代表整个进程的资源、内存或广告服务单例。真实可见画面、Lua 投递、内存及后台恢复继续按[性能验收方案](WECHAT_PERFORMANCE_zh.md)采集。

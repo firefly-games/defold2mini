@@ -11,6 +11,7 @@ export const COMMON_RUNTIME_FILES = Object.freeze([
   "js/environment.js",
   "js/env/audio.js",
   "js/env/canvas.js",
+  "js/env/clock.js",
   "js/env/dom.js",
   "js/env/input.js",
   "js/env/network.js",

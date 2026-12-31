@@ -1,3 +1,5 @@
+import { createPerformanceShim } from "./env/clock";
+
 const ENGINE_METHODS = [
   "createCanvas", "createImage", "getFileSystemManager", "getPerformance", "getLaunchOptionsSync",
   "getWindowInfo", "getSystemInfoSync", "getDeviceInfo", "request", "connectSocket",
@@ -155,6 +157,7 @@ export function preflight(target, config, scope, boot, platformServices) {
   const lifecycle = { launch, latest: launch, visible: true, version: 0 };
   return {
     api, fs, global, animationHost, lifecycle, platform: target,
+    performance: createPerformanceShim(api, global, scope),
     platformServices,
     bindServices() {
       for (const name of SERVICE_METHODS) bindMethod(host, api, name);

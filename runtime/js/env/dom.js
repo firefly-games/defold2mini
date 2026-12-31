@@ -1,5 +1,5 @@
 /**
- * Browser DOM, navigator, location, performance, crypto, Blob, and URL shims.
+ * Browser DOM, navigator, location, crypto, Blob, and URL shims.
  */
 
 import { createStyle } from "./canvas";
@@ -169,35 +169,6 @@ function createLocationShim(platform) {
 }
 
 /**
- * @param {object} options Bound host and global clock.
- * @returns {object} Millisecond timer with wall-clock fallback.
- */
-function createPerformanceShim({ api, globalObject }) {
-  const hostPerformance = (typeof api.getPerformance === "function") ? (() => {
-    try { return api.getPerformance(); } catch (_) { return null; }
-  })() : null;
-  const startTime = Date.now();
-  return {
-    // WeChat's getPerformance().now() reports microseconds on some clients, so
-    // the adapter keeps one millisecond clock for every host.
-    now: () => {
-      if (globalObject.performance && typeof globalObject.performance.now === "function") {
-        return globalObject.performance.now();
-      }
-      return Date.now() - startTime;
-    },
-    timing: { navigationStart: startTime },
-    mark() {},
-    measure() {},
-    getEntriesByName: () => [],
-    getEntriesByType: () => [],
-    clearMarks() {},
-    clearMeasures() {},
-    host: hostPerformance,
-  };
-}
-
-/**
  * @param {object} globalObject Host bindings checked before the global scope.
  * @returns {object} Host crypto or a compatibility fallback unsuitable for secrets.
  */
@@ -245,5 +216,4 @@ export {
   createDocumentShim,
   createLocationShim,
   createNavigatorShim,
-  createPerformanceShim,
 };

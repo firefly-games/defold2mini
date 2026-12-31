@@ -18,7 +18,6 @@ import {
   createDocumentShim,
   createLocationShim,
   createNavigatorShim,
-  createPerformanceShim,
 } from "./env/dom";
 
 export class BrowserEnvironment {
@@ -48,7 +47,7 @@ export class BrowserEnvironment {
       events: this.events,
       logger,
     });
-    this.performance = createPerformanceShim({ api: this._api, globalObject: this._global });
+    this.performance = runtime.performance;
 
     const { document, createElement } = createDocumentShim({
       api: this._api,
@@ -101,7 +100,7 @@ export class BrowserEnvironment {
     );
     this._requestFrame = animationHost
       ? animationHost.requestAnimationFrame.bind(animationHost)
-      : (tick) => setTimeout(() => tick(this.performance.now()), 16);
+      : (tick) => setTimeout(tick, 16);
     this.cancelAnimationFrame = animationHost ? animationHost.cancelAnimationFrame.bind(animationHost) : clearTimeout;
     this.requestAnimationFrame = (callback) => this._requestAnimationFrame(callback);
 
@@ -120,10 +119,10 @@ export class BrowserEnvironment {
   }
 
   _requestAnimationFrame(callback) {
-    return this._requestFrame((time) => {
+    return this._requestFrame(() => {
       if (this._disposed) return;
       try {
-        return callback(time);
+        return callback(this.performance.now());
       } finally {
         if (!this._disposed && this._frameEndTimer === null && this.touchInput.hasPendingFrameWork()) {
           this._frameEndTimer = setTimeout(() => {

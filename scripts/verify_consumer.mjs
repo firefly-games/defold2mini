@@ -41,6 +41,7 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
       assert.equal(result.report.bridgeAbi, 2);
       assert.equal(result.report.runtimeSchema, 2);
       const output = join(root, outputName);
+      assert.ok(existsSync(join(output, "js/env/clock.js")));
       assert.equal(existsSync(join(output, "js/wechat.js")), platform === "wechat");
       assert.equal(existsSync(join(output, "js/wechat_generated.js")), platform === "wechat");
       assert.equal(existsSync(join(output, "js/tt.js")), platform !== "wechat");

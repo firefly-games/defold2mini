@@ -33,6 +33,7 @@ const EXPECTED_FILES = [
   "js/diagnostics.js",
   "js/env/audio.js",
   "js/env/canvas.js",
+  "js/env/clock.js",
   "js/env/dom.js",
   "js/env/input.js",
   "js/env/network.js",

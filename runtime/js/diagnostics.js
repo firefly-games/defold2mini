@@ -5,11 +5,11 @@ const stages = new Set([
 ]);
 
 /**
- * Create bounded session diagnostics. Times are wall-clock milliseconds, not engine dt.
- * @param {function(): number} [now] Clock sampled immediately and on each timing update.
+ * Create bounded diagnostics on the same millisecond clock as the engine.
+ * @param {function(): number} now Clock sampled immediately and on each timing update.
  * @returns {object} Session counters and immutable snapshots. Unknown startup stages are ignored.
  */
-export function createDiagnostics(now = Date.now) {
+export function createDiagnostics(now) {
   const started = now();
   const startup = {};
   const frames = { count: 0, lastGapMs: 0, maxGapMs: 0, maxPolls: 0 };

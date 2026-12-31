@@ -16,7 +16,7 @@ export class StartupPackage {
 
   showLoading(fraction) {
     if (!this.runtime.capabilities.loading || this.config.loadingText === "") return;
-    const now = Date.now();
+    const now = this.trace.now();
     if (this._loadingVisible && now - this._lastLoadingUpdate < 250) return;
     this._lastLoadingUpdate = now;
     const percent = Math.max(0, Math.min(100, Math.round(fraction * 100)));

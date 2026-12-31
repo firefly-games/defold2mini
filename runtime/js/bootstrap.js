@@ -26,18 +26,19 @@ export function start(target, config, scope, boot, platformServices) {
 
 async function launch(target, config, scope, boot, platformServices) {
   const runtime = preflight(target, config, scope, boot, platformServices);
-  const started = Date.now();
-  const diagnostics = config.diagnostics === true ? createDiagnostics() : null;
+  const { now, timing } = runtime.performance;
+  const started = now();
+  const diagnostics = config.diagnostics === true ? createDiagnostics(now) : null;
   const trace = (stage, details = {}) => {
     if (diagnostics) diagnostics.stage(stage);
-    const now = Date.now();
+    const time = now();
     console.log("[DefoldMiniGame][startup]", JSON.stringify({
-      startupId: started, platform: target, engine: config.engineVersion, layout: config.bootLayout,
-      stage, elapsedMs: now - started, ...details,
+      startupId: timing.navigationStart, platform: target, engine: config.engineVersion, layout: config.bootLayout,
+      stage, elapsedMs: time - started, ...details,
     }));
-    return now;
+    return time;
   };
-  trace.now = Date.now;
+  trace.now = now;
   const loading = new StartupPackage(runtime, config, trace);
   const content = config.subpackages.length ? createContent(runtime, config, trace) : null;
   let bridge;
