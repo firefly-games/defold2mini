@@ -14,8 +14,9 @@ const unit = { adUnitId: nonempty };
 
 function listen(entry, event, send) {
   const object = entry.object;
-  const on = "on" + event;
-  const off = "off" + event;
+  const on = object["on" + event];
+  const off = object["off" + event];
+  if (typeof on !== "function" || typeof off !== "function") throw new Error("Missing listener pair");
   let live = true;
   let removing = false;
   function handler(result) {
@@ -34,14 +35,14 @@ function listen(entry, event, send) {
         live = false;
         if (released) send(null, "RELEASED");
       }
-      if (object[off]) object[off](handler);
+      off.call(object, handler);
       entry.listeners.delete(remove);
     } finally {
       removing = false;
     }
   }
   entry.listeners.add(remove);
-  try { object[on](handler); } catch (error) {
+  try { on.call(object, handler); } catch (error) {
     remove();
     throw error;
   }
@@ -298,7 +299,13 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
 
     define({
       command(action, fields, supported, call) {
-        add(action, "command", fields, supported, (entry, args) => call(entry.object, args));
+        add(action, "command", fields, supported, (entry, args) => {
+          // The command acknowledges dispatch. A late rejection cannot change its reply.
+          const task = call(entry.object, args);
+          if (task && typeof task.then === "function") {
+            Promise.resolve(task).catch(() => console.warn("[minigame] object command rejected"));
+          }
+        });
       },
       query(action, supported, read) {
         add(action, "query", {}, supported, (entry) => read(entry.object));

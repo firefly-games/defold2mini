@@ -330,6 +330,45 @@ test("services: platform UI, system and club calls only use declared arguments",
   assert.equal(client.poll()[0].data.data, "text");
 });
 
+test("object commands observe native promise rejection without replaying or leaking the reason", async (t) => {
+  let calls = 0;
+  const client = await project(t, "wechat")((api) => {
+    api.createBannerAd = () => ({
+      hide() {
+        calls++;
+        return { then(resolve, reject) { reject(new Error("private host reason")); } };
+      },
+      destroy() {},
+    });
+  });
+  assert.ok(client.command("ads.banner.create", { ref: 1, adUnitId: "test", style: {} }).ok);
+  assert.ok(client.command("ads.banner.hide", { ref: 1 }).ok);
+  await client.host.settle();
+  assert.equal(calls, 1);
+  assert.deepEqual(client.poll(), []);
+  assert.ok(client.host.warnings().some((line) => line.includes("object command rejected")));
+  assert.doesNotMatch(JSON.stringify(client.host.logs), /private host reason/);
+  assert.ok(client.command("ads.banner.release", { ref: 1 }).ok);
+});
+
+test("object subscriptions unbind with the original off method and ignore late native events", async (t) => {
+  let listener, removed;
+  const audio = {
+    onPlay(fn) { listener = fn; },
+    offPlay(fn) { if (this === audio) removed = fn; },
+    destroy() {},
+  };
+  const client = await project(t, "wechat")((api) => { api.createInnerAudioContext = () => audio; });
+  assert.ok(client.command("audio.create", { ref: 1, src: "test" }).ok);
+  assert.ok(client.subscribe("audio.on_play", { ref: 1 }).ok);
+  delete audio.offPlay;
+  assert.ok(client.stop(1).ok);
+  assert.equal(removed, listener);
+  listener({});
+  assert.deepEqual(client.poll(), []);
+  assert.ok(client.command("audio.release", { ref: 1 }).ok);
+});
+
 test("an inaccessible native member does not hide other object capabilities", async (t) => {
   const client = await project(t, "wechat")((api) => {
     api.createInnerAudioContext = () => ({

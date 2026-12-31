@@ -117,10 +117,11 @@ class Database {
       throw new Error("NotSupportedError: unsupported transaction mode");
     }
     const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+    if (!names.length) throw new Error("InvalidAccessError: empty transaction scope");
     for (const name of names) {
       if (!this._index.stores[name]) throw new Error(`NotFoundError: object store '${name}' does not exist`);
     }
-    return new Transaction(this, mode === "readwrite" ? "readwrite" : "readonly");
+    return new Transaction(this, mode || "readonly", null, names);
   }
 
   close() {}

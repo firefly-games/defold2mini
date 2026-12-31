@@ -93,7 +93,7 @@ class TransactionScheduler {
 }
 
 class Transaction {
-  constructor(db, mode, start) {
+  constructor(db, mode, start, names) {
     this.db = db;
     this.mode = mode;
     this.error = null;
@@ -105,6 +105,7 @@ class Transaction {
     this._committing = false;
     this._generation = db._generation;
     this._start = start;
+    this._scope = names ? new Set(names) : null;
     this._requests = new Set();
     this._dirty = false;
     this._garbage = [];
@@ -147,7 +148,7 @@ class Transaction {
   }
 
   objectStore(name) {
-    if (!this.db._index.stores[name]) {
+    if ((this._scope && !this._scope.has(name)) || !this.db._index.stores[name]) {
       throw new Error(`NotFoundError: object store '${name}' does not exist`);
     }
     return new ObjectStore(this, name);
@@ -287,9 +288,22 @@ class ObjectStore {
     this.keyPath = null;
     this.autoIncrement = false;
     this.indexNames = createNameList(() => this._state().indexes);
+    // Only upgrades can replace a store while the transaction holds its lock.
+    this._upgradeStore = transaction.mode === "versionchange" ? transaction.db._index.stores[name] : null;
   }
 
-  _state() { return this.transaction.db._index.stores[this.name]; }
+  _state() {
+    const state = this.transaction.db._index.stores[this.name];
+    if (!state || (this._upgradeStore && this._upgradeStore !== state)) {
+      throw new Error("InvalidStateError: object store was deleted");
+    }
+    return state;
+  }
+
+  _request() {
+    if (this._upgradeStore) this._state();
+    return createRequest(this, this.transaction);
+  }
 
   _assertWritable() {
     if (this.transaction.mode === "readonly") {
@@ -317,7 +331,7 @@ class ObjectStore {
   }
 
   get(key) {
-    const request = createRequest(this, this.transaction);
+    const request = this._request();
     return this.transaction._run(request, () => this.transaction.db._decode(this._state().entries[String(key)], this.transaction._stagedBlobs));
   }
 
@@ -326,7 +340,7 @@ class ObjectStore {
   add(value, key) { return this._write(value, key, true); }
 
   _write(value, key, insertOnly) {
-    const request = createRequest(this, this.transaction);
+    const request = this._request();
     const transaction = this.transaction;
     if (transaction._finished || transaction._committing) throw new Error("TransactionInactiveError");
     // Capture the caller's view now. Allocate the blob id only after acquiring the write lock.
@@ -351,7 +365,7 @@ class ObjectStore {
   }
 
   delete(key) {
-    const request = createRequest(this, this.transaction);
+    const request = this._request();
     return this.transaction._run(request, () => {
       this._assertWritable();
       const entries = this._state().entries;
@@ -366,7 +380,7 @@ class ObjectStore {
   }
 
   clear() {
-    const request = createRequest(this, this.transaction);
+    const request = this._request();
     return this.transaction._run(request, () => {
       this._assertWritable();
       const state = this._state();
@@ -379,20 +393,20 @@ class ObjectStore {
 
   count(range) {
     requireFullScan(range);
-    const request = createRequest(this, this.transaction);
+    const request = this._request();
     return this.transaction._run(request, () => Object.keys(this._state().entries).length);
   }
 
   getAllKeys(range, limit) {
     requireFullScan(range);
     if (limit !== undefined) throw new Error("NotSupportedError: key limits are not supported");
-    const request = createRequest(this, this.transaction);
+    const request = this._request();
     return this.transaction._run(request, () => Object.keys(this._state().entries).sort());
   }
 
   _openCursor(order, withValues) {
     const transaction = this.transaction;
-    const request = createRequest(this, transaction);
+    const request = this._request();
     let position = 0;
     let rows = null;
     const cursor = {

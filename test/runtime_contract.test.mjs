@@ -95,7 +95,7 @@ function dependencies(file, source) {
   return imports;
 }
 
-function checkGraph(modules) {
+function checkGraph(modules, roots = modules.keys()) {
   const checked = new Set();
   function visit(file, path) {
     if (checked.has(file)) return;
@@ -104,7 +104,10 @@ function checkGraph(modules) {
     for (const dependency of modules.get(file)) visit(dependency, [...path, file]);
     checked.add(file);
   }
-  for (const file of modules.keys()) visit(file, []);
+  for (const file of roots) visit(file, []);
+  for (const file of modules.keys()) {
+    if (file.startsWith("js/")) assert.ok(checked.has(file), "unreachable runtime module: " + file);
+  }
 }
 
 test("runtime source paths match the export list and resolve before packaging", () => {
@@ -140,7 +143,7 @@ for (const [platform, bootLayout] of targets) {
     assert.equal(modules.has("js/wechat_generated.js"), wechat);
     assert.equal(modules.has("js/tt.js"), !wechat);
     assert.ok(modules.get("game.js").includes(wechat ? "js/wechat.js" : "js/tt.js"));
-    checkGraph(modules);
+    checkGraph(modules, ["game.js"]);
   });
 }
 
@@ -155,6 +158,9 @@ test("runtime checks reject unsupported code, missing modules and cycles", () =>
   assert.throws(() => checkGraph(modules), /missing module: game.js -> js\/start.js/);
   modules.set("js/start.js", dependencies("js/start.js", 'export * from "../game"'));
   assert.throws(() => checkGraph(modules), /circular dependency/);
+  modules.set("js/start.js", []);
+  modules.set("js/orphan.js", []);
+  assert.throws(() => checkGraph(modules, ["game.js"]), /unreachable runtime module: js\/orphan/);
 });
 
 test("runtime rejects direct this aliases without rejecting lexical callbacks", () => {

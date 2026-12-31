@@ -824,6 +824,36 @@ test("deleting a store reclaims its published blobs only after a successful upgr
   assert.equal(db.objectStoreNames.contains("temporary"), false);
 });
 
+test("a transaction can access only the stores it requested", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const upgrade = indexedDB.open("/data", 22);
+  upgrade.onupgradeneeded = () => db.createObjectStore("extra");
+  await request(upgrade);
+  const scope = [STORE];
+  const tx = db.transaction(scope, "readwrite");
+  scope.push("extra");
+  assert.throws(() => tx.objectStore("extra"), /NotFoundError/);
+  await completed(tx);
+  assert.throws(() => db.transaction([]), /InvalidAccessError/);
+});
+
+test("a stale store cannot overwrite a same-name replacement during upgrade", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const upgrade = indexedDB.open("/data", 22);
+  upgrade.onupgradeneeded = () => {
+    const stale = db.createObjectStore("extra");
+    db.deleteObjectStore("extra");
+    const current = db.createObjectStore("extra");
+    current.put(42, "slot");
+    assert.throws(() => stale.clear(), /InvalidStateError/);
+    assert.throws(() => stale.createIndex("timestamp"), /InvalidStateError/);
+  };
+  await request(upgrade);
+  assert.equal(await request(db.transaction("extra").objectStore("extra").get("slot")), 42);
+});
+
 test("schema changes require the active upgrade and cannot use stale store handles", async (t) => {
   const { indexedDB } = setup(t, "wechat");
   const db = await openLikeIdbfs(indexedDB);

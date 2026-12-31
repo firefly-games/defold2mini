@@ -57,6 +57,24 @@ const EXPECTED_FILES = [
   "project.config.json",
 ].sort();
 
+test("re-exporting a TT package removes previously managed WeChat modules but preserves user files", (t) => {
+  const ws = makeWorkspace(t);
+  const output = ws.outputDir("douyin");
+  ws.export("douyin");
+  const manifest = JSON.parse(readFileSync(join(output, MANIFEST_NAME), "utf8"));
+  const data = "previously bundled on every platform";
+  for (const path of ["js/wechat.js", "js/wechat_generated.js"]) {
+    writeFileSync(join(output, path), data);
+    manifest.artifacts.push({ path, sha256: sha256(data), size: Buffer.byteLength(data) });
+  }
+  writeFileSync(join(output, MANIFEST_NAME), JSON.stringify(manifest));
+  writeFileSync(join(output, "user.js"), "custom");
+  ws.export("douyin");
+  assert.ok(!existsSync(join(output, "js/wechat.js")));
+  assert.ok(!existsSync(join(output, "js/wechat_generated.js")));
+  assert.equal(readFileSync(join(output, "user.js"), "utf8"), "custom");
+});
+
 test("WeChat layouts use the same boot files and the same configured content packages", (t) => {
   const workspace = makeWorkspace(t);
   const files = join(workspace.root, "files");
