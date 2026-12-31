@@ -1,5 +1,9 @@
 import { emptyIndex, encodeRecord, validateFileRecord } from "./records";
 
+/**
+ * @param {Function} task Run after the caller has installed request handlers.
+ * @returns {void} Queues one microtask.
+ */
 function defer(task) {
   Promise.resolve().then(task);
 }
@@ -14,6 +18,12 @@ function createEvent(type, target, extra) {
   }, extra || {});
 }
 
+/**
+ * @param {object} target Request or transaction receiving the event synchronously.
+ * @param {string} type Event name without the on prefix.
+ * @param {object} [extra] Additional event fields.
+ * @returns {object} Carries cancellation and any handler error back to the transaction.
+ */
 function fireEvent(target, type, extra) {
   const event = createEvent(type, target, extra);
   const handler = target[`on${type}`];
@@ -28,6 +38,11 @@ function fireEvent(target, type, extra) {
   return event;
 }
 
+/**
+ * @param {object} source Owner of the operation.
+ * @param {?object} transaction Associated transaction when available.
+ * @returns {object} Pending request whose event handlers may be assigned before dispatch.
+ */
 function createRequest(source, transaction) {
   return {
     result: undefined, error: null, readyState: "pending", source, transaction,
@@ -35,6 +50,10 @@ function createRequest(source, transaction) {
   };
 }
 
+/**
+ * @param {Function} getNames Reads names from the current schema.
+ * @returns {object} Live list that reflects an upgrade immediately.
+ */
 function createNameList(getNames) {
   return {
     contains: (name) => getNames().includes(name),
@@ -92,6 +111,12 @@ class TransactionScheduler {
   }
 }
 
+/**
+ * @param {object} db Scheduler and commit owner.
+ * @param {string} mode Read, write or schema upgrade access.
+ * @param {Function} [start] Upgrade work invoked after acquiring the scheduler.
+ * @param {string[]} [names] Snapshot of the store scope. Omitted for schema upgrades.
+ */
 class Transaction {
   constructor(db, mode, start, names) {
     this.db = db;
@@ -281,6 +306,10 @@ function requireFullScan(range, direction = "next") {
   if (range != null || direction !== "next") throw new Error("NotSupportedError: only full forward scans are supported");
 }
 
+/**
+ * @param {Transaction} transaction Owns this handle until commit, abort or store removal.
+ * @param {string} name Store in the transaction scope.
+ */
 class ObjectStore {
   constructor(transaction, name) {
     this.transaction = transaction;

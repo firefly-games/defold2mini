@@ -49,6 +49,11 @@ function prepareArguments(argv, program) {
   return args;
 }
 
+/**
+ * @param {string[]} argv Command arguments without the Node executable and script path.
+ * @param {object} [options] Optional Bob runner and output logger.
+ * @returns {number} Exit code for success (0), export failure (1) or invalid usage (2).
+ */
 export function main(argv, { spawn, logger = defaultLogger } = {}) {
   let code = 0;
   const io = { logger, spawn, finish: (status) => { code = status; } };

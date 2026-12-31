@@ -41,7 +41,9 @@ function registerPayment(methods, api, platform) {
 /**
  * Register rewarded ads and payments. The service retains native attempt state after Lua stops waiting.
  * @param {Map<string, import("./transport").SessionService>} methods Session method table.
- * @param {object} runtime Bound host methods and platform policies for ads and payments.
+ * @param {object} runtime Bound host and payment policy selected by platform.
+ * @returns {void} Missing host methods stay unavailable. Dispose releases the shared ad.
+ * Payment failures can leave the outcome unknown. Verify the order before resubmitting.
  */
 export function registerTransactions(methods, { api, platform }) {
   registerPayment(methods, api, platform);

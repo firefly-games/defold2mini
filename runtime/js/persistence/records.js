@@ -5,7 +5,10 @@ const FILE_TYPE_MASK = 0xf000;
 const REGULAR_FILE = 0x8000;
 const DIRECTORY = 0x4000;
 
-/** Start a database without persistent data. Version zero is never written to the host. */
+/**
+ * Start a database without persistent data. Version zero is never written to the host.
+ * @returns {object} Mutable index reserved for the first upgrade.
+ */
 export function emptyIndex() {
   return { schema: INDEX_SCHEMA, version: 0, nextBlobId: 1, stores: Object.create(null) };
 }
@@ -13,6 +16,7 @@ export function emptyIndex() {
 /**
  * Missing timestamps disappear from IDBFS's cursor. Missing modes make the engine skip intact files.
  * @param {object} record Encoded FILE_DATA entry.
+ * @returns {void}
  * @throws {Error} If reconciliation would lose this file or directory.
  */
 export function validateFileRecord(record) {
@@ -30,6 +34,7 @@ export function validateFileRecord(record) {
 /**
  * Verify a complete stored index before exposing it to the engine.
  * @param {object} index Parsed metadata and blob references.
+ * @returns {void} Replaces stored dictionaries with prototype-free copies in place.
  * @throws {Error} If the session must isolate unreadable data.
  */
 export function validateIndex(index) {

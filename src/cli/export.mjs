@@ -9,7 +9,11 @@ function collectOption(value, previous) {
   return [...previous, value];
 }
 
-/** Add the package options shared by export and build. */
+/**
+ * Add the package options shared by export and build.
+ * @param {Command} command Destination for flags and parsers.
+ * @returns {Command} Same command for chaining.
+ */
 export function withExportOptions(command) {
   return command
     .option("--platform <name>", `Target platform: ${PLATFORM_NAMES.join(" | ")}`)
@@ -87,7 +91,11 @@ export function toExportOptions(parsed) {
   return { ...profile, ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value !== undefined)) };
 }
 
-/** Configure the export command for an already built HTML5 bundle. */
+/**
+ * Configure the export command for an already built HTML5 bundle.
+ * @param {object} options Logger shared with the CLI.
+ * @returns {Command} Export action. Invalid options fail before publication.
+ */
 export function createExportCommand({ logger }) {
   return withExportOptions(new Command("export")
     .description("Convert a Defold HTML5 bundle")
@@ -98,7 +106,13 @@ export function createExportCommand({ logger }) {
     });
 }
 
-/** Write the package report in the format requested by the command. */
+/**
+ * Write the package report in the format requested by the command.
+ * @param {object} result Published package report.
+ * @param {boolean} json Emit one machine-readable value.
+ * @param {object} logger Output sink.
+ * @returns {void}
+ */
 export function writeExportResult(result, json, logger) {
   if (json) {
     const { outputDir, platform, orientation, sizes, warnings, report } = result;

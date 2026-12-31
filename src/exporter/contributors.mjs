@@ -115,7 +115,15 @@ function addProjectConfig(tree, { config, templateValues }) {
   }
 }
 
-/** Merge the current developer tool settings with the generated defaults. */
+/**
+ * Merge the current developer tool settings with the generated defaults.
+ * @param {string} name Platform config file name.
+ * @param {string} rendered Generated defaults.
+ * @param {string} previous Existing project text.
+ * @param {object} config Resolved export settings.
+ * @param {string[]} warnings Receives merge diagnostics.
+ * @returns {string} Serialized settings to publish.
+ */
 export function mergeProjectConfig(name, rendered, previous, config, warnings) {
   let existing;
   try {
@@ -221,6 +229,10 @@ function addSubpackages(tree, { config }) {
   }
 }
 
+/**
+ * @param {object} context Bundle, engine and resolved build settings.
+ * @returns {object} In-memory package ready for size checks before publication.
+ */
 export function assemblePackage(context) {
   const tree = new PackageTree(context.config);
   addRuntime(tree, context);

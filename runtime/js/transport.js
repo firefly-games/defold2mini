@@ -28,6 +28,10 @@ const success = (data) => JSON.stringify({ ok: true, data });
 const accepted = success({});
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * @param {string} text Serialized bridge payload.
+ * @returns {number} UTF-8 size charged against the transport quota.
+ */
 function bytes(text) {
   let count = 0;
   for (const c of text) {

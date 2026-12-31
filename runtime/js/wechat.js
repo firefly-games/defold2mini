@@ -104,7 +104,12 @@ function typed(schema, value, input = false, resultMethod) {
   return result;
 }
 
-/** Register the reviewed WeChat declaration subset. Each event owns one exact native listener until stop/detach. */
+/**
+ * Register the reviewed WeChat declaration subset. Each event owns one exact native listener until stop/detach.
+ * @param {Map<string, import("./transport").SessionService>} methods Session method table.
+ * @param {object} runtime Bound API and platform. Skip missing methods and incomplete listener pairs.
+ * @returns {void} Invalid inputs fail before dispatch. Stopping a request cancels delivery only.
+ */
 export function registerWechat(methods, { platform, api }) {
   if (platform !== "wechat") return;
 

@@ -3,7 +3,10 @@ import { BinaryCodec } from "../primitives";
 const IO_WARNING_MS = 30000;
 const STORAGE_BLOB_WARN_BYTES = 700 * 1024;
 
-/** Session-only fallback for unavailable storage and isolated reads. */
+/**
+ * Session-only fallback for unavailable storage and isolated reads.
+ * @returns {object} Private in-memory store. Data is lost when the session ends.
+ */
 export function createMemoryBackend() {
   const indexes = new Map();
   const blobs = new Map();

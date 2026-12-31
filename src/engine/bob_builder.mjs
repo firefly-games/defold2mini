@@ -11,7 +11,11 @@ import { execaSync } from "execa";
 import { ExportError } from "../core/errors.mjs";
 import { isDirectory, isFile } from "../core/fs.mjs";
 
-/** Arguments for a single-threaded release HTML5 bundle. */
+/**
+ * Arguments for a single-threaded release HTML5 bundle.
+ * @param {object} options Jar, project and bundle paths with optional variant and extra flags.
+ * @returns {string[]} Java arguments without shell quoting.
+ */
 export function buildBobArguments({ bobJar, projectDir, bundleOutput, variant = "release", extraArguments = [] }) {
   return [
     "-Djava.awt.headless=true",

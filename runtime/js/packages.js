@@ -1,5 +1,10 @@
 import { BinaryCodec } from "./primitives";
 
+/**
+ * @param {object} runtime Host that owns startup UI and archive reads.
+ * @param {object} config Boot paths and deadline in milliseconds.
+ * @param {Function} trace Records startup phases and returns their start time.
+ */
 export class StartupPackage {
   constructor(runtime, config, trace) {
     this.runtime = runtime;

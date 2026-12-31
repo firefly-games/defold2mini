@@ -1,4 +1,10 @@
-/** Tracks downloaded and executed game subpackages for this process. */
+/**
+ * Tracks downloaded and executed game subpackages for this process.
+ * @param {object} runtime Host that owns download tasks.
+ * @param {object} config Allowed names and prefetch order.
+ * @param {number} timeout Milliseconds to wait for the host.
+ * @param {Function} trace Records the start and outcome of each attempt.
+ */
 export class PackageLoader {
   constructor(runtime, config, timeout, trace) {
     this._api = runtime.api;

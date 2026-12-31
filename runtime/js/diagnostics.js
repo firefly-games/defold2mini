@@ -4,7 +4,11 @@ const stages = new Set([
   "main_start", "main_return", "first_frame_callback", "first_playable", "engine_running", "startup_failed",
 ]);
 
-/** Create bounded session diagnostics. Times are wall-clock milliseconds, not engine dt. */
+/**
+ * Create bounded session diagnostics. Times are wall-clock milliseconds, not engine dt.
+ * @param {function(): number} [now] Clock sampled immediately and on each timing update.
+ * @returns {object} Session counters and immutable snapshots. Unknown startup stages are ignored.
+ */
 export function createDiagnostics(now = Date.now) {
   const started = now();
   const startup = {};

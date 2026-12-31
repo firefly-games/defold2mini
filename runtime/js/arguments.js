@@ -1,11 +1,23 @@
+/** @internal */
 export const text = (value) => typeof value === "string";
+/** @internal */
 export const nonempty = (value) => text(value) && value.trim().length > 0;
+/** @internal */
 export const flag = (value) => typeof value === "boolean";
+/** @internal */
 export const positive = (value) => Number.isSafeInteger(value) && value > 0;
+/** @internal */
 export const scalar = (value) => text(value) || flag(value) || Number.isFinite(value);
+/** @internal */
 export const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 export const INVALID = "INVALID_ARGUMENT";
 
+/**
+ * @param {object} args Decoded ABI arguments.
+ * @param {object} required Validators for mandatory keys.
+ * @param {object} [optional] Validators applied only to supplied keys.
+ * @returns {boolean} False for missing, invalid or undeclared fields.
+ */
 export function matches(args, required, optional = {}) {
   const keys = Object.keys(args);
   return Object.keys(required).every((key) => keys.includes(key) && required[key](args[key])) &&

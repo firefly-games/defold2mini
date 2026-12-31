@@ -10,6 +10,10 @@ const INTEGER_TYPED_ARRAYS = new Set([
   "BigInt64Array", "BigUint64Array",
 ]);
 
+/**
+ * @param {object} options Host API, canvas owner and local event dispatcher.
+ * @returns {object} Minimal document used by the engine loader.
+ */
 function createDocumentShim({ api, canvasHost, events }) {
   function createElement(tag) {
     const name = String(tag || "").toLowerCase();
@@ -122,6 +126,10 @@ function buildUserAgent(platform, systemInfo) {
     + `(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 ${suffix}`;
 }
 
+/**
+ * @param {object} options Platform and host-reported system information.
+ * @returns {object} Navigator fields used for engine feature detection.
+ */
 function createNavigatorShim({ platform, systemInfo }) {
   const language = String(systemInfo.language || "en").replace("_", "-");
   return {
@@ -138,6 +146,10 @@ function createNavigatorShim({ platform, systemInfo }) {
   };
 }
 
+/**
+ * @param {string} platform Export target.
+ * @returns {object} Synthetic location for resolving packaged resources.
+ */
 function createLocationShim(platform) {
   return {
     href: `https://${platform}.minigame.localhost/index.html`,
@@ -156,6 +168,10 @@ function createLocationShim(platform) {
   };
 }
 
+/**
+ * @param {object} options Bound host and global clock.
+ * @returns {object} Millisecond timer with wall-clock fallback.
+ */
 function createPerformanceShim({ api, globalObject }) {
   const hostPerformance = (typeof api.getPerformance === "function") ? (() => {
     try { return api.getPerformance(); } catch (_) { return null; }
@@ -181,6 +197,10 @@ function createPerformanceShim({ api, globalObject }) {
   };
 }
 
+/**
+ * @param {object} globalObject Host bindings checked before the global scope.
+ * @returns {object} Host crypto or a compatibility fallback unsuitable for secrets.
+ */
 function createCryptoShim(globalObject) {
   if (globalObject.crypto && typeof globalObject.crypto.getRandomValues === "function") {
     return globalObject.crypto;
@@ -201,6 +221,10 @@ function createCryptoShim(globalObject) {
   };
 }
 
+/**
+ * @param {Array} [parts] Retained by reference for size accounting.
+ * @param {object} [options] Optional MIME type.
+ */
 class MiniGameBlob {
   constructor(parts, options) {
     this.parts = parts || [];

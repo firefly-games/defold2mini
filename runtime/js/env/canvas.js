@@ -9,6 +9,8 @@ import { positiveNumber } from "../primitives";
  * CSSStyleDeclaration that engine code calls: Emscripten's Browser module
  * removes and sets the canvas's width and height through them every time the
  * engine sizes its window, which is on the first frame at the latest.
+ * @param {object} [initial] Properties to copy.
+ * @returns {object} Mutable style local to one element.
  */
 function createStyle(initial) {
   const style = Object.assign({}, initial);
@@ -36,6 +38,9 @@ function createStyle(initial) {
   return style;
 }
 
+/**
+ * @param {object} options Host API, globals, metrics, configuration and event sinks for the primary canvas.
+ */
 class CanvasHost {
   constructor({ api, globalObject, systemInfo, config, events, logger }) {
     this._events = events;
@@ -220,6 +225,10 @@ class CanvasHost {
   }
 }
 
+/**
+ * @param {object} globalObject Host bindings to reuse when available.
+ * @returns {object} Constructor bindings for engine type checks.
+ */
 function createWebGLConstructors(globalObject) {
   function isWebGL2(context) {
     if (!context) return false;

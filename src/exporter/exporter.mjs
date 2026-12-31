@@ -65,7 +65,12 @@ export function exportBundle(rawOptions) {
   return exportPreparedBundle(prepareExportConfig(rawOptions), rawOptions.bundleDir);
 }
 
-/** Export a bundle using options checked before Bob ran. */
+/**
+ * Export a bundle using options checked before Bob ran.
+ * @param {object} prepared Validated export configuration.
+ * @param {string} bundleDir Bob output directory.
+ * @returns {object} Report returned after successful publication.
+ */
 export function exportPreparedBundle(prepared, bundleDir) {
   const config = bindBundle(prepared, bundleDir);
   const matrix = loadSupportMatrix();

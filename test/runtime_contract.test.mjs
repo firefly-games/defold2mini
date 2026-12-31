@@ -182,60 +182,77 @@ test("tooling stays free of stateless class wrappers and default dependency chai
   dependencies("test", "function f(api) { return class extends A { constructor() { super(api); } }; }");
 });
 
-const documentedEntries = {
-  "runtime/js/bootstrap.js": ["start"],
-  "runtime/js/host.js": ["preflight"],
-  "runtime/js/engine.js": ["runEngine"],
-  "runtime/js/content.js": ["createContent"],
-  "runtime/js/services.js": ["sessionMethods"],
-  "runtime/js/objects.js": ["registerObjects"],
-  "runtime/js/business.js": ["registerBusiness"],
-  "runtime/js/tt.js": ["bindPlatform", "registerServices"],
-  "runtime/js/wechat.js": ["bindPlatform", "registerServices"],
-  "runtime/js/idb_store.js": ["createIndexedDB"],
-  "runtime/js/persistence/backends.js": ["selectBackend"],
-  "runtime/js/persistence/records.js": ["encodeRecord", "decodeRecord"],
-  "src/exporter/package_layout.mjs": ["runtimeFiles"],
-  "runtime/js/arguments.js": ["invoke"],
-  "runtime/js/transport.js": ["createTransport"],
-  "runtime/js/env/audio.js": ["createAudioHost"],
-  "runtime/js/env/network.js": ["createNetworkConstructors"],
-  "src/cli/export.mjs": ["toExportOptions"],
-  "src/cli/export_profiles.mjs": ["readExportProfile"],
-  "src/engine/bundle_reader.mjs": ["locateBundle"],
-  "src/exporter/exporter.mjs": ["inspectBundle", "exportBundle"],
-  "src/exporter/boot_config.mjs": ["createBootConfig"],
-  "src/exporter/publisher.mjs": ["publishPackage"],
-};
-
-function checkEntryDocs(file, source, entries) {
+function checkEntryDocs(file, source) {
   const comments = [];
   const ast = parse(source, { sourceType: "module", ecmaVersion: 2023, onComment: comments });
-  for (const name of entries) {
-    const statement = ast.body.find((node) => node.type === "ExportNamedDeclaration" && node.declaration?.id?.name === name);
-    const at = file + " " + name;
-    assert.ok(statement, at + " is missing");
-    const doc = comments.find((comment) => comment.type === "Block" && comment.value.startsWith("*") &&
-      comment.end <= statement.start && !source.slice(comment.end, statement.start).trim());
-    assert.ok(doc, at + " requires JSDoc");
-    const paramNames = Array.from(doc.value.matchAll(/^[ \t]*\*[ \t]*@param[ \t]+\{[^\n]+\}[ \t]+\[?(\w+)(?=[ \t\]=]|$)/gm),
-      (match) => match[1]);
-    const params = statement.declaration.params.map((param) => param.type === "AssignmentPattern" ? param.left : param);
-    assert.equal(paramNames.length, params.length, at + " must document each parameter");
-    for (const [index, param] of params.entries()) {
-      if (param.type === "Identifier") assert.equal(paramNames[index], param.name, at + " parameter name");
+  const exported = new Set();
+  for (const node of ast.body) {
+    if (node.type === "ExportNamedDeclaration" && !node.source) {
+      for (const spec of node.specifiers) exported.add(spec.local.name);
     }
-    assert.match(doc.value, /^[ \t]*\*[ \t]*@returns[ \t]+\{/m, at + " must document its return value");
+    if (node.type === "ExportDefaultDeclaration" && node.declaration.type === "Identifier") {
+      exported.add(node.declaration.name);
+    }
+  }
+
+  function check(node, start, name) {
+    if (!node) return;
+    const isClass = node.type === "ClassDeclaration" || node.type === "ClassExpression";
+    const ctor = isClass && node.body.body.find((member) => member.kind === "constructor");
+    if (!isClass && !["FunctionDeclaration", "ArrowFunctionExpression", "FunctionExpression"].includes(node.type)) return;
+    const at = file + " " + name;
+    const before = (pos) => comments.find((comment) => comment.type === "Block" && comment.value.startsWith("*") &&
+      comment.end <= pos && !source.slice(comment.end, pos).trim());
+    const doc = (ctor && before(ctor.start)) || before(start);
+    assert.ok(doc, at + " requires JSDoc");
+    if (node.type === "ArrowFunctionExpression" && node.expression && /@internal\b/.test(doc.value)) return;
+    const body = doc.value.replace(/\n\s*\*\s?/g, "\n");
+    const params = isClass ? ctor?.value.params || [] : node.params;
+    const names = Array.from(body.matchAll(/@param\s+\{([^@]+?)\}\s+\[?(\w+)(?=[\s\]=]|$)/g), (match) => match[2]);
+    assert.equal(names.length, params.length, at + " must document each parameter");
+    for (const [index, param] of params.entries()) {
+      const key = param.type === "AssignmentPattern" ? param.left : param;
+      if (key.type === "Identifier") assert.equal(names[index], key.name, at + " parameter name");
+    }
+    if (!isClass) assert.match(body, /@returns\s+\{[^}]+\}/, at + " must document its return value");
+  }
+
+  for (const statement of ast.body) {
+    const direct = statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration";
+    const decl = direct ? statement.declaration : statement;
+    if (!decl) continue;
+    if (decl.type === "VariableDeclaration") {
+      for (const { id, init } of decl.declarations) {
+        if (direct || exported.has(id.name)) check(init, statement.start, id.name);
+      }
+    } else if (direct || exported.has(decl.id?.name)) {
+      check(decl, statement.start, decl.id?.name || "default");
+    }
   }
 }
 
-test("cross-module entry points document parameters and return values", () => {
-  for (const [file, entries] of Object.entries(documentedEntries)) {
-    checkEntryDocs(file, readText(join(REPO_ROOT, file)), entries);
+test("runtime and tooling exports document parameters and return values at their definition", () => {
+  for (const dir of ["runtime/js", "src"]) {
+    const root = join(REPO_ROOT, dir);
+    for (const file of listFiles(root)) {
+      if (/\.m?js$/.test(file)) checkEntryDocs(dir + "/" + file, readText(join(root, file)));
+    }
   }
+});
 
+test("JSDoc follows local exports, including aliases, constructors and default exports", () => {
+  for (const input of [
+    "export function start(config) {}",
+    "function helper() {} export { helper as start };",
+    "const start = (config) => config; export default start;",
+    "export default function () {}",
+    "export class Service { constructor(host) {} }",
+    "export const start = function () {};",
+  ]) assert.throws(() => checkEntryDocs("fixture", input), /requires JSDoc/);
+  checkEntryDocs("fixture", "function helper() {} export const limit = 2; export { api } from './api';");
+  checkEntryDocs("fixture", "/** @internal */ export const flag = (value) => typeof value === 'boolean';");
+  assert.throws(() => checkEntryDocs("fixture", "/** @internal */ export function start(host) {}"), /each parameter/);
   const input = "export function start(config) {}";
-  assert.throws(() => checkEntryDocs("fixture", input, ["start"]), /requires JSDoc/);
-  const incorrect = "/**\n * @param {object} options\n * @returns {object}\n */\n" + input;
-  assert.throws(() => checkEntryDocs("fixture", incorrect, ["start"]), /parameter name/);
+  assert.throws(() => checkEntryDocs("fixture", "/** @param {object} options */ " + input), /parameter name/);
+  assert.throws(() => checkEntryDocs("fixture", "/** @param {object} config */ " + input), /return value/);
 });
