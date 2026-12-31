@@ -24,7 +24,8 @@
 |---|---|---|
 | `src/engine`、`src/exporter` | 引擎识别、AST 改写、包布局、发布事务 | 生成纯数据配置、引擎入口和选定平台文件。公共模块按 [静态文件清单](../src/exporter/package_layout.mjs)原路径复制，不执行用户 glue |
 | 平台入口与 `bootstrap.js` | 唯一启动任务、生命周期快照、首个可玩标记、清理顺序 | 入口显式传配置、宿主作用域和引擎函数。模块导入时不调用宿主 API |
-| 平台适配与 `env/`、`idb_store.js` | 宿主引用、画布、输入、音频、网络、持久化 | 只有平台适配代码识别全局命名空间，保留 API 接收者。引擎使用局部浏览器绑定 |
+| 平台适配与 `env/` | 宿主引用、画布、输入、音频、网络 | 只有平台适配代码识别全局命名空间，保留 API 接收者。引擎使用局部浏览器绑定 |
+| `idb_store.js`、`persistence/` | 数据库生命周期、隔离、存储后端、记录格式和事务 | 数据库维护存档健康状态，事务持有提交锁，后端只负责宿主读写 |
 | `packages.js`、`engine.js` | 前者管理分包、归档、暂存，后者驱动官方 session、WASM 和 FS | 引擎接收局部绑定、归档、实例化函数和受限脚本入口。只向内容逻辑提供所需 FS 操作 |
 | `transport.js`、平台服务 | 桥管理报文和队列。服务管理参数、原生对象和完成条件 | 手写方法表按名字和操作匹配，直接引用函数。服务不能启动引擎或遍历任意宿主路径 |
 | `minigame/sdk.lua`、`pump.go` | 公开入口和唯一常驻 pump | 游戏拥有场景和奖励决策 |
@@ -82,6 +83,10 @@ XHR 每次 open 只允许一次 send。WebSocket 监听安装失败时撤销已�
 ## 5. 数据所有权
 
 ### 存档故障优先保护原数据
+
+兼容范围以 Defold 1.14.2 的 wasm-web Release 引擎为准。IDBFS 打开版本 21 的数据库，在升级阶段创建 `FILE_DATA` 和非唯一 `timestamp` 索引。同步时用 `openKeyCursor()`、`continue()` 正向遍历，按字符串路径执行 `get`、`put` 和 `delete`。保留 `add`、`clear`、`count()`、`getAllKeys()` 和全表正向游标。重复键的 `add` 在获得写锁后报 `ConstraintError`，不能覆盖旧值。范围、逆序、游标定位、其他索引和自动分配键均不在支持范围内，传入这些选项会报错。
+
+`persistence/records.js` 校验索引和文件元数据，负责记录编解码。`persistence/backends.js` 提供 fs、storage 和内存读写。`persistence/transaction.js` 负责 FIFO 排队、请求回调、游标、提交与回滚。普通读写、升级和删除共享同一调度器，旧 blob 在新索引提交成功后才回收。
 
 auto 在导出时根据平台矩阵解析为确定后端。运行时使用预检得到的文件系统，缺少原子改名等写入条件时，旧档仍可读，durable 为 false，禁止写入新 blob。缺少用户目录时仅使用会话内存。引擎 IDBFS 和业务 KV 各自管理键。旧引擎目录、索引及 blob 格式保持不变。`runtime.info` 分开报告后端、是否可持久化及最近一次读写状态。未写过为未知。启动完成、`sys.save` 返回或内存可读均不能证明持久化成功。
 

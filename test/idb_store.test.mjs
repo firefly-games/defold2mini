@@ -736,6 +736,94 @@ test("a storage host that silently keeps the index cannot report a successful de
   assert.equal((await request(reopen().open("/data"))).version, 21);
 });
 
+test("add rejects duplicate staged and committed keys without overwriting their blobs", async (t) => {
+  const { indexedDB, reopen } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const first = db.transaction(STORE, "readwrite");
+  const store = first.objectStore(STORE);
+  const done = completed(first);
+  store.add(fileRecord(Uint8Array.of(1)), "slot");
+  const duplicate = request(store.add(fileRecord(Uint8Array.of(2)), "slot"));
+  const next = db.transaction(STORE, "readwrite");
+  const later = request(next.objectStore(STORE).add(fileRecord(Uint8Array.of(3)), "slot"));
+  await Promise.all([done, completed(next), assert.rejects(duplicate, /ConstraintError/), assert.rejects(later, /ConstraintError/)]);
+  const fresh = await openLikeIdbfs(reopen());
+  const saved = await request(fresh.transaction(STORE).objectStore(STORE).get("slot"));
+  assert.deepEqual([...saved.contents], [1]);
+});
+
+test("the IDBFS subset rejects unsupported schema and range options before reading or changing data", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const opening = indexedDB.open("/data", 22);
+  opening.onupgradeneeded = () => {
+    const store = opening.transaction.objectStore(STORE);
+    assert.throws(() => store.createIndex("other", "other"), /NotSupportedError/);
+    assert.throws(() => db.createObjectStore("extra", { autoIncrement: true }), /NotSupportedError/);
+    assert.throws(() => db.createObjectStore(STORE), /ConstraintError/);
+    assert.throws(() => db.deleteObjectStore("missing"), /NotFoundError/);
+  };
+  await request(opening);
+  const tx = db.transaction(STORE);
+  const store = tx.objectStore(STORE);
+  assert.throws(() => store.openCursor(null, "prev"), /NotSupportedError/);
+  assert.throws(() => store.index("timestamp").openKeyCursor("only"), /NotSupportedError/);
+  assert.throws(() => store.getAllKeys(null, 1), /NotSupportedError/);
+  assert.throws(() => store.count("only"), /NotSupportedError/);
+  await completed(tx);
+});
+
+test("full scans keep string keys and cursor values across reopen, and clear removes them", async (t) => {
+  const { indexedDB, reopen } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const write = db.transaction(STORE, "readwrite");
+  const keys = ["__proto__", "constructor", "slot"];
+  for (const key of keys) write.objectStore(STORE).add(fileRecord(Uint8Array.of(8)), key);
+  await completed(write);
+  const fresh = await openLikeIdbfs(reopen());
+  const read = fresh.transaction(STORE);
+  const store = read.objectStore(STORE);
+  const rows = [];
+  const cursor = store.index("timestamp").openCursor();
+  cursor.onsuccess = () => {
+    const row = cursor.result;
+    if (!row) return;
+    rows.push([row.primaryKey, row.value.contents[0]]);
+    row.continue();
+  };
+  await completed(read);
+  assert.deepEqual(rows, keys.map((key) => [key, 8]));
+  const clear = fresh.transaction(STORE, "readwrite");
+  clear.objectStore(STORE).clear();
+  await completed(clear);
+  const empty = await openLikeIdbfs(reopen());
+  assert.equal(await request(empty.transaction(STORE).objectStore(STORE).count()), 0);
+});
+
+test("deleting a store reclaims its published blobs only after a successful upgrade", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const create = indexedDB.open("/data", 22);
+  create.onupgradeneeded = () => {
+    db.createObjectStore("temporary").put(fileRecord(Uint8Array.of(7)), "slot");
+  };
+  await request(create);
+  const blobs = () => listFiles(host.userDataDir).filter((name) => name.endsWith(".bin"));
+  assert.equal(blobs().length, 1);
+  const aborted = indexedDB.open("/data", 23);
+  aborted.onupgradeneeded = () => {
+    db.deleteObjectStore("temporary");
+    aborted.transaction.abort();
+  };
+  await assert.rejects(request(aborted), /AbortError/);
+  assert.equal(blobs().length, 1);
+  const retry = indexedDB.open("/data", 23);
+  retry.onupgradeneeded = () => db.deleteObjectStore("temporary");
+  await request(retry);
+  assert.equal(blobs().length, 0);
+  assert.equal(db.objectStoreNames.contains("temporary"), false);
+});
+
 test("schema changes require the active upgrade and cannot use stale store handles", async (t) => {
   const { indexedDB } = setup(t, "wechat");
   const db = await openLikeIdbfs(indexedDB);

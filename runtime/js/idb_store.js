@@ -96,18 +96,26 @@ class Database {
     }
   }
 
-  createObjectStore(name) {
+  createObjectStore(name, options = {}) {
     this._requireUpgrade();
-    if (!this._index.stores[name]) this._index.stores[name] = { indexes: [], entries: {} };
+    if (options.keyPath != null || options.autoIncrement) throw new Error("NotSupportedError: use out-of-line keys");
+    if (this._index.stores[name]) throw new Error("ConstraintError: duplicate object store");
+    this._index.stores[name] = { indexes: [], entries: Object.create(null) };
     return new ObjectStore(this._upgrade, name);
   }
 
   deleteObjectStore(name) {
     this._requireUpgrade();
+    const store = this._index.stores[name];
+    if (!store) throw new Error("NotFoundError: unknown object store");
+    for (const record of Object.values(store.entries)) this._upgrade.discardBlob(record);
     delete this._index.stores[name];
   }
 
   transaction(storeNames, mode) {
+    if (mode !== undefined && mode !== "readonly" && mode !== "readwrite") {
+      throw new Error("NotSupportedError: unsupported transaction mode");
+    }
     const names = Array.isArray(storeNames) ? storeNames : [storeNames];
     for (const name of names) {
       if (!this._index.stores[name]) throw new Error(`NotFoundError: object store '${name}' does not exist`);

@@ -261,6 +261,11 @@ class Transaction {
     this._notifyFinished("complete");
   }
 
+  // Uncommitted blobs can be dropped now. Published ones survive until the new index is durable.
+  discardBlob(record) {
+    if (record && record.b != null && !this._stagedBlobs.delete(record.b)) this._garbage.push(record.b);
+  }
+
   async _discardWrites() {
     for (const id of this._written) {
       try { await this.db._backend.removeBlob(this.db._key, id); } catch (_) { /* best effort */ }
@@ -269,6 +274,10 @@ class Transaction {
     this._garbage = [];
     this._stagedBlobs.clear();
   }
+}
+
+function requireFullScan(range, direction = "next") {
+  if (range != null || direction !== "next") throw new Error("NotSupportedError: only full forward scans are supported");
 }
 
 class ObjectStore {
@@ -288,10 +297,14 @@ class ObjectStore {
     }
   }
 
-  createIndex(name) {
+  createIndex(name, keyPath = name, options = {}) {
     this.transaction.db._requireUpgrade(this.transaction);
+    if (name !== "timestamp" || keyPath !== name || options.unique || options.multiEntry) {
+      throw new Error("NotSupportedError: only the IDBFS timestamp index is supported");
+    }
     const state = this._state();
-    if (!state.indexes.includes(name)) state.indexes.push(name);
+    if (state.indexes.includes(name)) throw new Error("ConstraintError: duplicate index");
+    state.indexes.push(name);
     this.transaction._dirty = true;
     return new StoreIndex(this, name);
   }
@@ -308,7 +321,11 @@ class ObjectStore {
     return this.transaction._run(request, () => this.transaction.db._decode(this._state().entries[String(key)], this.transaction._stagedBlobs));
   }
 
-  put(value, key) {
+  put(value, key) { return this._write(value, key, false); }
+
+  add(value, key) { return this._write(value, key, true); }
+
+  _write(value, key, insertOnly) {
     const request = createRequest(this, this.transaction);
     const transaction = this.transaction;
     if (transaction._finished || transaction._committing) throw new Error("TransactionInactiveError");
@@ -319,22 +336,19 @@ class ObjectStore {
       if (key === undefined || key === null) throw new Error("DataError: this store uses out-of-line keys");
       const entries = this._state().entries;
       const previous = entries[String(key)];
+      if (insertOnly && previous) throw new Error("ConstraintError: duplicate key");
       if (bytes) record.b = transaction.db._index.nextBlobId;
       if (this.name === "FILE_DATA") validateFileRecord(record);
       if (bytes) {
         transaction.db._index.nextBlobId++;
         transaction._stagedBlobs.set(record.b, bytes);
       }
-      if (previous && previous.b != null && !transaction._stagedBlobs.delete(previous.b)) {
-        transaction._garbage.push(previous.b);
-      }
+      transaction.discardBlob(previous);
       entries[String(key)] = record;
       transaction._dirty = true;
       return key;
     });
   }
-
-  add(value, key) { return this.put(value, key); }
 
   delete(key) {
     const request = createRequest(this, this.transaction);
@@ -343,9 +357,7 @@ class ObjectStore {
       const entries = this._state().entries;
       const previous = entries[String(key)];
       if (previous) {
-        if (previous.b != null && !this.transaction._stagedBlobs.delete(previous.b)) {
-          this.transaction._garbage.push(previous.b);
-        }
+        this.transaction.discardBlob(previous);
         delete entries[String(key)];
         this.transaction._dirty = true;
       }
@@ -358,23 +370,22 @@ class ObjectStore {
     return this.transaction._run(request, () => {
       this._assertWritable();
       const state = this._state();
-      for (const entry of Object.values(state.entries)) {
-        if (entry.b != null && !this.transaction._stagedBlobs.delete(entry.b)) {
-          this.transaction._garbage.push(entry.b);
-        }
-      }
-      state.entries = {};
+      for (const entry of Object.values(state.entries)) this.transaction.discardBlob(entry);
+      state.entries = Object.create(null);
       this.transaction._dirty = true;
       return undefined;
     });
   }
 
-  count() {
+  count(range) {
+    requireFullScan(range);
     const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => Object.keys(this._state().entries).length);
   }
 
-  getAllKeys() {
+  getAllKeys(range, limit) {
+    requireFullScan(range);
+    if (limit !== undefined) throw new Error("NotSupportedError: key limits are not supported");
     const request = createRequest(this, this.transaction);
     return this.transaction._run(request, () => Object.keys(this._state().entries).sort());
   }
@@ -386,8 +397,16 @@ class ObjectStore {
     let rows = null;
     const cursor = {
       key: undefined, primaryKey: undefined, value: undefined, source: this,
-      continue: () => { position += 1; advance(); },
-      advance: (count) => { position += Math.max(1, count | 0); advance(); },
+      continue(key) {
+        if (key !== undefined) throw new Error("NotSupportedError: seeking a cursor is not supported");
+        this.advance(1);
+      },
+      advance(count) {
+        if (request.readyState !== "done" || !request.result) throw new Error("InvalidStateError: cursor not ready");
+        if (!Number.isSafeInteger(count) || count <= 0) throw new TypeError("Expected a positive cursor count");
+        position += count;
+        advance();
+      },
     };
     const advance = () => transaction._run(request, () => {
       if (rows === null) rows = order(this._state().entries);
@@ -402,11 +421,13 @@ class ObjectStore {
     return request;
   }
 
-  openCursor() {
+  openCursor(range, direction) {
+    requireFullScan(range, direction);
     return this._openCursor((entries) => Object.keys(entries).sort().map((key) => ({ key, primaryKey: key })), true);
   }
 
-  openKeyCursor() {
+  openKeyCursor(range, direction) {
+    requireFullScan(range, direction);
     return this._openCursor((entries) => Object.keys(entries).sort().map((key) => ({ key, primaryKey: key })), false);
   }
 }
@@ -428,8 +449,15 @@ class StoreIndex {
       .sort((a, b) => (a.sort - b.sort) || (a.primaryKey < b.primaryKey ? -1 : a.primaryKey > b.primaryKey ? 1 : 0));
   }
 
-  openKeyCursor() { return this.objectStore._openCursor((entries) => this._rows(entries), false); }
-  openCursor() { return this.objectStore._openCursor((entries) => this._rows(entries), true); }
+  openKeyCursor(range, direction) {
+    requireFullScan(range, direction);
+    return this.objectStore._openCursor((entries) => this._rows(entries), false);
+  }
+
+  openCursor(range, direction) {
+    requireFullScan(range, direction);
+    return this.objectStore._openCursor((entries) => this._rows(entries), true);
+  }
 }
 
 export { TransactionScheduler, Transaction, ObjectStore, createNameList, createRequest, defer, fireEvent };

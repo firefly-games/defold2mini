@@ -7,7 +7,7 @@ const DIRECTORY = 0x4000;
 
 /** Start a database without persistent data. Version zero is never written to the host. */
 export function emptyIndex() {
-  return { schema: INDEX_SCHEMA, version: 0, nextBlobId: 1, stores: {} };
+  return { schema: INDEX_SCHEMA, version: 0, nextBlobId: 1, stores: Object.create(null) };
 }
 
 /**
@@ -40,8 +40,11 @@ export function validateIndex(index) {
   if (index.version === 21 && (!index.stores.FILE_DATA || !Array.isArray(index.stores.FILE_DATA.indexes)
       || !index.stores.FILE_DATA.indexes.includes("timestamp"))) throw new Error("Incomplete IDBFS index");
   const ids = new Set();
+  // JSON restores ordinary prototypes. Treat every store name and path as a data key.
+  index.stores = Object.assign(Object.create(null), index.stores);
   for (const [name, store] of Object.entries(index.stores)) {
     if (!dictionary(store.entries) || !Array.isArray(store.indexes)) throw new Error("Invalid store");
+    store.entries = Object.assign(Object.create(null), store.entries);
     for (const record of Object.values(store.entries)) {
       if (!dictionary(record)) throw new Error("Invalid record");
       if (name === "FILE_DATA") validateFileRecord(record);
