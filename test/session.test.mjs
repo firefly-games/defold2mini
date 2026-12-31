@@ -222,6 +222,47 @@ test("session: v0.4.0 storage fixture survives upgrade and a second launch", asy
   assert.equal((await launch(host({ storage }))).loadedSave, "new");
 });
 
+for (const persistence of ["storage", "fs"]) {
+  test(`invalid IDBFS metadata isolates WeChat ${persistence} before reconciliation`, async (t) => {
+    const { host } = candidate(t, "wechat", { persistence });
+    const initial = host({});
+    (await launch(initial)).save("save.txt", "old");
+    await initial.settle(15);
+    const { storage } = initial;
+    for (const damage of [{ t: undefined }, { t: "1000" }, { t: 9e15 }, { m: undefined }, { m: 16895 },
+      { m: 0 }, { b: null, n: 0 }, { v: "inline" }]) {
+      const corrupt = (text) => {
+        const index = JSON.parse(text);
+        Object.assign(index.stores.FILE_DATA.entries["/data/save.txt"], damage);
+        return JSON.stringify(index);
+      };
+      const client = host({ storage, extendApi(api) {
+        if (persistence === "fs") {
+          const fs = api.getFileSystemManager();
+          const read = fs.readFileSync;
+          fs.readFileSync = function (path, ...args) {
+            const data = read.call(this, path, ...args);
+            return path.endsWith("/index.json") ? corrupt(data) : data;
+          };
+        } else {
+          const read = api.getStorageSync;
+          api.getStorageSync = function (key) {
+            const data = read.call(this, key);
+            return key.endsWith(":index") ? corrupt(data) : data;
+          };
+        }
+      } });
+      const engine = await launch(client);
+      assert.equal(client.info().storage.read, "failed");
+      assert.equal(client.info().storage.isolated, true);
+      assert.equal(client.info().storage.durable, false);
+      engine.save("save.txt", "discard");
+      await client.settle(12);
+      assert.equal((await launch(host({ storage }))).loadedSave, "old");
+    }
+  });
+}
+
 test("session: damaged storage is protected from writes", async (t) => {
   const { host } = candidate(t, "tiktok");
   const old = JSON.parse(readFileSync(new URL("./fixtures/session_save_v040.json", import.meta.url)));

@@ -18,6 +18,10 @@
 import { BinaryCodec } from "./primitives";
 
 const INDEX_SCHEMA = 1;
+const FILE_TYPE_MASK = 0xf000;
+const REGULAR_FILE = 0x8000;
+const DIRECTORY = 0x4000;
+const IO_WARNING_MS = 30000;
 const STORAGE_BLOB_WARN_BYTES = 700 * 1024;
 
 function defer(task) {
@@ -43,7 +47,10 @@ function createMemoryBackend() {
     durable: false,
     loadIndex(dbKey) { return indexes.has(dbKey) ? JSON.parse(indexes.get(dbKey)) : null; },
     saveIndex(dbKey, index) { indexes.set(dbKey, JSON.stringify(index)); },
-    readBlob(dbKey, id) { return blobs.get(`${dbKey}/${id}`) || null; },
+    readBlob(dbKey, id) {
+      const bytes = blobs.get(`${dbKey}/${id}`);
+      return bytes ? bytes.slice() : null;
+    },
     writeBlob(dbKey, id, bytes) { blobs.set(`${dbKey}/${id}`, bytes.slice()); },
     removeBlob(dbKey, id) { blobs.delete(`${dbKey}/${id}`); },
     removeDatabase(dbKey) {
@@ -59,6 +66,20 @@ function parseIndex(text) {
   return index;
 }
 
+// Missing timestamps disappear from IDBFS's cursor. Missing modes make the
+// engine skip the entry even when its blob is intact.
+function validateFileRecord(record) {
+  const mode = record.m;
+  if (!Number.isSafeInteger(record.t) || Math.abs(record.t) > 8640000000000000 ||
+      !Number.isInteger(mode) || mode < 0 || mode > 0xffff || "v" in record) {
+    throw new Error("Invalid IDBFS metadata");
+  }
+  const type = mode & FILE_TYPE_MASK;
+  if (type === DIRECTORY ? record.b !== null || record.n !== 0 : type !== REGULAR_FILE || record.b == null) {
+    throw new Error("Invalid IDBFS file contents");
+  }
+}
+
 function validateIndex(index) {
   const dictionary = (value) => value && typeof value === "object" && !Array.isArray(value);
   if (!dictionary(index) || index.schema !== INDEX_SCHEMA || !dictionary(index.stores) ||
@@ -67,10 +88,11 @@ function validateIndex(index) {
   if (index.version === 21 && (!index.stores.FILE_DATA || !Array.isArray(index.stores.FILE_DATA.indexes)
       || !index.stores.FILE_DATA.indexes.includes("timestamp"))) throw new Error("Incomplete IDBFS index");
   const ids = new Set();
-  for (const store of Object.values(index.stores)) {
+  for (const [name, store] of Object.entries(index.stores)) {
     if (!dictionary(store.entries) || !Array.isArray(store.indexes)) throw new Error("Invalid store");
     for (const record of Object.values(store.entries)) {
       if (!dictionary(record)) throw new Error("Invalid record");
+      if (name === "FILE_DATA") validateFileRecord(record);
       if (record.b == null) {
         if (record.n !== 0) throw new Error("Invalid inline record");
         continue;
@@ -91,7 +113,14 @@ function createFsBackend(fs, rootDirectory) {
   function perform(method, options, args) {
     return new Promise((resolve, reject) => {
       if (typeof fs[method] === "function") {
-        fs[method]({ ...options, success: resolve, fail: reject });
+        // A slow rename may still succeed. Never release the writer on a timer.
+        const warning = setTimeout(() => console.warn("[persistence] still waiting for " + method), IO_WARNING_MS);
+        const success = (value) => { clearTimeout(warning); resolve(value); };
+        const fail = (error) => { clearTimeout(warning); reject(error); };
+        try {
+          const task = fs[method]({ ...options, success, fail });
+          if (task && typeof task.then === "function") task.then(success, fail);
+        } catch (error) { fail(error); }
       } else {
         // Older hosts yield between individual operations.
         setTimeout(() => {
@@ -213,7 +242,9 @@ function createStorageBackend(api, prefix) {
     removeDatabase(dbKey) {
       // Enumerating storage is unsafe on TikTok Native, so only the index is
       // dropped; orphaned blobs are unreachable and overwritten on reuse.
-      try { api.removeStorageSync(indexKey(dbKey)); } catch (_) { /* already gone */ }
+      const key = indexKey(dbKey);
+      const current = api.getStorageSync(key);
+      if (current !== "" && current !== undefined) api.removeStorageSync(key);
     },
   };
 }
@@ -395,7 +426,12 @@ class Transaction {
     }
     this._requests.clear();
     this.db._scheduler.release(this);
-    fireEvent(this, "abort");
+    this._notifyFinished("abort");
+  }
+
+  _notifyFinished(type, extra) {
+    fireEvent(this, type, extra);
+    if (this._onFinish) this._onFinish(type);
   }
 
   _run(request, operation) {
@@ -451,7 +487,8 @@ class Transaction {
     this._committing = true;
     try {
       if (this._deleting) {
-        await this.db._backend.removeDatabase(this.db._key);
+        await this.db._write(() => this.db._backend.removeDatabase(this.db._key));
+        this.db._health.write = "ok";
         this.db._generation++;
         this.db._index = { schema: INDEX_SCHEMA, version: 0, nextBlobId: 1, stores: {} };
       } else if (this._dirty) {
@@ -469,7 +506,7 @@ class Transaction {
       this._finished = true;
       this.db._scheduler.release(this);
       fireEvent(this, "error", { target: { error } });
-      fireEvent(this, "abort", { target: { error } });
+      this._notifyFinished("abort", { target: { error } });
       return;
     }
     for (const id of this._garbage) {
@@ -479,7 +516,7 @@ class Transaction {
     this._committing = false;
     this._finished = true;
     this.db._scheduler.release(this);
-    fireEvent(this, "complete");
+    this._notifyFinished("complete");
   }
 
   async _discardWrites() {
@@ -510,6 +547,7 @@ class ObjectStore {
   }
 
   createIndex(name) {
+    this.transaction.db._requireUpgrade(this.transaction);
     const state = this._state();
     if (!state.indexes.includes(name)) state.indexes.push(name);
     this.transaction._dirty = true;
@@ -530,17 +568,25 @@ class ObjectStore {
 
   put(value, key) {
     const request = createRequest(this, this.transaction);
+    const transaction = this.transaction;
+    if (transaction._finished || transaction._committing) throw new Error("TransactionInactiveError");
+    // Capture the caller's view now. Allocate the blob id only after acquiring the write lock.
+    const { record, bytes } = transaction.db._encode(value);
     return this.transaction._run(request, () => {
       this._assertWritable();
       if (key === undefined || key === null) throw new Error("DataError: this store uses out-of-line keys");
       const entries = this._state().entries;
       const previous = entries[String(key)];
-      const transaction = this.transaction;
-      const encoded = transaction.db._encode(value, (id, bytes) => transaction._stagedBlobs.set(id, bytes.slice()));
+      if (bytes) record.b = transaction.db._index.nextBlobId;
+      if (this.name === "FILE_DATA") validateFileRecord(record);
+      if (bytes) {
+        transaction.db._index.nextBlobId++;
+        transaction._stagedBlobs.set(record.b, bytes);
+      }
       if (previous && previous.b != null && !transaction._stagedBlobs.delete(previous.b)) {
         transaction._garbage.push(previous.b);
       }
-      entries[String(key)] = encoded;
+      entries[String(key)] = record;
       transaction._dirty = true;
       return key;
     });
@@ -703,24 +749,22 @@ class Database {
     if (!this._isolated) this._health.write = "ok";
   }
 
-  _encode(value, stageBlob) {
+  _encode(value) {
     const record = { t: null, m: null, b: null, n: 0 };
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
       record.v = value;
-      return record;
+      return { record };
     }
+    let bytes;
     const extra = {};
     let hasExtra = false;
     for (const key of Object.keys(value)) {
       const field = value[key];
-      if (key === "timestamp" && field instanceof Date) record.t = field.getTime();
-      else if (key === "mode" && typeof field === "number") record.m = field;
+      if (key === "timestamp" && Object.prototype.toString.call(field) === "[object Date]") {
+        record.t = Date.prototype.getTime.call(field);
+      } else if (key === "mode" && typeof field === "number") record.m = field;
       else if (key === "contents" && BinaryCodec.toBytes(field)) {
-        const bytes = BinaryCodec.toBytes(field);
-        const id = this._index.nextBlobId;
-        this._index.nextBlobId += 1;
-        stageBlob(id, bytes);
-        record.b = id;
+        bytes = new Uint8Array(BinaryCodec.toBytes(field));
         record.n = bytes.length;
       } else {
         extra[key] = field;
@@ -728,7 +772,7 @@ class Database {
       }
     }
     if (hasExtra) record.x = extra;
-    return record;
+    return { record, bytes };
   }
 
   _decode(record, blobs) {
@@ -740,7 +784,8 @@ class Database {
     if (record.b != null) {
       let bytes;
       try {
-        bytes = (blobs && blobs.get(record.b)) || this._backend.readBlob(this._key, record.b);
+        const staged = blobs && blobs.get(record.b);
+        bytes = staged ? staged.slice() : this._backend.readBlob(this._key, record.b);
       } catch (error) {
         this._protect();
         throw error;
@@ -754,15 +799,21 @@ class Database {
     return value;
   }
 
+  _requireUpgrade(transaction = this._upgrade) {
+    if (!transaction || transaction !== this._upgrade || transaction._finished || transaction._committing) {
+      throw new Error("InvalidStateError: schema changes require an active upgrade");
+    }
+  }
+
   createObjectStore(name) {
+    this._requireUpgrade();
     if (!this._index.stores[name]) this._index.stores[name] = { indexes: [], entries: {} };
-    if (this._upgrade) this._upgrade._dirty = true;
-    return new ObjectStore(this._upgrade || new Transaction(this, "readwrite"), name);
+    return new ObjectStore(this._upgrade, name);
   }
 
   deleteObjectStore(name) {
+    this._requireUpgrade();
     delete this._index.stores[name];
-    if (this._upgrade) this._upgrade._dirty = true;
   }
 
   transaction(storeNames, mode) {
@@ -835,20 +886,18 @@ export function createIndexedDB(backend) {
           transaction._pending--;
         }
       });
-      operation.oncomplete = () => {
-        if (database._upgrade === operation) database._upgrade = null;
-        request.result = database;
-        request.transaction = null;
-        request.readyState = "done";
-        fireEvent(request, "success");
-      };
-      operation.onabort = () => {
+      operation._onFinish = (type) => {
         if (database._upgrade === operation) database._upgrade = null;
         request.transaction = null;
-        request.error = operation.error || new Error("AbortError: upgrade aborted");
-        request.result = undefined;
         request.readyState = "done";
-        fireEvent(request, "error");
+        if (type === "complete") {
+          request.result = database;
+          fireEvent(request, "success");
+        } else {
+          request.error = operation.error || new Error("AbortError: upgrade aborted");
+          request.result = undefined;
+          fireEvent(request, "error");
+        }
       };
       return request;
     },
