@@ -51,115 +51,126 @@ export function registerTransactions(methods, { api, platform }) {
   let active;
   let onClose;
   let onError;
-  let settling = false;
+  let retiring = false;
+  let cleanup;
+  const singleUse = typeof WeakSet === "function" ? new WeakSet() : null;
 
   function finish(attempt, data, code) {
-    if (!attempt || attempt !== active) return;
+    if (active !== attempt) return;
     active = null;
     clearTimeout(attempt.timer);
-    // A synchronous duplicate close cannot settle another show in the same turn.
-    settling = true;
-    setTimeout(() => { settling = false; }, 0);
     if (attempt.send) attempt.send(data, code);
   }
-  function dispose() {
-    if (active) clearTimeout(active.timer);
-    active = null;
-    if (!ad) return;
-    const previous = ad;
-    ad = null;
+
+  function releaseAd() {
+    if (!ad || cleanup) return cleanup;
+    retiring = true;
     const close = onClose;
     const error = onError;
     onClose = null;
     onError = null;
-    try { if (close && previous.offClose) previous.offClose(close); } catch (_) { /* inert */ }
-    try { if (error && previous.offError) previous.offError(error); } catch (_) { /* inert */ }
-    if (previous.destroy) previous.destroy();
+    try { if (close && ad.offClose) ad.offClose(close); } catch (_) { /* stale callback is inert */ }
+    try { if (error && ad.offError) ad.offError(error); } catch (_) { /* stale callback is inert */ }
+    const result = ad.destroy && ad.destroy();
+    function released() {
+      ad = null;
+      cleanup = null;
+      retiring = false;
+    }
+    if (!result || typeof result.then !== "function") return released();
+    cleanup = Promise.resolve(result).then(released, (error) => {
+      cleanup = null;
+      throw error;
+    });
+    return cleanup;
   }
+
+  function dispose() {
+    if (active) clearTimeout(active.timer);
+    active = null;
+    const task = releaseAd();
+    if (task) task.catch(() => console.warn("[minigame] rewarded cleanup failed"));
+  }
+
   function check(args) {
     if (!matches(args, { adUnitId: nonempty })) return INVALID;
-    if (active || settling) return "BUSY";
+    if (active) return "BUSY";
     if (ad && unit !== args.adUnitId && platform === "douyin") return "UNSUPPORTED";
-    if (ad && unit !== args.adUnitId && onClose && !ad.offClose) return "BUSY";
+    // A singleton with a permanent listener cannot attribute a late close to a show.
+    if (onClose && !ad.offClose && (platform === "douyin" || !singleUse || !ad.destroy)) return "UNSUPPORTED";
   }
-  function prepare(adUnitId) {
-    if (ad && unit !== adUnitId) dispose();
-    if (!ad) {
-      ad = api.createRewardedVideoAd({ adUnitId });
-      unit = adUnitId;
+
+  function load(attempt) {
+    if (typeof ad.load !== "function") return finish(attempt, null, "UNSUPPORTED");
+    const task = ad.load();
+    if (!task || typeof task.then !== "function") return finish(attempt, null, "OUTCOME_UNKNOWN");
+    task.then(() => finish(attempt, { loaded: true }), () => finish(attempt, null, "HOST_ERROR"));
+  }
+
+  function show(attempt) {
+    if (typeof ad.show !== "function" || typeof ad.onClose !== "function") {
+      return finish(attempt, null, "UNSUPPORTED");
     }
-  }
-  methods.set("ads.rewarded.load", {
-    op: "request", check,
-    call({ adUnitId }, send) {
-      prepare(adUnitId);
-      if (!ad || typeof ad.load !== "function") {
-        send(null, "UNSUPPORTED");
-        return;
-      }
-      const attempt = { send };
-      active = attempt;
-      const done = (code) => {
-        if (active !== attempt) return;
-        active = null;
-        clearTimeout(attempt.timer);
-        if (attempt.send) attempt.send({ loaded: true }, code);
+    if (onClose) ad.offClose(onClose);
+    if (!ad.offClose && singleUse) singleUse.add(ad);
+    onClose = (result) => {
+      if (attempt.showing) finish(attempt, { completed: !!result && result.isEnded === true });
+    };
+    ad.onClose(onClose);
+    if (ad.onError && (!onError || ad.offError)) {
+      if (onError) ad.offError(onError);
+      const error = () => {
+        // An error alone does not prove native presentation has ended.
+        if (error === onError && active && active.showing && active.send) active.send(null, "HOST_ERROR");
       };
-      // Timing out delivery cannot cancel a native preload.
-      attempt.timer = setTimeout(() => {
-        if (active === attempt && attempt.send) attempt.send(null, "TIMEOUT");
-      }, 30000);
+      onError = error;
+      ad.onError(error);
+    }
+    attempt.showing = true;
+    const task = ad.show();
+    if (task && typeof task.then === "function") task.then(undefined, () => finish(attempt, null, "HOST_ERROR"));
+  }
+
+  function start(adUnitId, send, action) {
+    const attempt = { send };
+    active = attempt;
+    const failed = () => finish(attempt, null, "HOST_ERROR");
+    function begin() {
+      if (active !== attempt) return;
+      if (!attempt.send) return finish(attempt);
       try {
-        const task = ad.load();
-        if (task && typeof task.then === "function") task.then(() => done(), () => done("HOST_ERROR"));
-        else done("OUTCOME_UNKNOWN");
-      } catch (_) { done("HOST_ERROR"); }
-      return () => { attempt.send = null; };
-    },
+        if (!ad) {
+          ad = api.createRewardedVideoAd({ adUnitId });
+          unit = adUnitId;
+        }
+        if (!ad) return finish(attempt, null, "UNSUPPORTED");
+        if (singleUse && singleUse.has(ad)) {
+          retiring = true;
+          return finish(attempt, null, "UNSUPPORTED");
+        }
+        action(attempt);
+      } catch (_) { failed(); }
+    }
+    // Stop/timeout cancels delivery. A pending replacement must not start a new show afterwards.
+    attempt.timer = setTimeout(() => {
+      if (active === attempt && attempt.send) attempt.send(null, "TIMEOUT");
+    }, action === load ? 30000 : 120000);
+    try {
+      const replace = retiring || (ad && unit !== adUnitId) || (onClose && !ad.offClose);
+      const task = replace && releaseAd();
+      if (task) task.then(begin, failed);
+      else begin();
+    } catch (_) { failed(); }
+    return () => {
+      clearTimeout(attempt.timer);
+      attempt.send = null;
+    };
+  }
+
+  methods.set("ads.rewarded.load", {
+    op: "request", check, call: ({ adUnitId }, send) => start(adUnitId, send, load),
   });
   methods.set("ads.rewarded.show", {
-    op: "request", check,
-    call({ adUnitId }, send) {
-      prepare(adUnitId);
-      try {
-        if (!ad || !ad.show || !ad.onClose) throw new Error("Missing rewarded API");
-        // A queued callback can outlive offClose, even on the same placement.
-        if (!onClose || ad.offClose) {
-          if (onClose) ad.offClose(onClose);
-          const close = (result) => {
-            if (close === onClose && active && active.showing) finish(active, { completed: !!result && result.isEnded === true });
-          };
-          onClose = close;
-          ad.onClose(close);
-        }
-        if (ad.onError && (!onError || ad.offError)) {
-          if (onError) ad.offError(onError);
-          const error = () => {
-            // An error alone does not prove native presentation has ended.
-            if (error === onError && active && active.showing && active.send) active.send(null, "HOST_ERROR");
-          };
-          onError = error;
-          ad.onError(error);
-        }
-      } catch (error) {
-        dispose();
-        throw error;
-      }
-      const attempt = { send, showing: true };
-      active = attempt;
-      attempt.timer = setTimeout(() => {
-        if (active === attempt && attempt.send) attempt.send(null, "TIMEOUT");
-      }, 120000);
-      const failed = () => finish(attempt, null, "HOST_ERROR");
-      try {
-        const task = ad.show();
-        if (task && typeof task.then === "function") task.then(undefined, failed);
-      } catch (_) { failed(); }
-      return () => {
-        clearTimeout(attempt.timer);
-        attempt.send = null;
-      };
-    },
-    dispose,
+    op: "request", check, call: ({ adUnitId }, send) => start(adUnitId, send, show), dispose,
   });
 }

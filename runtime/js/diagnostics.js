@@ -9,7 +9,7 @@ export function createDiagnostics(now = Date.now) {
   const started = now();
   const startup = {};
   const frames = { count: 0, lastGapMs: 0, maxGapMs: 0, maxPolls: 0 };
-  const objects = { current: 0, peak: 0 };
+  const objects = { current: 0, peak: 0, releasing: 0, failed: 0 };
   let previousFrame;
   let framePolls = 0;
   return {
@@ -31,9 +31,11 @@ export function createDiagnostics(now = Date.now) {
       framePolls++;
       frames.maxPolls = Math.max(frames.maxPolls, framePolls);
     },
-    objects(count) {
+    objects(count, releasing, failed) {
       objects.current = count;
       objects.peak = Math.max(objects.peak, count);
+      objects.releasing = releasing;
+      objects.failed = failed;
     },
     snapshot(transport, lifecycle) {
       return Object.freeze({

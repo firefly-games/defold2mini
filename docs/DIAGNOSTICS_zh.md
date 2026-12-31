@@ -25,7 +25,7 @@ ready.then((session) => {
 | `transport` 队列 | 当前及峰值队列条数/字节、当前及峰值终态条数、当前请求和订阅数、峰值在途数 |
 | `transport` 等待 | `oldestQueuedMs` 为当前最老结果的排队时间，`maxQueueWaitMs` 为已 poll 结果的最长排队时间；合并进度从最新样本入队计时 |
 | `transport` 拒绝 | `coalesced` 为替换的快照数，`dropped` 为背压下丢弃的进度数，`rejected` 为同步拒绝次数，`failedResults` 为异步错误结果数。`lastError` 仅保留固定错误码白名单，其他值归为 OTHER |
-| `sdkObjects` | 专用 SDK 对象注册表的当前及峰值数量，创建失败回收、显式 release 和关闭 bridge 时同步更新 |
+| `sdkObjects` | 独立资源的登记总数 current 和峰值 peak。releasing 为等待原生销毁的数量，failed 为失败后保留的数量，两者都计入 current，正常可用数量为 current 减去这两项 |
 
 所有时间基于 JS wall clock，负时间差按零处理。摘要仅保留固定数量的累计值，不保存事件历史、报文、订单、凭证、宿主错误文本或业务内容。每帧及报文上的额外采样仅在开启时执行。
 

@@ -118,6 +118,7 @@ test("services: a stopped singleton stays locked through late close and never re
   const client = await project(t, "douyin")((api) => {
     const ad = {
       onClose(fn) { closes.push(fn); },
+      offClose(fn) { assert.equal(fn, closes.at(-1)); },
       show() { shows++; return Promise.resolve(); },
     };
     api.createRewardedVideoAd = () => ad;
@@ -134,15 +135,104 @@ test("services: a stopped singleton stays locked through late close and never re
   assert.deepEqual(client.poll(), []);
   await client.host.settle();
   assert.ok(show().ok);
-  closes[0]();
+  closes[0]({ isEnded: true });
+  closes[1]();
   assert.deepEqual(client.poll().map((item) => item.data.completed), [false]);
   await client.host.settle();
   assert.ok(show().ok);
-  closes[0]({ isEnded: true });
-  closes[0]({ isEnded: true });
+  closes[2]({ isEnded: true });
+  closes[2]({ isEnded: true });
   assert.deepEqual(client.poll().map((item) => item.data.completed), [true]);
   assert.equal(shows, 3);
+  assert.equal(closes.length, 3);
+});
+
+test("a singleton without offClose refuses ambiguous subsequent shows", async (t) => {
+  let close;
+  const client = await project(t, "douyin")((api) => {
+    api.createRewardedVideoAd = () => ({ onClose(fn) { close = fn; }, show() {} });
+  });
+  const show = () => client.request("ads.rewarded.show", { adUnitId: "single" });
+  assert.ok(show().ok);
+  close({ isEnded: false });
+  client.poll();
+  await client.host.settle();
+  const next = show();
+  close({ isEnded: true });
+  assert.equal(next.error.code, "UNSUPPORTED");
+  assert.deepEqual(client.poll(), []);
+});
+
+test("without offClose, replacement waits for destroy and rejects stale close", async (t) => {
+  const closes = [];
+  let release;
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => ({
+      onClose(fn) { closes.push(fn); }, show() {},
+      destroy() { return new Promise(resolve => { release = resolve; }); },
+    });
+  });
+  const show = () => client.request("ads.rewarded.show", { adUnitId: "same" });
+  assert.ok(show().ok);
+  closes[0]({ isEnded: false });
+  client.poll();
+  await client.host.settle();
+  assert.ok(show().ok);
+  assert.equal(show().error.code, "BUSY");
   assert.equal(closes.length, 1);
+  release();
+  await client.host.settle();
+  closes[0]({ isEnded: true });
+  assert.deepEqual(client.poll(), []);
+  closes[1]({ isEnded: false });
+  assert.equal(client.poll()[0].data.completed, false);
+});
+
+test("a recycled ad with a non-removable close handler cannot be reused", async (t) => {
+  let close;
+  const ad = { onClose(fn) { close = fn; }, show() {}, destroy() {} };
+  const client = await project(t, "wechat")((api) => { api.createRewardedVideoAd = () => ad; });
+  const show = () => client.request("ads.rewarded.show", { adUnitId: "a" });
+  assert.ok(show().ok);
+  close({ isEnded: false });
+  client.poll();
+  await client.host.settle();
+  assert.ok(show().ok);
+  close({ isEnded: true });
+  assert.equal(client.poll()[0].error.code, "UNSUPPORTED");
+});
+
+test("rewarded destroy rejection blocks replacement, stopped requests never start a late show", async (t) => {
+  let close, reject, resolve, shows = 0, attempts = 0;
+  const client = await project(t, "wechat")((api) => {
+    api.createRewardedVideoAd = () => ({
+      onClose(fn) { close = fn; }, offClose() {}, show() { shows++; },
+      destroy() {
+        attempts++;
+        return new Promise((ok, fail) => { resolve = ok; reject = fail; });
+      },
+    });
+  });
+  const show = adUnitId => client.request("ads.rewarded.show", { adUnitId });
+  assert.ok(show("a").ok);
+  close({ isEnded: true });
+  client.poll();
+  await client.host.settle();
+  assert.ok(show("b").ok);
+  reject(new Error("failed"));
+  await client.host.settle();
+  assert.equal(client.poll()[0].error.code, "HOST_ERROR");
+  assert.equal(shows, 1);
+  assert.ok(show("b").ok);
+  client.stop(3);
+  resolve();
+  await client.host.settle();
+  assert.equal(shows, 1);
+  assert.deepEqual(client.poll(), []);
+  assert.equal(attempts, 2);
+  assert.ok(show("b").ok);
+  close({ isEnded: false });
+  assert.equal(client.poll()[0].data.completed, false);
 });
 
 test("services: payment failure or cancellation cannot retry an order, success requires verification", async (t) => {
@@ -482,4 +572,38 @@ test("asynchronous native destruction retains ownership through rejection and su
   assert.ok(release().ok);
   assert.equal(attempts, 2);
   assert.deepEqual(client.host.errors(), []);
+});
+
+test("orphaned resource cleanup retries a rejection once and exposes persistent failures", async (t) => {
+  const ws = makeWorkspace(t);
+  const attempts = [];
+  const host = await ws.run("wechat", { exportOptions: { diagnostics: true }, hostOptions: { extendApi(api) {
+    api.createCustomAd = ({ adUnitId }) => {
+      const index = attempts.push(0) - 1;
+      return { async destroy() {
+        if (++attempts[index] === 1 || adUnitId === "persistent") throw new Error("declined");
+      } };
+    };
+  } } });
+  const session = await host.require("game.js").default;
+  const invoke = text => host.gameGlobal.__sessionFixture.luaRun(text);
+  invoke('"defold-minigame:probe"');
+  const run = (op, method, args, id) => JSON.parse(invoke(JSON.stringify({ v: 2, op, method, args, id })));
+  for (let ref = 1; ref <= 18; ref++) {
+    const adUnitId = ref === 18 ? "persistent" : "transient";
+    assert.ok(run("command", "ads.custom.create", { ref, adUnitId, style: {} }).ok);
+    if (ref === 1) {
+      assert.ok(run("request", "ads.custom.release_result", { ref }, 1).ok);
+      assert.ok(run("stop", undefined, undefined, 1).ok);
+    } else {
+      assert.ok(run("command", "ads.custom.release", { ref }).ok);
+    }
+    assert.equal(session.diagnostics.sdkObjects.releasing, 1);
+    await host.settle();
+    assert.equal(session.diagnostics.sdkObjects.current, ref === 18 ? 1 : 0);
+  }
+  assert.equal(session.diagnostics.sdkObjects.failed, 1);
+  assert.equal(session.diagnostics.sdkObjects.releasing, 0);
+  assert.deepEqual(attempts, Array(18).fill(2));
+  assert.deepEqual(run("poll").data.items, []);
 });

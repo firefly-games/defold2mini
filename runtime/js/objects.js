@@ -93,34 +93,65 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
   const objects = new Map();
   let lastRef = 0;
 
-  function destroy(ref) {
+  function reportObjects() {
+    if (!diagnostics) return;
+    let releasing = 0;
+    let failed = 0;
+    for (const entry of objects.values()) {
+      if (entry.failed) failed++;
+      else if (entry.releasing) releasing++;
+    }
+    diagnostics.objects(objects.size, releasing, failed);
+  }
+
+  function finishRelease(ref, entry, code) {
+    if (code) {
+      entry.failed = true;
+      console.warn("[minigame] native resource cleanup failed");
+    } else {
+      objects.delete(ref);
+    }
+    reportObjects();
+    for (const send of entry.observers) send({}, code);
+    entry.observers.clear();
+  }
+
+  function destroy(ref, observer, retry = false) {
     const entry = objects.get(ref);
-    if (!entry) return;
+    if (!entry) {
+      if (observer) observer({});
+      return;
+    }
+    if (observer) entry.observers.add(observer);
+    const stop = observer ? () => entry.observers.delete(observer) : undefined;
+    if (entry.releasing && !entry.failed) return stop;
+    entry.failed = false;
     entry.releasing = true;
+    reportObjects();
     for (const remove of entry.listeners) {
       try { remove(true); } catch (_) { /* retry on the next release */ }
     }
-    if (entry.cleanup) return entry.cleanup;
-    let result;
     try {
-      result = entry.object.destroy();
+      const result = entry.object.destroy();
+      if (result && typeof result.then === "function") {
+        Promise.resolve(result).then(() => finishRelease(ref, entry), () => {
+          // No observer can request a retry after detach. Only retry a settled
+          // rejection once, on the same inactive object, never a throw or timeout.
+          if (!retry && !entry.observers.size) {
+            entry.failed = true;
+            try { destroy(ref, undefined, true); } catch (_) { /* already reported */ }
+          } else {
+            finishRelease(ref, entry, "HOST_ERROR");
+          }
+        });
+      } else {
+        finishRelease(ref, entry);
+      }
     } catch (error) {
-      console.warn("[minigame] native resource cleanup failed");
+      finishRelease(ref, entry, "OUTCOME_UNKNOWN");
       throw error;
     }
-    if (result && typeof result.then === "function") {
-      entry.cleanup = Promise.resolve(result).then(() => {
-        objects.delete(ref);
-        if (diagnostics) diagnostics.objects(objects.size);
-      }, (error) => {
-        entry.cleanup = null;
-        throw error;
-      });
-      entry.cleanup.catch(() => console.warn("[minigame] native resource cleanup failed"));
-      return entry.cleanup;
-    }
-    objects.delete(ref);
-    if (diagnostics) diagnostics.objects(objects.size);
+    return stop;
   }
 
   function register(type, create, required, optional, actions, events) {
@@ -139,8 +170,8 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
         for (const other of objects.values()) {
           if (object === other.object) throw new Error("Native resource already owned");
         }
-        objects.set(ref, { type, object, listeners: new Set() });
-        if (diagnostics) diagnostics.objects(objects.size);
+        objects.set(ref, { type, object, listeners: new Set(), observers: new Set() });
+        reportObjects();
         if (type === "audio") {
           try {
             for (const key of Object.keys(audioOptions)) if (key in options) object[key] = options[key];
@@ -178,11 +209,7 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
     });
     methods.set(name + "release_result", {
       op: "request", check: (args) => check(args, {}, "destroy"),
-      call({ ref }, send) {
-        const cleanup = destroy(ref);
-        if (cleanup) cleanup.then(() => send({}), () => send(null, "HOST_ERROR"));
-        else send({});
-      },
+      call: ({ ref }, send) => destroy(ref, send),
     });
     for (const action of actions) {
       const fields = {};
