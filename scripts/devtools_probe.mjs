@@ -195,7 +195,9 @@ export function collect({ storage, out, label = "run" }) {
 
 // The capture timer can expire while a throttled simulator is still on the first scene.
 export function verifyExample({ summary, frames, log }) {
-  if (!summary?.finished || summary.errors !== 0 || !frames.some((frame) => frame.colours > 1)) {
+  if (!summary?.finished || summary.errors !== 0 || !frames.some((frame) => frame.colours > 1) ||
+      !Array.isArray(summary.captures) || summary.captures.length !== frames.length ||
+      summary.captures.some((frame) => frame.error || !frame.file)) {
     throw new Error("Incomplete example capture or simulator errors");
   }
   const once = (marker) => log.split(marker).length === 2;
@@ -204,11 +206,12 @@ export function verifyExample({ summary, frames, log }) {
     throw new Error("Expected one main, ZIP activation and final release");
   }
   const planned = log.match(/\[apitest\] start tests=(\d+) platform=wechat/);
-  const done = log.match(/\[apitest\] done pass=(\d+) fail=0 skip=0 info=0 /);
+  const done = log.match(/\[apitest\] done pass=(\d+) fail=0 skip=0 info=0 total=(\d+)\b/);
   const passes = [...log.matchAll(/\[apitest\] pass (\S+) ([^\r\n]+)/g)];
   const details = new Map(passes.map(([, id, detail]) => [id, detail.trim()]));
   if (!planned || !done || !once("[apitest] start ") || planned.index >= done.index ||
       passes.length !== Number(planned[1]) || details.size !== passes.length || planned[1] !== done[1] ||
+      passes.length > Number(done[2]) ||
       passes.some(({ index }) => index <= planned.index || index >= done.index) ||
       !once("[apitest] done ") || /\[apitest\] (fail|skip|info) /.test(log)) {
     throw new Error("WeChat example did not finish all automatic checks");
@@ -225,6 +228,10 @@ export function verifyExample({ summary, frames, log }) {
   };
   for (const [id, expected] of Object.entries(evidence)) {
     if (!expected.test(details.get(id))) throw new Error("Missing example evidence for " + id);
+  }
+  const reads = [...details].filter(([id]) => id.startsWith("wx."));
+  if (!reads.length || reads.some(([, result]) => result !== "response checked")) {
+    throw new Error("Missing WeChat response evidence");
   }
   const staged = log.indexOf('"stage":"content_archive_staged"');
   const loaded = log.indexOf("[apitest] pass load_content ");

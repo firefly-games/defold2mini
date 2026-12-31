@@ -245,28 +245,31 @@ test("edited probe remains intact on reinjection or removal", (t) => {
 });
 
 test("example collection rejects timer-only completion, incomplete ZIP and failed tests", () => {
-  const result = { summary: { finished: true, errors: 0 }, frames: [{ colours: 120 }],
+  const result = { summary: { finished: true, errors: 0, captures: [{ file: "frame-1.rgba" }] }, frames: [{ colours: 120 }],
     log: ['"stage":"main_return"', '"stage":"engine_running"'].join("\n") };
   assert.throws(() => verifyExample(result), /ZIP/);
   const staged = '"stage":"content_archive_staged"';
   const released = '"stage":"content_archive_released"';
   assert.throws(() => verifyExample({ ...result, log: result.log + staged + released }), /automatic/);
-  result.log += "[apitest] start tests=8 platform=wechat\n";
+  result.log += "[apitest] start tests=9 platform=wechat\n";
   for (const line of ["delivery OK / CHECKED + OK / CHECKED", "save SAVE 1", "health fs missing/ok",
     "package.load active", "subpackage_read declared text verified", "load_content LEVEL 2 / ZIP OK",
-    "unload_content RELEASE OK", "audio gain 0 + destroy completed"]) {
+    "unload_content RELEASE OK", "audio gain 0 + destroy completed", "wx.getBatteryInfo response checked"]) {
     if (line.startsWith("load_content ")) result.log += staged + "\n";
     if (line.startsWith("unload_content ")) result.log += released + "\n";
     result.log += "[apitest] pass " + line + "\n";
   }
-  result.log += "[apitest] done pass=8 fail=0 skip=0 info=0 total=10";
+  result.log += "[apitest] done pass=9 fail=0 skip=0 info=0 total=10";
   assert.equal(verifyExample(result).sessionChecked, true);
+  assert.throws(() => verifyExample({ ...result, summary: { ...result.summary,
+    captures: [{ file: "frame-1.rgba" }, { error: "capture failed" }] } }), /capture/);
+  assert.throws(() => verifyExample({ ...result, log: result.log.replace("total=10", "total=2") }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log.replace(released, "") + released }), /out of order/);
   assert.equal(verifyExample({ ...result, log: result.log.replace("CHECKED", "HOST_ERROR") }).sessionChecked, false);
-  for (const detail of ["destroy completed", "LEVEL 2 / ZIP OK", "RELEASE OK", "missing/ok", "CHECKED"]) {
+  for (const detail of ["destroy completed", "LEVEL 2 / ZIP OK", "RELEASE OK", "missing/ok", "CHECKED", "response checked"]) {
     assert.throws(() => verifyExample({ ...result, log: result.log.replace(detail, "unknown") }), /evidence/);
   }
-  assert.throws(() => verifyExample({ ...result, log: result.log.replaceAll("=8 ", "=9 ") }), /automatic/);
+  assert.throws(() => verifyExample({ ...result, log: result.log.replaceAll("=9 ", "=10 ") }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log + "\n[apitest] pass extra ok" }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log.replace("fail=0", "fail=1") }));
   assert.throws(() => verifyExample({ ...result, log: result.log + result.log }));

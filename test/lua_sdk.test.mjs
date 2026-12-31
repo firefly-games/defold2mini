@@ -80,20 +80,31 @@ function sampleValue(type) {
 
 test("Simulated: every WeChat example handles success, rejection and paired event removal", { skip }, async (t) => {
   const { entries } = collectWechatApi();
-  const api = {}, inputs = {}, calls = [], removed = [];
+  const api = {}, cases = {}, calls = [], removed = [];
+  const received = {}, expected = {};
   const listeners = new Map();
-  let reject = false, loseStop = false;
+  let reject = false, loseStop = false, empty = false;
   for (const entry of entries) {
     const { name, op, off } = entry;
-    inputs[name] = sampleValue(entry.args);
-    api[name] = (options) => {
+    const args = sampleValue(entry.args);
+    if (entry.form === "positional") expected[name] = entry.parameters.map((key) => args[key]);
+    if (entry.form === "options") expected[name] = args;
+    const failure = op === "request" || op === "command" ? entry.failure || "HOST_ERROR" : "HOST_ERROR";
+    cases[name] = { args, op, failure };
+    api[name] = (...params) => {
+      const [options] = params;
+      if (entry.form === "positional") received[name] = params;
+      if (entry.form === "options") {
+        const { success, fail, ...input } = options;
+        received[name] = input;
+      }
       calls.push(name);
       if (off) listeners.set(name, options);
       if (reject) {
         if (entry.form === "options") return options.fail({});
         throw new Error("simulated host failure");
       }
-      const data = sampleValue(entry.result);
+      const data = empty ? {} : sampleValue(entry.result);
       if (op === "query") return data;
       if (op === "command") return;
       if (entry.form === "options") options.success(data);
@@ -106,7 +117,7 @@ test("Simulated: every WeChat example handles success, rejection and paired even
       }
     };
   }
-  const methods = new Map();
+  const methods = new Map([["runtime.info", { op: "query", call: () => ({ platform: "wechat" }) }]]);
   runtimeRealm(t, "wechat").require("js/wechat.js").registerWechat(methods, { api, platform: "wechat" });
   const bridge = createTransport(methods);
   t.after(() => bridge.close());
@@ -118,18 +129,23 @@ test("Simulated: every WeChat example handles success, rejection and paired even
       loseStop = false;
       return JSON.stringify({ ok: false, error: { code: "HOST_ERROR", message: "stop failed" } });
     },
-    env: { WX_CASE_ARGS: JSON.stringify(inputs) },
+    env: { WX_CASES: JSON.stringify(cases) },
     onSignal(signal) {
       if (signal === -2) loseStop = true;
+      else if (signal === -3) empty = true;
       else reject = true;
     },
   });
   const names = entries.map((entry) => entry.name);
   const offs = entries.map((entry) => entry.off).filter(Boolean);
+  // Preserve omitted positional arguments. A thrown host assertion would become an ABI error.
+  assert.deepEqual(structuredClone(received), expected);
   assertAllPassed(results, names.length * 2 + offs.length * 3 + 2);
-  const withStopFailure = (keys, repeated) => keys.flatMap((key) => key === repeated ? [key, key] : [key]);
-  assert.deepEqual(calls, [...withStopFailure(names, "onMemoryWarning"), ...names]);
-  assert.deepEqual(removed, [...withStopFailure(offs, "offMemoryWarning"), ...offs]);
+  const reads = entries.filter((entry) => !entry.manual).map((entry) => entry.name);
+  assert.deepEqual(reads, ["getAppBaseInfo", "getBatteryInfoSync", "getDeviceInfo", "getSystemSetting",
+    "getWindowInfo", "getBatteryInfo", "getNetworkType"]);
+  assert.deepEqual(calls, [...names, "onMemoryWarning", "onMemoryWarning", ...reads, ...names]);
+  assert.deepEqual(removed, [...offs, "offMemoryWarning", "offMemoryWarning", ...offs]);
   assert.equal(listeners.size, 0);
   t.diagnostic(names.length + " WeChat services, " + offs.length + " paired removals");
 });

@@ -2,7 +2,8 @@
 -- Declaration SHA-256: d1b9851aa4dc97be671a657d058e343b24aecc0b12f45d7992094f96728da9f6
 -- Fields marked ? are optional. ... omits fields or alternatives from long type previews.
 -- Results include only fields supplied by the host. Missing APIs return UNSUPPORTED.
--- Pass {} or nil for empty args. A rejected call returns an error without scheduling a callback.
+-- Pass {} or nil for empty args. Immediate rejection returns an error without a callback.
+-- Forward sdk.on_message for delivery. Stop or detach drops pending callbacks. A terminal event error ends a subscription.
 local sdk = require "minigame.sdk"
 local M = {}
 
@@ -15,20 +16,17 @@ function M.get_account_info_sync()
 end
 
 --- Read OS permissions granted to WeChat, separate from game scopes. (wx.getAppAuthorizeSetting)
--- Returns {albumAuthorized: "authorized"|"denied"|"not determined", bluetoothAuthorized: "authorized"|"denied"|"not
--- determined", cameraAuthorized: "authorized"|"denied"|"not determined", locationAuthorized: "authorized"|"denied"|"not
--- determined", locationReducedAccuracy: boolean, microphoneAuthorized: "authorized"|"denied"|"not determined",
--- notificationAlertAuthorized: "authorized"|"denied"|"not determined", notificationAuthorized:
--- "authorized"|"denied"|"not determined", notificationBadgeAuthorized: "authorized"|"denied"|"not determined",
--- notificationSoundAuthorized: "authorized"|"denied"|"not determined", phoneCalendarAuthorized:
--- "authorized"|"denied"|"not determined"}, err synchronously.
+-- Returns {albumAuthorized: "authorized"|"denied"|"not determined", bluetoothAuthorized:
+-- "authorized"|"denied"|"not determined", cameraAuthorized: "authorized"|"denied"|"not determined", locationAuthorized:
+-- "authorized"|"denied"|"not determined", locationReducedAccuracy: boolean, microphoneAuthorized:
+-- "authorized"|"denied"|"not determined", ...}, err synchronously.
 function M.get_app_authorize_setting()
     return sdk.query("wx.getAppAuthorizeSetting", {})
 end
 
 --- Read the WeChat client and base library versions. (wx.getAppBaseInfo)
 -- Returns {PCKernelVersion: string, SDKVersion: string, enableDebug: boolean, fontSizeScaleFactor: number,
--- fontSizeSetting: number, host: {appId: string}, language: string, version: string, ...}, err synchronously.
+-- fontSizeSetting: number, host: {appId: string}, ...}, err synchronously.
 function M.get_app_base_info()
     return sdk.query("wx.getAppBaseInfo", {})
 end
@@ -41,8 +39,7 @@ end
 
 --- Read the device model, OS and hardware details exposed by the client. (wx.getDeviceInfo)
 -- Returns {abi: string, benchmarkLevel: number, brand: string, cpuType: string, deviceAbi: string, isFoldable: boolean,
--- isTablet: boolean, memorySize: string, model: string, platform: "ios"|"android"|"ohos"|"ohos_pc"|..., system:
--- string}, err synchronously.
+-- ...}, err synchronously.
 function M.get_device_info()
     return sdk.query("wx.getDeviceInfo", {})
 end
@@ -61,14 +58,7 @@ end
 
 --- Read the combined device, display and client snapshot. (wx.getSystemInfoSync)
 -- Returns {SDKVersion: string, albumAuthorized: boolean, benchmarkLevel: number, bluetoothEnabled: boolean, brand:
--- string, cameraAuthorized: boolean, deviceOrientation: "portrait"|"landscape", enableDebug: boolean, fontSizeSetting:
--- number, host: {appId: string}, language: string, locationAuthorized: boolean, locationEnabled: boolean,
--- locationReducedAccuracy: boolean, microphoneAuthorized: boolean, model: string, notificationAlertAuthorized: boolean,
--- notificationAuthorized: boolean, notificationBadgeAuthorized: boolean, notificationSoundAuthorized: boolean,
--- phoneCalendarAuthorized: boolean, pixelRatio: number, platform: "ios"|"android"|"ohos"|"ohos_pc"|..., safeArea:
--- {bottom: number, height: number, left: number, right: number, top: number, width: number}, screenHeight: number,
--- screenWidth: number, statusBarHeight: number, system: string, version: string, wifiEnabled: boolean, windowHeight:
--- number, windowWidth: number, ...}, err synchronously.
+-- string, cameraAuthorized: boolean, ...}, err synchronously.
 function M.get_system_info_sync()
     return sdk.query("wx.getSystemInfoSync", {})
 end
@@ -83,7 +73,7 @@ end
 --- Read the viewport, pixel ratio and safe area for layout. (wx.getWindowInfo)
 -- Returns {foldState: "folded"|"unfolded"|"partiallyFolded"|"unknown", pixelRatio: number, safeArea: {bottom: number,
 -- height: number, left: number, right: number, top: number, width: number}, screenHeight: number, screenTop: number,
--- screenWidth: number, statusBarHeight: number, windowHeight: number, windowWidth: number}, err synchronously.
+-- screenWidth: number, ...}, err synchronously.
 function M.get_window_info()
     return sdk.query("wx.getWindowInfo", {})
 end
@@ -103,7 +93,7 @@ end
 
 --- Ask the user to save cards to their wallet. (wx.addCard)
 -- args {cardList: array<{cardExt: string, cardId: string}>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cardList: array<{cardExt: string, cardId: string, code: string, isSuccess: boolean}>}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.add_card(self, args, callback)
@@ -112,7 +102,7 @@ end
 
 --- Check access to a private shared message. (wx.authPrivateMessage)
 -- args {shareTicket: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {encryptedData: string, iv: string, valid: boolean}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.auth_private_message(self, args, callback)
@@ -121,42 +111,42 @@ end
 
 --- Request one game permission scope. Handle denial before using the protected API. (wx.authorize)
 -- args {scope: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 function M.authorize(self, args, callback)
     return sdk.request(self, "wx.authorize", args == nil and {} or args, callback)
 end
 
 --- Check handoff availability in the open data context. (wx.checkHandoffEnabled)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number, isEnabled: boolean}
 function M.check_handoff_enabled(self, args, callback)
     return sdk.request(self, "wx.checkHandoffEnabled", args == nil and {} or args, callback)
 end
 
 --- Check whether the user saved the game to My Mini Programs. (wx.checkIsAddedToMyMiniProgram)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {added: boolean}
 function M.check_is_added_to_my_mini_program(self, args, callback)
     return sdk.request(self, "wx.checkIsAddedToMyMiniProgram", args == nil and {} or args, callback)
 end
 
 --- Check whether facial recognition is available before prompting. (wx.checkIsSupportFacialRecognition)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 function M.check_is_support_facial_recognition(self, args, callback)
     return sdk.request(self, "wx.checkIsSupportFacialRecognition", args == nil and {} or args, callback)
 end
 
 --- Check client support for Midas purchases. No order is submitted. (wx.checkIsSupportMidasPayment)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {data: {allow_pay: boolean, err_code: number, err_msg: string}}
 function M.check_is_support_midas_payment(self, args, callback)
     return sdk.request(self, "wx.checkIsSupportMidasPayment", args == nil and {} or args, callback)
 end
 
 --- Check the login session. An expired session requires a fresh login. (wx.checkSession)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 function M.check_session(self, args, callback)
     return sdk.request(self, "wx.checkSession", args == nil and {} or args, callback)
@@ -164,7 +154,7 @@ end
 
 --- Disconnect a Bluetooth Low Energy device. (wx.closeBLEConnection)
 -- args {deviceId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.close_ble_connection(self, args, callback)
@@ -172,7 +162,7 @@ function M.close_ble_connection(self, args, callback)
 end
 
 --- Release the Bluetooth adapter after use. (wx.closeBluetoothAdapter)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.close_bluetooth_adapter(self, args, callback)
@@ -181,7 +171,7 @@ end
 
 --- Toggle offline-mode debugging in development or trial builds without a server override. (wx.enableOfflineModeDebug)
 -- args {enableDebug: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.enable_offline_mode_debug(self, args, callback)
@@ -190,7 +180,7 @@ end
 
 --- Enter the chat tool from a supported launch context. (wx.enterChatToolMode)
 -- args {chatToolRooms?: array<string>, selectLimit?: number, singleChatRoom?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.enter_chat_tool_mode(self, args, callback)
@@ -198,7 +188,7 @@ function M.enter_chat_tool_mode(self, args, callback)
 end
 
 --- Leave the active chat tool. (wx.exitChatTool)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.exit_chat_tool(self, args, callback)
@@ -206,7 +196,7 @@ function M.exit_chat_tool(self, args, callback)
 end
 
 --- Ask WeChat to close the game. (wx.exitMiniProgram)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.exit_mini_program(self, args, callback)
@@ -220,7 +210,7 @@ function M.exit_pointer_lock(args)
 end
 
 --- Leave the current voice chat room. (wx.exitVoIPChat)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.exit_vo_ip_chat(self, args, callback)
@@ -228,7 +218,7 @@ function M.exit_vo_ip_chat(self, args, callback)
 end
 
 --- List recording sources available on this device. (wx.getAvailableAudioSources)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {audioSources: array<"auto"|"buildInMic"|"headsetMic"|"mic"|...>}
 function M.get_available_audio_sources(self, args, callback)
     return sdk.request(self, "wx.getAvailableAudioSources", args == nil and {} or args, callback)
@@ -236,7 +226,7 @@ end
 
 --- List characteristics of a connected Bluetooth service. (wx.getBLEDeviceCharacteristics)
 -- args {deviceId: string, serviceId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {characteristics: array<{properties: table, uuid: string}>}
 function M.get_ble_device_characteristics(self, args, callback)
     return sdk.request(self, "wx.getBLEDeviceCharacteristics", args == nil and {} or args, callback)
@@ -244,7 +234,7 @@ end
 
 --- Read the signal strength of a connected Bluetooth device. (wx.getBLEDeviceRSSI)
 -- args {deviceId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {RSSI: number}
 function M.get_ble_device_rssi(self, args, callback)
     return sdk.request(self, "wx.getBLEDeviceRSSI", args == nil and {} or args, callback)
@@ -252,7 +242,7 @@ end
 
 --- Discover services on a connected Bluetooth device. (wx.getBLEDeviceServices)
 -- args {deviceId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {services: array<{isPrimary: boolean, uuid: string}>}
 function M.get_ble_device_services(self, args, callback)
     return sdk.request(self, "wx.getBLEDeviceServices", args == nil and {} or args, callback)
@@ -260,7 +250,7 @@ end
 
 --- Read the current Bluetooth packet size limit. (wx.getBLEMTU)
 -- args {deviceId: string, writeType?: "write"|"writeNoResponse"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {mtu: number}
 function M.get_blemtu(self, args, callback)
     return sdk.request(self, "wx.getBLEMTU", args == nil and {} or args, callback)
@@ -268,28 +258,28 @@ end
 
 --- Read previously fetched background data. (wx.getBackgroundFetchData)
 -- args {fetchType: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {fetchedData: string, path: string, query: string, scene: number, timeStamp: number}
 function M.get_background_fetch_data(self, args, callback)
     return sdk.request(self, "wx.getBackgroundFetchData", args == nil and {} or args, callback)
 end
 
 --- Read the token used for background data requests. (wx.getBackgroundFetchToken)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {token: string}
 function M.get_background_fetch_token(self, args, callback)
     return sdk.request(self, "wx.getBackgroundFetchToken", args == nil and {} or args, callback)
 end
 
 --- Request battery charge and charging state. (wx.getBatteryInfo)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {isCharging: boolean, isLowPowerModeEnabled: boolean, level: number}
 function M.get_battery_info(self, args, callback)
     return sdk.request(self, "wx.getBatteryInfo", args == nil and {} or args, callback)
 end
 
 --- List beacons found during active discovery. (wx.getBeacons)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {beacons: array<{accuracy: number, major: number, minor: number, proximity: 0|1|2|3, rssi: number, uuid:
 -- string}>}
 function M.get_beacons(self, args, callback)
@@ -297,21 +287,21 @@ function M.get_beacons(self, args, callback)
 end
 
 --- Check Bluetooth availability and discovery state. (wx.getBluetoothAdapterState)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {available: boolean, discovering: boolean}
 function M.get_bluetooth_adapter_state(self, args, callback)
     return sdk.request(self, "wx.getBluetoothAdapterState", args == nil and {} or args, callback)
 end
 
 --- Read the current chat tool context. (wx.getChatToolInfo)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cloudID: string, encryptedData: string, iv: string}
 function M.get_chat_tool_info(self, args, callback)
     return sdk.request(self, "wx.getChatToolInfo", args == nil and {} or args, callback)
 end
 
 --- Read the system clipboard. Treat its contents as private. (wx.getClipboardData)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {data: string}
 function M.get_clipboard_data(self, args, callback)
     return sdk.request(self, "wx.getClipboardData", args == nil and {} or args, callback)
@@ -319,14 +309,14 @@ end
 
 --- List connected devices matching the supplied services. (wx.getConnectedBluetoothDevices)
 -- args {services: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {devices: array<{deviceId: string, name: string}>}
 function M.get_connected_bluetooth_devices(self, args, callback)
     return sdk.request(self, "wx.getConnectedBluetoothDevices", args == nil and {} or args, callback)
 end
 
 --- Read the device performance classification. (wx.getDeviceBenchmarkInfo)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {benchmarkLevel: number, modelLevel: number}
 function M.get_device_benchmark_info(self, args, callback)
     return sdk.request(self, "wx.getDeviceBenchmarkInfo", args == nil and {} or args, callback)
@@ -334,7 +324,7 @@ end
 
 --- Read authorized friend data in the open data context. (wx.getFriendCloudStorage)
 -- args {keyList: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {data: array<{KVDataList: array<table>, avatarUrl: string, nickname: string, openid: string}>}
 function M.get_friend_cloud_storage(self, args, callback)
     return sdk.request(self, "wx.getFriendCloudStorage", args == nil and {} or args, callback)
@@ -342,7 +332,7 @@ end
 
 --- Check gift status for friends in the open data context. (wx.getFriendSendGiftStatus)
 -- args {giftId: string, openidList: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {data: array<{blockCode: number, blockReason: string, blockSend: boolean, openid: string}>}
 function M.get_friend_send_gift_status(self, args, callback)
     return sdk.request(self, "wx.getFriendSendGiftStatus", args == nil and {} or args, callback)
@@ -350,7 +340,7 @@ end
 
 --- Request approximate location. Declare the purpose before requesting scope.userFuzzyLocation. (wx.getFuzzyLocation)
 -- args {type?: "wgs84"|"gcj02"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {latitude: number, longitude: number}
 function M.get_fuzzy_location(self, args, callback)
     return sdk.request(self, "wx.getFuzzyLocation", args == nil and {} or args, callback)
@@ -358,7 +348,7 @@ end
 
 --- Read authorized Game Club activity data. (wx.getGameClubData)
 -- args {dataTypeList: array<{type: number, subKey?: string}>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cloudID: string, encryptedData: string, iv: string, signature: string}
 function M.get_game_club_data(self, args, callback)
     return sdk.request(self, "wx.getGameClubData", args == nil and {} or args, callback)
@@ -366,7 +356,7 @@ end
 
 --- Read experiment assignments for this game. (wx.getGameExptInfo)
 -- args {keyList: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {list: array<{expt_id: number, param_name: string, param_value: string}>}
 function M.get_game_expt_info(self, args, callback)
     return sdk.request(self, "wx.getGameExptInfo", args == nil and {} or args, callback)
@@ -374,7 +364,7 @@ end
 
 --- Read authorized group data in the open data context after launch from a group share card. (wx.getGroupCloudStorage)
 -- args {keyList: array<string>, groupid?: string, shareTicket?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {data: array<{KVDataList: array<table>, avatarUrl: string, nickname: string, openid: string}>}
 function M.get_group_cloud_storage(self, args, callback)
     return sdk.request(self, "wx.getGroupCloudStorage", args == nil and {} or args, callback)
@@ -382,7 +372,7 @@ end
 
 --- Read encrypted details for a supported group entry. (wx.getGroupEnterInfo)
 -- args {allowSingleChat?: boolean, needGroupOpenID?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cloudID: string, encryptedData: string, iv: string}
 function M.get_group_enter_info(self, args, callback)
     return sdk.request(self, "wx.getGroupEnterInfo", args == nil and {} or args, callback)
@@ -390,7 +380,7 @@ end
 
 --- Read group information with user consent in the open data context. (wx.getGroupInfo)
 -- args {openGId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {name: string}
 function M.get_group_info(self, args, callback)
     return sdk.request(self, "wx.getGroupInfo", args == nil and {} or args, callback)
@@ -398,22 +388,22 @@ end
 
 --- Read selected group members' profiles for rendering in the open data context. (wx.getGroupMembersInfo)
 -- args {members: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {membersInfo: array<{avatarUrl: string, city: string, country: string, gender: number, language: string,
--- nickName: string, openId: string, province: string}>}
+-- nickName: string, ...}>}
 function M.get_group_members_info(self, args, callback)
     return sdk.request(self, "wx.getGroupMembersInfo", args == nil and {} or args, callback)
 end
 
 --- Query the inference environment available on this device. (wx.getInferenceEnvInfo)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {ver: string}
 function M.get_inference_env_info(self, args, callback)
     return sdk.request(self, "wx.getInferenceEnvInfo", args == nil and {} or args, callback)
 end
 
 --- Read the local network address. (wx.getLocalIPAddress)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {localip: string, netmask: string}
 function M.get_local_ip_address(self, args, callback)
     return sdk.request(self, "wx.getLocalIPAddress", args == nil and {} or args, callback)
@@ -421,15 +411,15 @@ end
 
 --- Request a location fix with user permission. (wx.getLocation)
 -- args {altitude?: boolean, highAccuracyExpireTime?: number, isHighAccuracy?: boolean, type?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {accuracy: number, altitude: number, horizontalAccuracy: number, latitude: number, longitude: number, speed:
--- number, verticalAccuracy: number}
+-- number, ...}
 function M.get_location(self, args, callback)
     return sdk.request(self, "wx.getLocation", args == nil and {} or args, callback)
 end
 
 --- Read the active network connection type. (wx.getNetworkType)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {hasSystemProxy: boolean, networkType: "unknown"|"wifi"|"2g"|"3g"|..., signalStrength: number, weakNet: boolean}
 function M.get_network_type(self, args, callback)
     return sdk.request(self, "wx.getNetworkType", args == nil and {} or args, callback)
@@ -437,42 +427,42 @@ end
 
 --- Request authorized phone information. Keep credentials out of logs. (wx.getPhoneNumber)
 -- args {isRealtime?: boolean, phoneNumberNoQuotaToast?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {code: string}
 function M.get_phone_number(self, args, callback)
     return sdk.request(self, "wx.getPhoneNumber", args == nil and {} or args, callback)
 end
 
 --- Read up to five potential friends with consent in the open data context. (wx.getPotentialFriendList)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {list: array<{avatarUrl: string, nickname: string, openid: string}>}
 function M.get_potential_friend_list(self, args, callback)
     return sdk.request(self, "wx.getPotentialFriendList", args == nil and {} or args, callback)
 end
 
 --- Check whether the game must obtain privacy consent. (wx.getPrivacySetting)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {needAuthorization: boolean, privacyContractName: string}
 function M.get_privacy_setting(self, args, callback)
     return sdk.request(self, "wx.getPrivacySetting", args == nil and {} or args, callback)
 end
 
 --- Read friends who played together. Requires scope.interactedUserInfo. (wx.getRelationFriendList)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cloudID: string, encryptedData: string, iv: string, signature: string}
 function M.get_relation_friend_list(self, args, callback)
     return sdk.request(self, "wx.getRelationFriendList", args == nil and {} or args, callback)
 end
 
 --- Read the current display brightness. (wx.getScreenBrightness)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {value: number}
 function M.get_screen_brightness(self, args, callback)
     return sdk.request(self, "wx.getScreenBrightness", args == nil and {} or args, callback)
 end
 
 --- Check whether the screen is being recorded. (wx.getScreenRecordingState)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {state: "on"|"off"}
 function M.get_screen_recording_state(self, args, callback)
     return sdk.request(self, "wx.getScreenRecordingState", args == nil and {} or args, callback)
@@ -480,7 +470,7 @@ end
 
 --- Read game authorization scopes without prompting the user. (wx.getSetting)
 -- args {withSubscriptions?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {authSetting: {scope.WxFriendInteraction?: boolean, scope.interactedUserInfo?: boolean, scope.record?: boolean,
 -- scope.userFuzzyLocation?: boolean, scope.userInfo?: boolean, scope.userLocation?: boolean, ...},
 -- subscriptionsSetting: {mainSwitch: boolean}, miniprogramAuthSetting?: {scope.WxFriendInteraction?: boolean,
@@ -492,59 +482,45 @@ end
 
 --- Exchange a share ticket for encrypted sharing information. (wx.getShareInfo)
 -- args {shareTicket: string, timeout?: number}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cloudID: string, encryptedData: string, iv: string}
 function M.get_share_info(self, args, callback)
     return sdk.request(self, "wx.getShareInfo", args == nil and {} or args, callback)
 end
 
 --- Check whether a splash ad was shown. (wx.getShowSplashAdStatus)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {code: 1|2|3|-1, status: "unknown"|"success"|"pending"|"fail"}
 function M.get_show_splash_ad_status(self, args, callback)
     return sdk.request(self, "wx.getShowSplashAdStatus", args == nil and {} or args, callback)
 end
 
 --- Request a combined device, display and client snapshot. (wx.getSystemInfo)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {SDKVersion: string, albumAuthorized: boolean, benchmarkLevel: number, bluetoothEnabled: boolean, brand: string,
--- cameraAuthorized: boolean, deviceOrientation: "portrait"|"landscape", enableDebug: boolean, fontSizeSetting: number,
--- host: {appId: string}, language: string, locationAuthorized: boolean, locationEnabled: boolean,
--- locationReducedAccuracy: boolean, microphoneAuthorized: boolean, model: string, notificationAlertAuthorized: boolean,
--- notificationAuthorized: boolean, notificationBadgeAuthorized: boolean, notificationSoundAuthorized: boolean,
--- phoneCalendarAuthorized: boolean, pixelRatio: number, platform: "ios"|"android"|"ohos"|"ohos_pc"|..., safeArea:
--- {bottom: number, height: number, left: number, right: number, top: number, width: number}, screenHeight: number,
--- screenWidth: number, statusBarHeight: number, system: string, version: string, wifiEnabled: boolean, windowHeight:
--- number, windowWidth: number, ...}
+-- cameraAuthorized: boolean, ...}
 function M.get_system_info(self, args, callback)
     return sdk.request(self, "wx.getSystemInfo", args == nil and {} or args, callback)
 end
 
 --- Request system details without blocking the caller. (wx.getSystemInfoAsync)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {SDKVersion: string, albumAuthorized: boolean, benchmarkLevel: number, bluetoothEnabled: boolean, brand: string,
--- cameraAuthorized: boolean, deviceOrientation: "portrait"|"landscape", enableDebug: boolean, fontSizeSetting: number,
--- host: {appId: string}, language: string, locationAuthorized: boolean, locationEnabled: boolean,
--- locationReducedAccuracy: boolean, microphoneAuthorized: boolean, model: string, notificationAlertAuthorized: boolean,
--- notificationAuthorized: boolean, notificationBadgeAuthorized: boolean, notificationSoundAuthorized: boolean,
--- phoneCalendarAuthorized: boolean, pixelRatio: number, platform: "ios"|"android"|"ohos"|"ohos_pc"|..., safeArea:
--- {bottom: number, height: number, left: number, right: number, top: number, width: number}, screenHeight: number,
--- screenWidth: number, statusBarHeight: number, system: string, version: string, wifiEnabled: boolean, windowHeight:
--- number, windowWidth: number, ...}
+-- cameraAuthorized: boolean, ...}
 function M.get_system_info_async(self, args, callback)
     return sdk.request(self, "wx.getSystemInfoAsync", args == nil and {} or args, callback)
 end
 
 --- Read the current user's game records for selected keys in the open data context. (wx.getUserCloudStorage)
 -- args {keyList: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {KVDataList: array<{key: string, value: string}>}
 function M.get_user_cloud_storage(self, args, callback)
     return sdk.request(self, "wx.getUserCloudStorage", args == nil and {} or args, callback)
 end
 
 --- List authorized cloud keys in the open data context. (wx.getUserCloudStorageKeys)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {keys: array<string>}
 function M.get_user_cloud_storage_keys(self, args, callback)
     return sdk.request(self, "wx.getUserCloudStorageKeys", args == nil and {} or args, callback)
@@ -552,16 +528,15 @@ end
 
 --- Request user profile fields subject to consent and client restrictions. (wx.getUserInfo)
 -- args {lang?: "en"|"zh_CN"|"zh_TW", withCredentials?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cloudID: string, encryptedData: string, iv: string, rawData: string, signature: string, userInfo: {avatarUrl:
--- string, city: string, country: string, gender: 0|1|2, language: "en"|"zh_CN"|"zh_TW", nickName: string, province:
--- string}}
+-- string, city: string, country: string, gender: 0|1|2, language: "en"|"zh_CN"|"zh_TW", nickName: string, ...}}
 function M.get_user_info(self, args, callback)
     return sdk.request(self, "wx.getUserInfo", args == nil and {} or args, callback)
 end
 
 --- Request encrypted WeRun data with user permission. (wx.getWeRunData)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cloudID: string, encryptedData: string, iv: string}
 function M.get_we_run_data(self, args, callback)
     return sdk.request(self, "wx.getWeRunData", args == nil and {} or args, callback)
@@ -569,7 +544,7 @@ end
 
 --- Dismiss the host loading indicator. (wx.hideLoading)
 -- args {noConflict?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.hide_loading(self, args, callback)
@@ -578,7 +553,7 @@ end
 
 --- Remove sharing actions from the game menu. (wx.hideShareMenu)
 -- args {menus?: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.hide_share_menu(self, args, callback)
@@ -587,7 +562,7 @@ end
 
 --- Dismiss the current toast. (wx.hideToast)
 -- args {noConflict?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.hide_toast(self, args, callback)
@@ -595,7 +570,7 @@ function M.hide_toast(self, args, callback)
 end
 
 --- Initialize face detection. Release it with stop_face_detect. (wx.initFaceDetect)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.init_face_detect(self, args, callback)
@@ -604,7 +579,7 @@ end
 
 --- Check whether the device is already paired. (wx.isBluetoothDevicePaired)
 -- args {deviceId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 function M.is_bluetooth_device_paired(self, args, callback)
     return sdk.request(self, "wx.isBluetoothDevicePaired", args == nil and {} or args, callback)
@@ -613,7 +588,7 @@ end
 --- Join a voice chat room. Microphone access requires permission. (wx.joinVoIPChat)
 -- args {groupId: string, nonceStr: string, signature: string, timeStamp: number, forceCellularNetwork?: boolean,
 -- muteConfig?: {muteEarphone?: boolean, muteMicrophone?: boolean}, ...}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number, openIdList: array<string>}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.join_vo_ip_chat(self, args, callback)
@@ -622,7 +597,7 @@ end
 
 --- Obtain a temporary code for server-side session exchange. Do not log it. (wx.login)
 -- args {timeout?: number}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {code: string}
 function M.login(self, args, callback)
     return sdk.request(self, "wx.login", args == nil and {} or args, callback)
@@ -630,7 +605,7 @@ end
 
 --- Request pairing with a Bluetooth device. (wx.makeBluetoothPair)
 -- args {deviceId: string, pin: string, timeout?: number}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.make_bluetooth_pair(self, args, callback)
@@ -639,7 +614,7 @@ end
 
 --- Enable or disable notifications for a Bluetooth characteristic. (wx.notifyBLECharacteristicValueChange)
 -- args {characteristicId: string, deviceId: string, serviceId: string, state: boolean, type?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.notify_ble_characteristic_value_change(self, args, callback)
@@ -648,7 +623,7 @@ end
 
 --- Send a group notification in a supported group context. (wx.notifyGroupMembers)
 -- args {entrancePath: string, members: array<string>, title: string, type?: "participate"|"complete"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.notify_group_members(self, args, callback)
@@ -656,8 +631,8 @@ function M.notify_group_members(self, args, callback)
 end
 
 --- Receive acceleration samples after start_accelerometer. (wx.onAccelerometerChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_accelerometer_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_accelerometer_change(self, id) or detach.
 -- data {x: number, y: number, z: number}
 function M.on_accelerometer_change(self, callback)
     return sdk.subscribe(self, "wx.onAccelerometerChange", {}, callback)
@@ -670,8 +645,8 @@ function M.off_accelerometer_change(self, id)
 end
 
 --- Watch Bluetooth devices connect or disconnect. (wx.onBLEConnectionStateChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_ble_connection_state_change(self,
--- id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_ble_connection_state_change(self, id) or detach.
 -- data {connected: boolean, deviceId: string}
 function M.on_ble_connection_state_change(self, callback)
     return sdk.subscribe(self, "wx.onBLEConnectionStateChange", {}, callback)
@@ -684,7 +659,8 @@ function M.off_ble_connection_state_change(self, id)
 end
 
 --- Watch changes to negotiated Bluetooth packet sizes. (wx.onBLEMTUChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_blemtu_change(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_blemtu_change(self, id)
+-- or detach.
 -- data {deviceId: string, mtu: number}
 function M.on_blemtu_change(self, callback)
     return sdk.subscribe(self, "wx.onBLEMTUChange", {}, callback)
@@ -697,7 +673,7 @@ function M.off_blemtu_change(self, id)
 end
 
 --- Watch connections to the device acting as a Bluetooth peripheral. (wx.onBLEPeripheralConnectionStateChanged)
--- Returns id, err. The pump delivers callback(self, data, err) per event until
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
 -- off_ble_peripheral_connection_state_changed(self, id) or detach.
 -- data {connected: boolean, deviceId: string, serverId: string}
 function M.on_ble_peripheral_connection_state_changed(self, callback)
@@ -711,7 +687,8 @@ function M.off_ble_peripheral_connection_state_changed(self, id)
 end
 
 --- Receive heading samples after start_compass. (wx.onCompassChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_compass_change(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_compass_change(self, id)
+-- or detach.
 -- data {accuracy: string|number, direction: number}
 function M.on_compass_change(self, callback)
     return sdk.subscribe(self, "wx.onCompassChange", {}, callback)
@@ -724,8 +701,8 @@ function M.off_compass_change(self, id)
 end
 
 --- Receive attitude samples after start_device_motion_listening. (wx.onDeviceMotionChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_device_motion_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_device_motion_change(self, id) or detach.
 -- data {alpha: number, beta: number, gamma: number}
 function M.on_device_motion_change(self, callback)
     return sdk.subscribe(self, "wx.onDeviceMotionChange", {}, callback)
@@ -738,8 +715,8 @@ function M.off_device_motion_change(self, id)
 end
 
 --- Watch display orientation changes. (wx.onDeviceOrientationChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_device_orientation_change(self, id)
--- or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_device_orientation_change(self, id) or detach.
 -- data {value: "landscape"|"landscapeReverse"}
 function M.on_device_orientation_change(self, callback)
     return sdk.subscribe(self, "wx.onDeviceOrientationChange", {}, callback)
@@ -752,8 +729,8 @@ function M.off_device_orientation_change(self, id)
 end
 
 --- Watch changes in direct ad status. (wx.onDirectAdStatusChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_direct_ad_status_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_direct_ad_status_change(self, id) or detach.
 -- data {isEndByAbnormal: boolean, isInDirectGameAd: boolean, isInMask: boolean}
 function M.on_direct_ad_status_change(self, callback)
     return sdk.subscribe(self, "wx.onDirectAdStatusChange", {}, callback)
@@ -766,7 +743,8 @@ function M.off_direct_ad_status_change(self, id)
 end
 
 --- Receive host script errors. (wx.onError)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_error(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_error(self, id) or
+-- detach.
 -- data {message: string}
 function M.on_error(self, callback)
     return sdk.subscribe(self, "wx.onError", {}, callback)
@@ -779,8 +757,8 @@ function M.off_error(self, id)
 end
 
 --- Watch changes in a foldable screen's state. (wx.onFoldStateChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_fold_state_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_fold_state_change(self,
+-- id) or detach.
 -- data {foldState: "folded"|"unfolded"|"partiallyFolded"|"unknown"}
 function M.on_fold_state_change(self, callback)
     return sdk.subscribe(self, "wx.onFoldStateChange", {}, callback)
@@ -793,8 +771,8 @@ function M.off_fold_state_change(self, id)
 end
 
 --- Receive angular velocity samples after start_gyroscope. (wx.onGyroscopeChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_gyroscope_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_gyroscope_change(self,
+-- id) or detach.
 -- data {x: number, y: number, z: number}
 function M.on_gyroscope_change(self, callback)
     return sdk.subscribe(self, "wx.onGyroscopeChange", {}, callback)
@@ -807,7 +785,8 @@ function M.off_gyroscope_change(self, id)
 end
 
 --- Receive hardware key presses. (wx.onKeyDown)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_key_down(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_key_down(self, id) or
+-- detach.
 -- data {code: string, key: string, timeStamp: number}
 function M.on_key_down(self, callback)
     return sdk.subscribe(self, "wx.onKeyDown", {}, callback)
@@ -820,7 +799,8 @@ function M.off_key_down(self, id)
 end
 
 --- Receive hardware key releases. (wx.onKeyUp)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_key_up(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_key_up(self, id) or
+-- detach.
 -- data {code: string, key: string, timeStamp: number}
 function M.on_key_up(self, callback)
     return sdk.subscribe(self, "wx.onKeyUp", {}, callback)
@@ -833,8 +813,8 @@ function M.off_key_up(self, id)
 end
 
 --- Watch virtual keyboard height changes. (wx.onKeyboardHeightChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_keyboard_height_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_keyboard_height_change(self, id) or detach.
 -- data {height: number}
 function M.on_keyboard_height_change(self, callback)
     return sdk.subscribe(self, "wx.onKeyboardHeightChange", {}, callback)
@@ -847,7 +827,8 @@ function M.off_keyboard_height_change(self, id)
 end
 
 --- Receive memory pressure warnings and release unused assets. (wx.onMemoryWarning)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_memory_warning(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_memory_warning(self, id)
+-- or detach.
 -- data {level: 5|10|15}
 function M.on_memory_warning(self, callback)
     return sdk.subscribe(self, "wx.onMemoryWarning", {}, callback)
@@ -860,7 +841,8 @@ function M.off_memory_warning(self, id)
 end
 
 --- Receive mouse button presses. (wx.onMouseDown)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_mouse_down(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_mouse_down(self, id) or
+-- detach.
 -- data {button: number, timeStamp: number, x: number, y: number}
 function M.on_mouse_down(self, callback)
     return sdk.subscribe(self, "wx.onMouseDown", {}, callback)
@@ -873,7 +855,8 @@ function M.off_mouse_down(self, id)
 end
 
 --- Receive pointer motion on clients with mouse input. (wx.onMouseMove)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_mouse_move(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_mouse_move(self, id) or
+-- detach.
 -- data {movementX: number, movementY: number, timeStamp: number, x: number, y: number}
 function M.on_mouse_move(self, callback)
     return sdk.subscribe(self, "wx.onMouseMove", {}, callback)
@@ -886,7 +869,8 @@ function M.off_mouse_move(self, id)
 end
 
 --- Receive mouse button releases. (wx.onMouseUp)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_mouse_up(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_mouse_up(self, id) or
+-- detach.
 -- data {button: number, timeStamp: number, x: number, y: number}
 function M.on_mouse_up(self, callback)
     return sdk.subscribe(self, "wx.onMouseUp", {}, callback)
@@ -899,8 +883,8 @@ function M.off_mouse_up(self, id)
 end
 
 --- Watch connectivity and network type changes. (wx.onNetworkStatusChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_network_status_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_network_status_change(self, id) or detach.
 -- data {isConnected: boolean, networkType: "unknown"|"wifi"|"2g"|"3g"|...}
 function M.on_network_status_change(self, callback)
     return sdk.subscribe(self, "wx.onNetworkStatusChange", {}, callback)
@@ -913,8 +897,8 @@ function M.off_network_status_change(self, id)
 end
 
 --- Watch changes in weak network status. (wx.onNetworkWeakChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_network_weak_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_network_weak_change(self, id) or detach.
 -- data {networkType: string, weakNet: boolean}
 function M.on_network_weak_change(self, callback)
     return sdk.subscribe(self, "wx.onNetworkWeakChange", {}, callback)
@@ -927,8 +911,8 @@ function M.off_network_weak_change(self, id)
 end
 
 --- Watch screen recording start and stop. (wx.onScreenRecordingStateChanged)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_screen_recording_state_changed(self,
--- id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_screen_recording_state_changed(self, id) or detach.
 -- data {state: "start"|"stop"}
 function M.on_screen_recording_state_changed(self, callback)
     return sdk.subscribe(self, "wx.onScreenRecordingStateChanged", {}, callback)
@@ -941,8 +925,8 @@ function M.off_screen_recording_state_changed(self, id)
 end
 
 --- Receive the result of a friend message share. (wx.onShareMessageToFriend)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_share_message_to_friend(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_share_message_to_friend(self, id) or detach.
 -- data {success: boolean}
 function M.on_share_message_to_friend(self, callback)
     return sdk.subscribe(self, "wx.onShareMessageToFriend", {}, callback)
@@ -955,8 +939,8 @@ function M.off_share_message_to_friend(self, id)
 end
 
 --- Receive a bounded reason for an unhandled rejection. The Promise stays in JS. (wx.onUnhandledRejection)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_unhandled_rejection(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_unhandled_rejection(self, id) or detach.
 -- data {reason: string}
 function M.on_unhandled_rejection(self, callback)
     return sdk.subscribe(self, "wx.onUnhandledRejection", {}, callback)
@@ -969,8 +953,8 @@ function M.off_unhandled_rejection(self, id)
 end
 
 --- Detect voice chat interruptions. (wx.onVoIPChatInterrupted)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_vo_ip_chat_interrupted(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_vo_ip_chat_interrupted(self, id) or detach.
 -- data {errCode: number}
 function M.on_vo_ip_chat_interrupted(self, callback)
     return sdk.subscribe(self, "wx.onVoIPChatInterrupted", {}, callback)
@@ -983,8 +967,8 @@ function M.off_vo_ip_chat_interrupted(self, id)
 end
 
 --- Watch voice chat membership changes. (wx.onVoIPChatMembersChanged)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_vo_ip_chat_members_changed(self, id)
--- or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_vo_ip_chat_members_changed(self, id) or detach.
 -- data {errCode: number, openIdList: array<string>}
 function M.on_vo_ip_chat_members_changed(self, callback)
     return sdk.subscribe(self, "wx.onVoIPChatMembersChanged", {}, callback)
@@ -997,8 +981,8 @@ function M.off_vo_ip_chat_members_changed(self, id)
 end
 
 --- Watch the set of active voice chat speakers. (wx.onVoIPChatSpeakersChanged)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_vo_ip_chat_speakers_changed(self,
--- id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_vo_ip_chat_speakers_changed(self, id) or detach.
 -- data {errCode: number, openIdList: array<string>}
 function M.on_vo_ip_chat_speakers_changed(self, callback)
     return sdk.subscribe(self, "wx.onVoIPChatSpeakersChanged", {}, callback)
@@ -1011,7 +995,8 @@ function M.off_vo_ip_chat_speakers_changed(self, id)
 end
 
 --- Receive mouse wheel deltas. (wx.onWheel)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_wheel(self, id) or detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until off_wheel(self, id) or
+-- detach.
 -- data {deltaX: number, deltaY: number, deltaZ: number, timeStamp: number, x: number, y: number}
 function M.on_wheel(self, callback)
     return sdk.subscribe(self, "wx.onWheel", {}, callback)
@@ -1024,8 +1009,8 @@ function M.off_wheel(self, id)
 end
 
 --- Watch game window state changes. (wx.onWindowStateChange)
--- Returns id, err. The pump delivers callback(self, data, err) per event until off_window_state_change(self, id) or
--- detach.
+-- Returns id, err. The owning component receives callback(self, data, err) per event until
+-- off_window_state_change(self, id) or detach.
 -- data {state: string}
 function M.on_window_state_change(self, callback)
     return sdk.subscribe(self, "wx.onWindowStateChange", {}, callback)
@@ -1038,7 +1023,7 @@ function M.off_window_state_change(self, id)
 end
 
 --- Open system permissions for WeChat. Recheck permissions after return. (wx.openAppAuthorizeSetting)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_app_authorize_setting(self, args, callback)
@@ -1047,7 +1032,7 @@ end
 
 --- Initialize Bluetooth before discovery. Close the adapter when finished. (wx.openBluetoothAdapter)
 -- args {mode?: "central"|"peripheral"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_bluetooth_adapter(self, args, callback)
@@ -1056,7 +1041,7 @@ end
 
 --- Open cards in the user's wallet. (wx.openCard)
 -- args {cardList: array<{cardId: string, code: string}>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_card(self, args, callback)
@@ -1065,7 +1050,7 @@ end
 
 --- Open a WeChat Channels post. (wx.openChannelsActivity)
 -- args {feedId: string, finderUserName: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_channels_activity(self, args, callback)
@@ -1074,7 +1059,7 @@ end
 
 --- Open a Channels event. (wx.openChannelsEvent)
 -- args {eventId: string, finderUserName: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_channels_event(self, args, callback)
@@ -1083,7 +1068,7 @@ end
 
 --- Open a Channels live stream. (wx.openChannelsLive)
 -- args {finderUserName: string, feedId?: string, nonceId?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_channels_live(self, args, callback)
@@ -1092,7 +1077,7 @@ end
 
 --- Open a Channels creator profile. (wx.openChannelsUserProfile)
 -- args {finderUserName: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_channels_user_profile(self, args, callback)
@@ -1101,7 +1086,7 @@ end
 
 --- Launch the chat tool from the current game. (wx.openChatTool)
 -- args {chatType?: 1|2|3|4, roomid?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_chat_tool(self, args, callback)
@@ -1111,7 +1096,7 @@ end
 --- Open a customer service conversation using a configured enterprise account. (wx.openCustomerServiceChat)
 -- args {corpId: string, extInfo: {url: string}, sendMessageImg?: string, sendMessagePath?: string, sendMessageTitle?:
 -- string, showMessageCard?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_customer_service_chat(self, args, callback)
@@ -1119,7 +1104,7 @@ function M.open_customer_service_chat(self, args, callback)
 end
 
 --- Show the game's privacy policy. (wx.openPrivacyContract)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_privacy_contract(self, args, callback)
@@ -1128,7 +1113,7 @@ end
 
 --- Open the game permission panel from a user action. (wx.openSetting)
 -- args {withSubscriptions?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {authSetting: {scope.WxFriendInteraction?: boolean, scope.interactedUserInfo?: boolean, scope.record?: boolean,
 -- scope.userFuzzyLocation?: boolean, scope.userInfo?: boolean, scope.userLocation?: boolean, ...},
 -- subscriptionsSetting: {mainSwitch: boolean}}
@@ -1137,7 +1122,7 @@ function M.open_setting(self, args, callback)
 end
 
 --- Open the Android Bluetooth settings screen. (wx.openSystemBluetoothSetting)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.open_system_bluetooth_setting(self, args, callback)
@@ -1146,7 +1131,7 @@ end
 
 --- Open the image viewer at a selected image. (wx.previewImage)
 -- args {urls: array<string>, current?: string, referrerPolicy?: string, showmenu?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.preview_image(self, args, callback)
@@ -1156,7 +1141,7 @@ end
 --- Open the host viewer for a set of images or videos. (wx.previewMedia)
 -- args {sources: array<{url: string, poster?: string, type?: "image"|"video"}>, current?: number, muted?: boolean,
 -- referrerPolicy?: string, showBottomActionBar?: boolean, showmenu?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.preview_media(self, args, callback)
@@ -1166,7 +1151,7 @@ end
 --- Initiate a Bluetooth read. Completion alone does not deliver the characteristic bytes.
 -- (wx.readBLECharacteristicValue)
 -- args {characteristicId: string, deviceId: string, serviceId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.read_ble_characteristic_value(self, args, callback)
@@ -1175,7 +1160,7 @@ end
 
 --- Delete the selected cloud keys for this user. (wx.removeUserCloudStorage)
 -- args {keyList: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.remove_user_cloud_storage(self, args, callback)
@@ -1204,7 +1189,7 @@ function M.report_user_behavior_branch_analytics(args)
 end
 
 --- Start an authorized facial recognition flow. (wx.requestFacialRecognition)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.request_facial_recognition(self, args, callback)
@@ -1213,7 +1198,7 @@ end
 
 --- Ask the user to complete face verification. (wx.requestFacialVerify)
 -- args {verifyId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.request_facial_verify(self, args, callback)
@@ -1228,7 +1213,7 @@ end
 
 --- Request notification consent from a user action. Check the decision per template. (wx.requestSubscribeMessage)
 -- args {tmplIds: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {[key]: string}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.request_subscribe_message(self, args, callback)
@@ -1237,7 +1222,7 @@ end
 
 --- Request system message consent. Check each returned message type. (wx.requestSubscribeSystemMessage)
 -- args {msgTypeList: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {[key]: "accept"|"reject"|"ban"}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.request_subscribe_system_message(self, args, callback)
@@ -1245,7 +1230,7 @@ function M.request_subscribe_system_message(self, args, callback)
 end
 
 --- Ask for privacy consent before using protected features. (wx.requirePrivacyAuthorize)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.require_privacy_authorize(self, args, callback)
@@ -1254,7 +1239,7 @@ end
 
 --- Request a reminder for a Channels live stream. (wx.reserveChannelsLive)
 -- args {noticeId: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.reserve_channels_live(self, args, callback)
@@ -1263,7 +1248,7 @@ end
 
 --- Restart the game with new launch options. (wx.restartMiniProgram)
 -- args {path?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.restart_mini_program(self, args, callback)
@@ -1272,7 +1257,7 @@ end
 
 --- Open the scanner. Handle cancellation and camera permission denial. (wx.scanCode)
 -- args {onlyFromCamera?: boolean, scanType?: array<"barCode"|"qrCode"|"wxCode"|"datamatrix"|"pdf417">}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {charSet: string, path: string, rawData: string, result: string, scanType:
 -- "QR_CODE"|"AZTEC"|"CODABAR"|"CODE_39"|...}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
@@ -1282,7 +1267,7 @@ end
 
 --- Let the user choose group members. (wx.selectGroupMembers)
 -- args {maxSelectCount?: number}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {members: array<string>}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.select_group_members(self, args, callback)
@@ -1291,7 +1276,7 @@ end
 
 --- Request a gift transfer in the open data context. Check the outcome before repeating. (wx.sendGiftToFriend)
 -- args {giftId: string, openid: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.send_gift_to_friend(self, args, callback)
@@ -1300,7 +1285,7 @@ end
 
 --- Negotiate a Bluetooth packet size with the connected device. (wx.setBLEMTU)
 -- args {deviceId: string, mtu: number}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {mtu: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_blemtu(self, args, callback)
@@ -1309,7 +1294,7 @@ end
 
 --- Set the token sent with background data requests. (wx.setBackgroundFetchToken)
 -- args {token: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_background_fetch_token(self, args, callback)
@@ -1318,7 +1303,7 @@ end
 
 --- Replace the system clipboard from a user action. (wx.setClipboardData)
 -- args {data: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_clipboard_data(self, args, callback)
@@ -1327,7 +1312,7 @@ end
 
 --- Request a new display orientation. (wx.setDeviceOrientation)
 -- args {value: "portrait"|"landscape"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_device_orientation(self, args, callback)
@@ -1336,7 +1321,7 @@ end
 
 --- Toggle the host debugging console. (wx.setEnableDebug)
 -- args {enableDebug: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_enable_debug(self, args, callback)
@@ -1345,7 +1330,7 @@ end
 
 --- Change audio options shared by native audio contexts. (wx.setInnerAudioOption)
 -- args {mixWithOther?: boolean, obeyMuteSwitch?: boolean, speakerOn?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_inner_audio_option(self, args, callback)
@@ -1354,7 +1339,7 @@ end
 
 --- Override automatic screen sleep. Restore it when leaving gameplay. (wx.setKeepScreenOn)
 -- args {keepScreenOn: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_keep_screen_on(self, args, callback)
@@ -1363,7 +1348,7 @@ end
 
 --- Change the appearance of the game menu. (wx.setMenuStyle)
 -- args {style: "dark"|"light"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_menu_style(self, args, callback)
@@ -1379,7 +1364,7 @@ end
 
 --- Override display brightness. Save the old value before changing it. (wx.setScreenBrightness)
 -- args {value: number}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_screen_brightness(self, args, callback)
@@ -1388,7 +1373,7 @@ end
 
 --- Change the status bar appearance. (wx.setStatusBarStyle)
 -- args {style: "white"|"black"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_status_bar_style(self, args, callback)
@@ -1397,7 +1382,7 @@ end
 
 --- Write key-value records to the current user's cloud storage. (wx.setUserCloudStorage)
 -- args {KVDataList: array<{key: string, value: string}>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_user_cloud_storage(self, args, callback)
@@ -1406,7 +1391,7 @@ end
 
 --- Choose the display effect applied during screen capture. (wx.setVisualEffectOnCapture)
 -- args {visualEffect?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_visual_effect_on_capture(self, args, callback)
@@ -1415,7 +1400,7 @@ end
 
 --- Request a window resize. Deprecated in base library 2.11.0. (wx.setWindowSize)
 -- args {height: number, width: number}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.set_window_size(self, args, callback)
@@ -1424,7 +1409,7 @@ end
 
 --- Ask the user to share a game card to a group. (wx.shareAppMessageToGroup)
 -- args {title: string, imageUrl?: string, path?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.share_app_message_to_group(self, args, callback)
@@ -1433,7 +1418,7 @@ end
 
 --- Ask the user to share a sticker to a group. (wx.shareEmojiToGroup)
 -- args {imagePath: string, entrancePath?: string, needShowEntrance?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.share_emoji_to_group(self, args, callback)
@@ -1442,7 +1427,7 @@ end
 
 --- Ask the user to share an image to a group. (wx.shareImageToGroup)
 -- args {imagePath: string, entrancePath?: string, needShowEntrance?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.share_image_to_group(self, args, callback)
@@ -1451,7 +1436,7 @@ end
 
 --- Send a game message to a friend from the open data context. (wx.shareMessageToFriend)
 -- args {openId: string, imageUrl?: string, imageUrlId?: string, title?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.share_message_to_friend(self, args, callback)
@@ -1460,7 +1445,7 @@ end
 
 --- Ask the user to share text to a group. (wx.shareTextToGroup)
 -- args {content: string, entrancePath?: string, needShowEntrance?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.share_text_to_group(self, args, callback)
@@ -1469,7 +1454,7 @@ end
 
 --- Ask the user to share a video to a group. (wx.shareVideoToGroup)
 -- args {videoPath: string, entrancePath?: string, needShowEntrance?: boolean, thumbPath?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.share_video_to_group(self, args, callback)
@@ -1478,7 +1463,7 @@ end
 
 --- Present actions and return the chosen index. (wx.showActionSheet)
 -- args {itemList: array<string>, alertText?: string, itemColor?: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {tapIndex: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.show_action_sheet(self, args, callback)
@@ -1487,7 +1472,7 @@ end
 
 --- Show a loading indicator until hide_loading. (wx.showLoading)
 -- args {title: string, mask?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.show_loading(self, args, callback)
@@ -1497,7 +1482,7 @@ end
 --- Present a dialog. Inspect the user's decision even on success. (wx.showModal)
 -- args {cancelColor?: string, cancelText?: string, confirmColor?: string, confirmText?: string, content?: string,
 -- editable?: boolean, ...}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {cancel: boolean, confirm: boolean, content: string}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.show_modal(self, args, callback)
@@ -1506,7 +1491,7 @@ end
 
 --- Open the sharing menu for an image. (wx.showShareImageMenu)
 -- args {path: string, entrancePath?: string, needShowEntrance?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.show_share_image_menu(self, args, callback)
@@ -1515,7 +1500,7 @@ end
 
 --- Enable sharing actions in the game menu. (wx.showShareMenu)
 -- args {menus?: array<string>, withShareTicket?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.show_share_menu(self, args, callback)
@@ -1524,7 +1509,7 @@ end
 
 --- Show a temporary status message. (wx.showToast)
 -- args {title: string, duration?: number, icon?: "success"|"none"|"error"|"loading", image?: string, mask?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.show_toast(self, args, callback)
@@ -1533,7 +1518,7 @@ end
 
 --- Start acceleration sampling. Stop the sensor separately after unsubscribing. (wx.startAccelerometer)
 -- args {interval?: "game"|"ui"|"normal"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.start_accelerometer(self, args, callback)
@@ -1542,7 +1527,7 @@ end
 
 --- Begin scanning nearby beacons with the required device permissions. (wx.startBeaconDiscovery)
 -- args {uuids: array<string>, ignoreBluetoothAvailable?: boolean}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.start_beacon_discovery(self, args, callback)
@@ -1551,7 +1536,7 @@ end
 
 --- Begin device discovery after opening the Bluetooth adapter. (wx.startBluetoothDevicesDiscovery)
 -- args {allowDuplicatesKey?: boolean, interval?: number, powerLevel?: "low"|"medium"|"high", services?: array<string>}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.start_bluetooth_devices_discovery(self, args, callback)
@@ -1559,7 +1544,7 @@ function M.start_bluetooth_devices_discovery(self, args, callback)
 end
 
 --- Begin compass sampling. Stop it when readings are no longer needed. (wx.startCompass)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.start_compass(self, args, callback)
@@ -1568,7 +1553,7 @@ end
 
 --- Begin sampling device attitude. (wx.startDeviceMotionListening)
 -- args {interval?: "game"|"ui"|"normal"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.start_device_motion_listening(self, args, callback)
@@ -1577,7 +1562,7 @@ end
 
 --- Begin angular velocity sampling. (wx.startGyroscope)
 -- args {interval?: "game"|"ui"|"normal"}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.start_gyroscope(self, args, callback)
@@ -1585,7 +1570,7 @@ function M.start_gyroscope(self, args, callback)
 end
 
 --- Begin a handoff in the open data context. (wx.startHandoff)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.start_handoff(self, args, callback)
@@ -1593,7 +1578,7 @@ function M.start_handoff(self, args, callback)
 end
 
 --- End acceleration sampling. (wx.stopAccelerometer)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.stop_accelerometer(self, args, callback)
@@ -1601,7 +1586,7 @@ function M.stop_accelerometer(self, args, callback)
 end
 
 --- End nearby beacon scanning. (wx.stopBeaconDiscovery)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.stop_beacon_discovery(self, args, callback)
@@ -1609,7 +1594,7 @@ function M.stop_beacon_discovery(self, args, callback)
 end
 
 --- End device discovery without closing the adapter. (wx.stopBluetoothDevicesDiscovery)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {errCode: number}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.stop_bluetooth_devices_discovery(self, args, callback)
@@ -1617,7 +1602,7 @@ function M.stop_bluetooth_devices_discovery(self, args, callback)
 end
 
 --- End compass sampling. (wx.stopCompass)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.stop_compass(self, args, callback)
@@ -1625,7 +1610,7 @@ function M.stop_compass(self, args, callback)
 end
 
 --- End device attitude sampling. (wx.stopDeviceMotionListening)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.stop_device_motion_listening(self, args, callback)
@@ -1633,7 +1618,7 @@ function M.stop_device_motion_listening(self, args, callback)
 end
 
 --- Release the face detection session. (wx.stopFaceDetect)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.stop_face_detect(self, args, callback)
@@ -1641,7 +1626,7 @@ function M.stop_face_detect(self, args, callback)
 end
 
 --- End angular velocity sampling. (wx.stopGyroscope)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.stop_gyroscope(self, args, callback)
@@ -1657,7 +1642,7 @@ end
 --- Change the current game's sharing menu options. (wx.updateShareMenu)
 -- args {activityId?: string, chooseType?: 1|2, isPrivateMessage?: boolean, isUpdatableMessage?: boolean, participant?:
 -- array<string>, templateInfo?: {parameterList: array<table>, templateId: string}, ...}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.update_share_menu(self, args, callback)
@@ -1666,7 +1651,7 @@ end
 
 --- Change microphone and speaker mute settings in voice chat. (wx.updateVoIPChatMuteConfig)
 -- args {muteConfig: {muteEarphone?: boolean, muteMicrophone?: boolean}}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.update_vo_ip_chat_mute_config(self, args, callback)
@@ -1674,7 +1659,7 @@ function M.update_vo_ip_chat_mute_config(self, args, callback)
 end
 
 --- Request a WeChat client update. (wx.updateWeChatApp)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.update_we_chat_app(self, args, callback)
@@ -1682,7 +1667,7 @@ function M.update_we_chat_app(self, args, callback)
 end
 
 --- Request a long vibration where supported. (wx.vibrateLong)
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.vibrate_long(self, args, callback)
@@ -1691,7 +1676,7 @@ end
 
 --- Request brief haptic feedback where supported. (wx.vibrateShort)
 -- args {type: string}
--- Returns id, err. The pump delivers callback(self, data, err) once unless stopped or detached.
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.vibrate_short(self, args, callback)

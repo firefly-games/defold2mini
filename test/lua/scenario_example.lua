@@ -13,7 +13,6 @@ return function()
     current = "gui"
     local config = require "example.test_config"
     config.openlink = "test-link"
-    config.wechat_api_arguments.showShareMenu = {}
     for _, kind in ipairs({ "banner", "custom", "splash", "interstitial", "rewarded" }) do
         config.units[kind] = "test"
     end
@@ -70,9 +69,15 @@ return function()
         run(id)
     end
     for id in pairs(tests) do
-        if id:match("^wx%.") and tests[id].fixture then run(id) end
+        if id:match("^wx%.") and tests[id].auto then run(id) end
     end
     for native, args in pairs({
+        getAppAuthorizeSetting = {}, onNetworkStatusChange = {}, onMemoryWarning = {},
+        getSetting = {}, openSetting = {}, authorize = { scope = "scope.record" }, login = {}, checkSession = {},
+        getUserCloudStorage = { keyList = { "example.wx.codegen" } },
+        setUserCloudStorage = { KVDataList = { { key = "example.wx.codegen", value = "test" } } },
+        removeUserCloudStorage = { keyList = { "example.wx.codegen" } },
+        getFriendCloudStorage = { keyList = { "example.wx.codegen" } },
         showToast = { title = "test" }, hideToast = {}, showModal = { content = "test" },
         showLoading = { title = "test" }, hideLoading = {}, vibrateShort = { type = "light" }, vibrateLong = {},
         setClipboardData = { data = "test" }, getClipboardData = {}, setKeepScreenOn = { keepScreenOn = false },

@@ -36,11 +36,23 @@ test("WeChat generation is current, pins the official source, and refuses unknow
   }
   const { entries, inventory, officialApiCount } = collectWechatApi();
   assert.deepEqual(Object.keys(descriptions).sort(), entries.map(({ name }) => name).sort());
-  const lua = readFileSync(new URL("../minigame/wechat.lua", import.meta.url), "utf8").replace(/\r?\n-- /g, " ");
+  const rawLua = readFileSync(new URL("../minigame/wechat.lua", import.meta.url), "utf8");
+  for (const line of rawLua.split(/\r?\n/)) {
+    if (line.startsWith("--")) assert.equal(line.split('"').length % 2, 1, "split a literal in " + line);
+  }
+  const lua = rawLua.replace(/\r?\n-- /g, " ");
   assert.doesNotMatch(lua, /; generated;/);
-  for (const { name } of entries) assert.ok(lua.includes(descriptions[name] + " (wx." + name + ")"), name);
+  const byMethod = new Map([...lua.matchAll(/^--- (.+)\r?\nfunction M\.(\w+)\(/gm)]
+    .map(([, docs, method]) => [method, docs]));
+  for (const { name, lua: method, op, off } of entries) {
+    const docs = byMethod.get(method);
+    assert.ok(docs.startsWith(descriptions[name] + " (wx." + name + ")"), name);
+    if (off) assert.ok(docs.includes("until off_") && docs.includes("or detach"), name);
+    if (op === "command") assert.match(docs, /accepted, err immediately/);
+    if (op === "request") assert.match(docs, /callback\(self, data, err\) at most once/);
+  }
   assert.match(lua, /wx\.login\) args \{timeout\?: number\} Returns id, err.*callback\(self, data, err\).*data \{code: string\}/);
-  const memory = lua.split("(wx.onMemoryWarning)")[1].split("function M.on_memory_warning")[0];
+  const memory = byMethod.get("on_memory_warning");
   assert.match(memory, /off_memory_warning\(self, id\).*level: 5\|10\|15/);
   assert.doesNotMatch(memory, /OUTCOME_UNKNOWN/);
   assert.match(lua, /wx\.setUserCloudStorage\).*KVDataList: array<\{key: string, value: string\}>.*OUTCOME_UNKNOWN/);
@@ -73,6 +85,17 @@ test("WeChat codegen fails closed when official signatures become unsupported", 
     writeFileSync(path, `declare namespace WechatMinigame { interface Wx { ${definition} } }`);
     assert.throws(() => collectWechatApi(path, [{ name: "sample", group: "fixture" }]),
       /not found|Unsupported|untyped|ownership|overloaded|Invalid official declarations|requires an explicit ABI adapter/);
+  }
+});
+
+test("event generation requires a single listener argument and no return value for removal", (t) => {
+  const file = join(makeWorkspace(t).root, "wx.d.ts");
+  for (const off of ["(key: string): void", "(listener: (data: number) => void): number"]) {
+    writeFileSync(file, `declare namespace WechatMinigame { interface Wx {
+      onSample(listener: (data: number) => void): void
+      offSample${off}
+    } }`);
+    assert.throws(() => collectWechatApi(file, [{ name: "onSample" }]), /matching event cleanup/);
   }
 });
 
