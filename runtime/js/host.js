@@ -1,5 +1,3 @@
-import { WECHAT_APIS } from "./wechat_generated";
-
 const ENGINE_METHODS = [
   "createCanvas", "createImage", "getFileSystemManager", "getPerformance", "getLaunchOptionsSync",
   "getWindowInfo", "getSystemInfoSync", "getDeviceInfo", "request", "connectSocket",
@@ -9,11 +7,6 @@ const ENGINE_METHODS = [
 const SERVICE_METHODS = [
   "shareAppMessage", "createRewardedVideoAd", "createBannerAd", "createCustomAd",
   "createInterstitialAd", "createInnerAudioContext",
-];
-const TT_METHODS = [
-  "login", "checkSession", "showToast", "hideToast", "showModal", "vibrateLong", "vibrateShort",
-  "setClipboardData", "getClipboardData", "setKeepScreenOn", "getMenuButtonBoundingClientRect",
-  "exitMiniProgram", "restartMiniProgram", "createSplashAd",
 ];
 
 // Optional properties can be throwing accessors on older hosts. Test and bind the same value.
@@ -25,22 +18,6 @@ function bindMethod(host, api, name) {
   } catch (_) {
     api[name] = undefined;
   }
-}
-
-function bindServices(host, api, target) {
-  const names = target === "tiktok" ? ["onCopyUrl", "offCopyUrl", "pay"] : ["onShareAppMessage", "offShareAppMessage"];
-  if (target === "wechat") {
-    names.push("requestMidasPayment", "createGameClubButton", "createPageManager");
-    for (const { name, off } of WECHAT_APIS) {
-      bindMethod(host, api, name);
-      if (off) bindMethod(host, api, off);
-    }
-  } else {
-    names.push(...TT_METHODS);
-    if (target === "douyin") names.push("requestGamePayment");
-  }
-  for (const name of SERVICE_METHODS) bindMethod(host, api, name);
-  for (const name of names) bindMethod(host, api, name);
 }
 
 function validate(target, config) {
@@ -116,10 +93,11 @@ function validate(target, config) {
  * @param {object} config Data from boot_config.js.
  * @param {object} scope Game entry globals.
  * @param {Function} boot Generated engine entry, checked here and called later by runEngine.
+ * @param {object} platformServices Statically imported SDK bindings for the export target.
  * @returns {object} Host bindings. The caller must call dispose() on startup failure.
  * @throws {Error} The config or host lacks a required capability.
  */
-export function preflight(target, config, scope, boot) {
+export function preflight(target, config, scope, boot, platformServices) {
   validate(target, config);
   const global = scope.GameGlobal || scope;
   const game = (scope.TTMinis && scope.TTMinis.game) || (global.TTMinis && global.TTMinis.game);
@@ -177,7 +155,11 @@ export function preflight(target, config, scope, boot) {
   const lifecycle = { launch, latest: launch, visible: true, version: 0 };
   return {
     api, fs, global, animationHost, lifecycle, platform: target,
-    bindServices: () => bindServices(host, api, target),
+    platformServices,
+    bindServices() {
+      for (const name of SERVICE_METHODS) bindMethod(host, api, name);
+      platformServices.bindPlatform(target, (name) => bindMethod(host, api, name));
+    },
     capabilities: {
       loading: has("showLoading") && has("hideLoading"),
       keyboard: has("showKeyboard") && has("hideKeyboard") && has("onKeyboardInput"),

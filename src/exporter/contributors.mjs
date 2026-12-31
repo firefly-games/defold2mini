@@ -8,7 +8,7 @@ import { ExportError } from "../core/errors.mjs";
 import { isDirectory, listFiles } from "../core/fs.mjs";
 import { REPO_ROOT } from "../core/meta.mjs";
 import { createBootConfig } from "./boot_config.mjs";
-import { ASSETS_DIRECTORY, COMMON_RUNTIME_FILES, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, PROJECT_FILES } from "./package_layout.mjs";
+import { ASSETS_DIRECTORY, ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, PLATFORM_SERVICES, PROJECT_FILES, runtimeFiles } from "./package_layout.mjs";
 
 const RUNTIME_ROOT = join(REPO_ROOT, "runtime");
 const TEMPLATES_ROOT = join(REPO_ROOT, "src", "exporter", "templates");
@@ -79,11 +79,11 @@ class PackageTree {
 
 function addRuntime(tree, { config, engineModule, orientation }) {
   const { platform } = config;
-  for (const file of COMMON_RUNTIME_FILES) {
+  for (const file of runtimeFiles(platform.name)) {
     tree.files.set(file, readFileSync(join(RUNTIME_ROOT, file)));
   }
   const entry = readFileSync(join(RUNTIME_ROOT, "game.js.template"), "utf8");
-  tree.files.set("game.js", entry.replace("{{PLATFORM}}", platform.name));
+  tree.files.set("game.js", entry.replace("{{PLATFORM}}", platform.name).replace("{{SERVICES}}", PLATFORM_SERVICES[platform.name]));
   tree.files.set("js/defold_engine.js", engineModule.text);
 
   const subpackages = [];

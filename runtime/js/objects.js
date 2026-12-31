@@ -155,6 +155,8 @@ function supports(object, predicate) {
  * @param {Map<string, import("./transport").SessionService>} methods Session method table.
  * @param {object} runtime Host bindings used to create resources and select platform-specific services.
  * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [diagnostics] Optional SDK object gauges.
+ * @returns {void} Registers supported factories. Native resources are created only on request.
+ * @throws {Error} A service name is already registered.
  */
 export function registerObjects(methods, { api, platform }, diagnostics) {
   const objects = new Map();

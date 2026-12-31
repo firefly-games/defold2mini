@@ -1,4 +1,4 @@
-import { flag, text, nonempty, scalar, matches, INVALID, invoke } from "./arguments";
+import { text, nonempty, scalar, matches, INVALID } from "./arguments";
 import { legacyKeys } from "./project";
 
 const keyName = (key) => nonempty(key) && /^[A-Za-z0-9_.-]{1,96}$/.test(key);
@@ -78,12 +78,12 @@ function registerSharing(methods, api, platform) {
   });
 }
 
-function pick(source, keys) {
-  const data = {};
-  for (const key of keys) if (scalar(source[key])) data[key] = source[key];
-  return data;
-}
-
+/**
+ * Register shared logging, game KV and sharing. Session disposal releases menu callbacks.
+ * @param {Map<string, import("./transport").SessionService>} methods Service table.
+ * @param {object} runtime Bound API and platform name.
+ * @returns {void} Adds available services to the supplied table.
+ */
 export function registerBusiness(methods, runtime) {
   const { api, platform } = runtime;
   methods.set("diagnostics.log", {
@@ -99,50 +99,4 @@ export function registerBusiness(methods, runtime) {
   });
   registerStorage(methods, api);
   registerSharing(methods, api, platform);
-  // WeChat native contracts are generated; only domain services above remain shared.
-  if (platform === "wechat") return;
-  if (api.login) methods.set("account.login", {
-    op: "request",
-    check(args) {
-      if (!matches(args, { mode: (value) => value === "silent" || value === "interactive" })) return INVALID;
-      if (args.mode === "interactive" && platform !== "douyin") return "UNSUPPORTED";
-    },
-    call({ mode }, send) {
-      const options = platform === "douyin" ? { force: mode === "interactive" } : {};
-      return invoke(api.login, options, send, (result) =>
-        nonempty(result.code) ? { loggedIn: true, code: result.code } : { loggedIn: false });
-    },
-  });
-  const rect = ["left", "top", "right", "bottom", "width", "height"];
-  methods.set("system.info", { op: "query", call: () => pick(runtime.getSystemInfo(),
-    ["platform", "system", "version", "SDKVersion", "model", "brand", "language", "screenWidth", "screenHeight",
-      "statusBarHeight", "windowWidth", "windowHeight", "pixelRatio"]) });
-  if (runtime.getSystemInfo().safeArea) methods.set("system.safe_area", {
-    op: "query", call: () => pick(runtime.getSystemInfo().safeArea, rect),
-  });
-  if (api.getMenuButtonBoundingClientRect) methods.set("system.menu_rect", {
-    op: "query", call: () => pick(api.getMenuButtonBoundingClientRect(), rect),
-  });
-
-  function request(name, call, required = {}, optional = {}, project) {
-    if (!call) return;
-    methods.set(name, {
-      op: "request", check: (args) => !matches(args, required, optional) && INVALID,
-      call: (args, send) => invoke(call, args, send, project),
-    });
-  }
-  request("ui.show_modal", api.showModal, { content: text }, { title: text, showCancel: flag, confirmText: text,
-    cancelText: text, confirmColor: text, cancelColor: text },
-    (result) => ({ confirm: result.confirm === true, cancel: result.cancel === true }));
-  request("ui.vibrate_short", api.vibrateShort, {}, { type: text });
-  request("ui.show_toast", api.showToast, { title: text }, { icon: text, duration: Number.isFinite, mask: flag });
-  request("ui.hide_toast", api.hideToast);
-  request("ui.show_loading", api.showLoading, { title: text }, { mask: flag });
-  request("ui.hide_loading", api.hideLoading);
-  request("ui.vibrate_long", api.vibrateLong);
-  request("ui.set_clipboard", api.setClipboardData, { data: text });
-  request("ui.get_clipboard", api.getClipboardData, {}, {}, (result) => ({ data: result.data }));
-  request("ui.keep_screen_on", api.setKeepScreenOn, { keepScreenOn: flag });
-  request("system.exit", api.exitMiniProgram);
-  request("system.restart", api.restartMiniProgram);
 }

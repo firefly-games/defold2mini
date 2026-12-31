@@ -1,7 +1,8 @@
 import config from "./js/boot_config";
 import boot from "./js/defold_engine";
 import { start } from "./js/bootstrap";
+import * as platformServices from "./js/{{SERVICES}}";
 
-const ready = start("{{PLATFORM}}", config, globalThis, boot);
+const ready = start("{{PLATFORM}}", config, globalThis, boot, platformServices);
 ready.catch(() => console.error("[DefoldMiniGame] STARTUP_FAILED"));
 export default ready;

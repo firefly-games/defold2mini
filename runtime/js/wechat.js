@@ -1,5 +1,41 @@
 import { WECHAT_APIS, WECHAT_TYPES } from "./wechat_generated";
 import { invoke, INVALID } from "./arguments";
+import { registerBusiness } from "./business";
+import { registerTransactions } from "./transactions";
+import { registerObjects } from "./objects";
+
+/**
+ * Bind only the native methods owned by this platform at first SDK use.
+ * @param {string} target Exported host name.
+ * @param {function(string): void} bind Capture a host method with its original receiver.
+ * @returns {void} Binds methods without registering any listeners.
+ * @throws {Error} The entry selected the wrong platform module.
+ */
+export function bindPlatform(target, bind) {
+  if (target !== "wechat") throw new Error("Expected WeChat");
+  for (const { name, off } of WECHAT_APIS) {
+    bind(name);
+    if (off) bind(off);
+  }
+  for (const name of ["onShareAppMessage", "offShareAppMessage", "requestMidasPayment", "createGameClubButton", "createPageManager"]) {
+    bind(name);
+  }
+}
+
+/**
+ * Register this platform's SDK methods in capability discovery order.
+ * @param {Map<string, import("./transport").SessionService>} methods Session-owned service table.
+ * @param {object} runtime Bound host methods and lifecycle state.
+ * @param {object|null} [diagnostics] Optional resource counters.
+ * @returns {void} Installs handlers in the session table. The bridge disposes them at shutdown.
+ * @throws {Error} A service name is already registered.
+ */
+export function registerServices(methods, runtime, diagnostics) {
+  registerBusiness(methods, runtime);
+  registerTransactions(methods, runtime);
+  registerObjects(methods, runtime, diagnostics);
+  registerWechat(methods, runtime);
+}
 
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

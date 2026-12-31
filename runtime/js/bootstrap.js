@@ -16,15 +16,16 @@ let task;
  * @param {object} config Data from boot_config.js.
  * @param {object} scope Game entry globals used to find the native APIs.
  * @param {function(object): void} boot Entry point from the generated engine module.
+ * @param {object} platformServices Native service module selected at export.
  * @returns {Promise<object>} Resolves after main returns; opt-in diagnostics is a fresh read-only snapshot on each read.
  */
-export function start(target, config, scope, boot) {
-  if (!task) task = Promise.resolve().then(() => launch(target, config, scope, boot));
+export function start(target, config, scope, boot, platformServices) {
+  if (!task) task = Promise.resolve().then(() => launch(target, config, scope, boot, platformServices));
   return task;
 }
 
-async function launch(target, config, scope, boot) {
-  const runtime = preflight(target, config, scope, boot);
+async function launch(target, config, scope, boot, platformServices) {
+  const runtime = preflight(target, config, scope, boot, platformServices);
   const started = Date.now();
   const diagnostics = config.diagnostics === true ? createDiagnostics() : null;
   const trace = (stage, details = {}) => {

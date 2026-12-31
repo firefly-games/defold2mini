@@ -26,8 +26,6 @@ export const COMMON_RUNTIME_FILES = Object.freeze([
   "js/host.js",
   "js/packages.js",
   "js/services.js",
-  "js/wechat.js",
-  "js/wechat_generated.js",
   "js/transport.js",
   "js/arguments.js",
   "js/content.js",
@@ -36,3 +34,20 @@ export const COMMON_RUNTIME_FILES = Object.freeze([
   "js/transactions.js",
   "js/project.js",
 ]);
+
+// The entry template imports the matching module. Keep vendor declarations out of other hosts.
+export const PLATFORM_SERVICES = Object.freeze({
+  wechat: "wechat",
+  douyin: "tt",
+  tiktok: "tt",
+});
+
+/**
+ * @param {"wechat"|"douyin"|"tiktok"} platform Validated export target.
+ * @returns {string[]} Static runtime sources, relative to both runtime/ and the export root.
+ */
+export function runtimeFiles(platform) {
+  const files = [...COMMON_RUNTIME_FILES, "js/" + PLATFORM_SERVICES[platform] + ".js"];
+  if (platform === "wechat") files.push("js/wechat_generated.js");
+  return files;
+}

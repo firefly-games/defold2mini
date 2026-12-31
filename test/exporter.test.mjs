@@ -53,8 +53,6 @@ const EXPECTED_FILES = [
   "js/services.js",
   "js/transactions.js",
   "js/transport.js",
-  "js/wechat.js",
-  "js/wechat_generated.js",
   "js/primitives.js",
   "project.config.json",
 ].sort();
@@ -127,7 +125,9 @@ for (const platform of PLATFORMS) {
     const result = workspace.export(platform);
     const output = workspace.outputDir(platform);
 
-    const expected = platform === "wechat" ? [...EXPECTED_FILES, "project.private.config.json"].sort() : EXPECTED_FILES;
+    const platformFiles = platform === "wechat"
+      ? ["js/wechat.js", "js/wechat_generated.js", "project.private.config.json"] : ["js/tt.js"];
+    const expected = [...EXPECTED_FILES, ...platformFiles].sort();
     assert.deepEqual(listFiles(output), expected);
     assert.equal(result.platform, platform);
     assert.equal(result.warnings.length, 1);
@@ -147,7 +147,7 @@ for (const platform of PLATFORMS) {
     assert.equal(project.compileType, "game");
 
     const entry = readFileSync(join(output, "game.js"), "utf8");
-    assert.ok(entry.includes(`start("${platform}", config, globalThis, boot)`));
+    assert.ok(entry.includes(`start("${platform}", config, globalThis, boot, platformServices)`));
     assert.doesNotMatch(entry, /__defoldMiniGame|adapter\b/);
     assert.match(entry, /export default ready/);
 

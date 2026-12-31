@@ -10,7 +10,7 @@ import { listFiles, readText } from "../src/core/fs.mjs";
 import { REPO_ROOT } from "../src/core/meta.mjs";
 import { PLATFORM_NAMES } from "../src/platforms.mjs";
 import { exportBundle } from "../src/exporter/exporter.mjs";
-import { COMMON_RUNTIME_FILES } from "../src/exporter/package_layout.mjs";
+import { runtimeFiles } from "../src/exporter/package_layout.mjs";
 import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
 
 // Keep class implementations at module scope. A local subclass can adapt a
@@ -110,7 +110,7 @@ function checkGraph(modules) {
 test("runtime source paths match the export list and resolve before packaging", () => {
   const root = join(REPO_ROOT, "runtime");
   const sourceFiles = listFiles(join(root, "js")).map((file) => "js/" + file);
-  assert.deepEqual([...COMMON_RUNTIME_FILES].sort(), sourceFiles);
+  assert.deepEqual([...new Set(PLATFORM_NAMES.flatMap(runtimeFiles))].sort(), sourceFiles);
   const modules = new Map(sourceFiles.map((file) => [file, dependencies(file, readText(join(root, file)))]));
   checkGraph(modules);
 });
@@ -124,7 +124,7 @@ for (const [platform, bootLayout] of targets) {
     exportBundle({
       platform, bootLayout, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, brotliQuality: 4,
     });
-    for (const file of COMMON_RUNTIME_FILES) {
+    for (const file of runtimeFiles(platform)) {
       assert.deepEqual(readFileSync(join(outputDir, file)), readFileSync(join(REPO_ROOT, "runtime", file)), file);
     }
     const modules = new Map();
@@ -135,6 +135,11 @@ for (const [platform, bootLayout] of targets) {
       modules.set(file, deps);
     }
     assert.ok(modules.has("game.js"));
+    const wechat = platform === "wechat";
+    assert.equal(modules.has("js/wechat.js"), wechat);
+    assert.equal(modules.has("js/wechat_generated.js"), wechat);
+    assert.equal(modules.has("js/tt.js"), !wechat);
+    assert.ok(modules.get("game.js").includes(wechat ? "js/wechat.js" : "js/tt.js"));
     checkGraph(modules);
   });
 }
@@ -177,6 +182,14 @@ const documentedEntries = {
   "runtime/js/engine.js": ["runEngine"],
   "runtime/js/content.js": ["createContent"],
   "runtime/js/services.js": ["sessionMethods"],
+  "runtime/js/objects.js": ["registerObjects"],
+  "runtime/js/business.js": ["registerBusiness"],
+  "runtime/js/tt.js": ["bindPlatform", "registerServices"],
+  "runtime/js/wechat.js": ["bindPlatform", "registerServices"],
+  "runtime/js/idb_store.js": ["createIndexedDB"],
+  "runtime/js/persistence/backends.js": ["selectBackend"],
+  "runtime/js/persistence/records.js": ["encodeRecord", "decodeRecord"],
+  "src/exporter/package_layout.mjs": ["runtimeFiles"],
   "runtime/js/arguments.js": ["invoke"],
   "runtime/js/transport.js": ["createTransport"],
   "runtime/js/env/audio.js": ["createAudioHost"],
