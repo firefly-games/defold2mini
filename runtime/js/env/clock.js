@@ -1,6 +1,8 @@
 // DevTools reports milliseconds for a WeChat API documented in microseconds.
 // Compare deltas over several wall ticks to distinguish the two scales.
 const CALIBRATION_MS = 8;
+const STALLED_MS = 1000;
+const MAX_STALL_SAMPLE_MS = 100;
 const MAX_WALL_GAP_MS = 10000;
 
 function elapsedWallMs(previous, current) {
@@ -24,23 +26,53 @@ function openTimer(sources) {
       if (!source) continue;
       const read = source.now.bind(source);
       const previous = readTicks(read);
-      if (previous !== null) return { read, previous, ticksPerMs, base: previous, wall: Date.now() };
+      if (previous !== null) {
+        return {
+          read, previous, ticksPerMs, beforeReset: null, tiedAt: null, stalledMs: 0,
+          base: previous, wall: Date.now(), candidate: 0,
+        };
+      }
     } catch (_) { /* Missing or inaccessible timer. */ }
   }
   return null;
 }
 
-// Only the initial unit check uses wall time. Discard a window interrupted by a clock adjustment.
+// A wall adjustment or a pause between two reads can imitate the other unit.
+// Commit only after two non-overlapping windows agree.
 function calibrate(timer, ticks, wall) {
   const ms = wall - timer.wall;
   if (ms >= 0 && ms < CALIBRATION_MS && ticks >= timer.base) return;
+  let unit = 0;
   if (ms >= CALIBRATION_MS && ms <= MAX_WALL_GAP_MS) {
     const ratio = (ticks - timer.base) / ms;
-    if (ratio >= 0.5 && ratio <= 2) timer.ticksPerMs = 1;
-    if (ratio >= 500 && ratio <= 2000) timer.ticksPerMs = 1000;
+    if (ratio >= 0.5 && ratio <= 2) unit = 1;
+    if (ratio >= 500 && ratio <= 2000) unit = 1000;
   }
+  if (unit && unit === timer.candidate) timer.ticksPerMs = unit;
+  timer.candidate = unit;
   timer.wall = wall;
   timer.base = ticks;
+}
+
+function timerStep(timer, ticks) {
+  // Repeated stale samples (often zero) may be followed by the old timeline.
+  // Only forward movement below the old value confirms a new origin.
+  const previous = timer.previous;
+  timer.previous = ticks;
+  if (ticks > previous) {
+    const restored = timer.beforeReset !== null && ticks >= timer.beforeReset;
+    const step = ticks - (restored ? timer.beforeReset : previous);
+    timer.beforeReset = null;
+    timer.tiedAt = null;
+    timer.stalledMs = 0;
+    return step;
+  }
+  if (ticks < previous && timer.beforeReset === null) timer.beforeReset = previous;
+  // A long pause or a wall correction on a single tie is not proof of a stalled timer.
+  const wall = Date.now();
+  if (timer.tiedAt !== null) timer.stalledMs += Math.min(elapsedWallMs(timer.tiedAt, wall), MAX_STALL_SAMPLE_MS);
+  timer.tiedAt = wall;
+  return timer.stalledMs >= STALLED_MS ? null : 0;
 }
 
 /**
@@ -63,15 +95,14 @@ export function createPerformanceShim(api, game, scope) {
   function now() {
     if (timer) {
       const ticks = readTicks(timer.read);
-      if (ticks === null) {
+      const step = ticks === null ? null : timerStep(timer, ticks);
+      if (step === null) {
         timer = openTimer(sources);
         wall = timer ? timer.wall : Date.now();
         return elapsed;
       }
-      const delta = ticks - timer.previous;
-      timer.previous = ticks;
       if (timer.ticksPerMs) {
-        if (delta > 0) elapsed += delta / timer.ticksPerMs;
+        elapsed += step / timer.ticksPerMs;
         return elapsed;
       }
     }

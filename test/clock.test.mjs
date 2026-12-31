@@ -56,6 +56,85 @@ for (const platform of ["wechat", "douyin", "tiktok"]) {
   }
 }
 
+for (const units of [1, 1000]) {
+  test(`one misleading calibration window cannot lock the wrong unit (${units} ticks/ms)`, (t) => {
+    const host = runtimeRealm(t, "wechat");
+    let wall = 1700000000000, ticks = 0;
+    host.global.Date.now = () => wall;
+    host.api.getPerformance = () => ({ now: () => ticks });
+    const { now } = host.environment().performance;
+    // A clock correction or a stalled process between reads can produce the other ratio once.
+    wall += units === 1 ? 8 : 8000;
+    ticks += 8000;
+    const provisional = now();
+    for (let i = 0; i < 6; i++) {
+      wall += 1;
+      ticks += units;
+      now();
+    }
+    assert.equal(now() - provisional, 6);
+    for (let i = 0; i < 3; i++) {
+      wall += 16;
+      ticks += 16 * units;
+      now();
+    }
+    const before = now();
+    wall -= 3600000;
+    ticks += 16 * units;
+    assert.equal(now() - before, 16);
+  });
+}
+
+test("repeated stale performance samples do not add the entire time origin on recovery", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let time = 900000;
+  host.global.performance = { now: () => time };
+  const { now } = host.environment().performance;
+  const start = now();
+  time = 0;
+  assert.equal(now(), start);
+  assert.equal(now(), start);
+  time = 900016;
+  assert.equal(now() - start, 16);
+});
+
+test("an unchanging web timer yields to a working host timer without treating a short tie as failure", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let wall = 1000, ticks = 0, opens = 0;
+  host.global.Date.now = () => wall;
+  host.global.performance = { now: () => 0 };
+  host.api.getPerformance = () => { opens++; return { now: () => ticks }; };
+  const { now } = host.environment().performance;
+  now();
+  wall += 4;
+  now();
+  assert.equal(opens, 0);
+  for (let i = 0; i < 100; i++) {
+    wall += 16;
+    ticks += 16000;
+    now();
+  }
+  const before = now();
+  wall -= 3600000;
+  ticks += 16000;
+  assert.equal(now() - before, 16);
+  assert.equal(opens, 1);
+});
+
+test("a single wall step while a coarse timer repeats cannot disqualify it", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let wall = 1000, time = 42;
+  host.global.Date.now = () => wall;
+  host.global.performance = { now: () => time };
+  const { now } = host.environment().performance;
+  now();
+  wall += 2000;
+  now();
+  time += 16;
+  wall -= 3600000;
+  assert.equal(now(), 16);
+});
+
 test("a clock reset or failed read cannot reverse or poison elapsed time", (t) => {
   const host = runtimeRealm(t, "wechat");
   let wall = 800;
@@ -86,8 +165,11 @@ test("unit calibration restarts after a wall rollback and survives a long pause"
   wall -= 3600000;
   ticks += 3000;
   assert.equal(now(), 0);
-  wall += 20;
-  ticks += 20000;
+  for (let i = 0; i < 2; i++) {
+    wall += 10;
+    ticks += 10000;
+    now();
+  }
   assert.equal(now(), 20);
   ticks += 86400000000;
   assert.equal(now(), 86400020);
@@ -115,8 +197,12 @@ test("a replacement host timer is bound once, with its own unit and origin", (t)
   wall += 12;
   ticks += 12000;
   assert.equal(now(), 29);
+  wall += 8;
   ticks += 8000;
   assert.equal(now(), 37);
+  wall -= 3600000;
+  ticks += 12000;
+  assert.equal(now(), 49);
   assert.equal(calls, 1);
 });
 
