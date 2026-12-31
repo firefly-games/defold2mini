@@ -2,6 +2,7 @@ local sdk = require "minigame.sdk"
 local checks = require "example.apitest"
 
 function init(self)
+    window.set_listener(sdk.on_window_event)
     msg.post("#paused", "load")
     checks.check_delivery(self, function(status)
         checks.go = status
@@ -26,4 +27,5 @@ end
 
 function final(self)
     sdk.detach(self)
+    window.set_listener(nil)
 end

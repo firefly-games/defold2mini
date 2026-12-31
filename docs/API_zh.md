@@ -2,7 +2,7 @@
 
 <!-- 本文件由 scripts/generate_api_docs.mjs 根据 Lua SDK 注释生成，不要手工修改。 -->
 
-ABI 2 提供 16 个 Lua 函数，用于调用小游戏服务、管理组件回调和加载内容。
+ABI 2 提供 17 个 Lua 函数，用于调用小游戏服务、管理组件回调和加载内容。
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -77,6 +77,10 @@ local sdk = require "minigame.sdk"
 ### `sdk.on_message(self, message_id, message, sender)`
 
 在接收组件的 on_message 里转交。SDK 消息返回 true，过期票据也会被消费。
+
+### `sdk.on_window_event(self, event)`
+
+可选。由游戏已有的窗口监听器转发，恢复焦点时让 pump 在下一次更新检查待处理任务。无返回值，SDK 不会注册窗口监听器。
 
 ## 宿主对象
 

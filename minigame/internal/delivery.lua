@@ -6,13 +6,13 @@ local pump
 local pending, tickets = {}, {}
 local MAX_REQUESTS, MAX_SUBSCRIPTIONS = 32, 8
 local POLL_INTERVAL = 0.1
--- Defold passes dt as a float. Avoid missing a deadline by a rounding error.
-local POLL_TIME_TOLERANCE = 0.000001
+-- Three 33,333 µs wasm-web steps fall just over 1 µs short after float rounding.
+local POLL_TIME_TOLERANCE = 0.000002
 local DELIVERY_ITEMS, DELIVERY_BYTES, DELIVERY_SECONDS = 64, 65536, 5
 local next_id, next_ticket = 0, 0
 local ticket_count, ticket_bytes = 0, 0
 local pump_time = 0
-local next_poll_time, poll_more
+local next_poll_time, poll_next_frame
 local message_name = hash("minigame_ready")
 local sdk_error = transport.error
 
@@ -219,12 +219,17 @@ end
 function M.attach()
     assert(not pump, "Duplicate minigame pump")
     pump = msg.url()
-    next_poll_time, poll_more = pump_time, false
+    next_poll_time, poll_next_frame = pump_time, false
+end
+
+-- Focus may arrive before the engine runs another update. Never poll in the listener.
+function M.wake()
+    if pump and next(pending) then poll_next_frame = true end
 end
 
 function M.update(dt)
     assert(pump == msg.url(), "Only the registered pump may poll")
-    pump_time = pump_time + dt
+    if dt > 0 and dt < math.huge then pump_time = pump_time + dt end
 
     for _, record in pairs(tickets) do
         if record.expires <= pump_time then
@@ -245,13 +250,13 @@ function M.update(dt)
     end
 
     if not active then
-        poll_more = false
+        poll_next_frame = false
         return
     end
 
-    if not poll_more and pump_time + POLL_TIME_TOLERANCE < next_poll_time then return end
+    if not poll_next_frame and pump_time + POLL_TIME_TOLERANCE < next_poll_time then return end
     next_poll_time = pump_time + POLL_INTERVAL
-    poll_more = false
+    poll_next_frame = false
 
     local items, sizes, full = transport.poll(next_id)
     if not items or not matches_pending(items) then
@@ -267,7 +272,7 @@ function M.update(dt)
         return
     end
 
-    poll_more = full
+    poll_next_frame = full
     for i, item in ipairs(items) do route_bridge_item(item, sizes[i]) end
 end
 

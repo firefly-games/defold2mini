@@ -16,6 +16,10 @@ GO / GUI → sdk → html5.run → JS 方法表 → 平台服务
 - 异步接入在启动集合放一个常驻 `minigame/pump.go`。请求可早于 pump 的 init，避免依赖组件初始化顺序。拒绝第二个 pump。集成验收必须发现漏放 pump 或漏接 on_message。不得以跨组件代投补救。
 - pump 每帧最多一次 poll。没有在途请求和订阅时跳过。活跃请求与订阅共用 100 ms 的轮询间隔，按 `update()` 提供的 `dt` 累计，新请求沿用已有截止时间。恢复更新后按传输队列顺序拉取。达到批次条数或可能触及字节上限时，容量允许则下一帧续拉。先完整验证批次，再把各项结果存入 Lua，逐项发送短票据。不在 pump 中执行调用者回调。
 
+这里的 100 ms 是引擎累计的更新时间。只累计正的有限 `dt`。普通轮询的到期比较允许 2 µs 浮点误差，票据过期和内容挂载超时不使用该容差。长帧时 Defold 可能限制 `dt`，停帧期间 Lua 无法处理消息。
+
+游戏可从已有窗口监听器转发 `sdk.on_window_event(self, event)`。恢复焦点时，若有待处理任务，在下一次容量允许的 pump 更新拉取一批。多次唤醒合并，后续按新的截止时间和原有满批规则调度。窗口回调不跨桥、不合成生命周期事件、不执行用户回调。未转发时继续累计剩余时间。两条路径都不补跑停帧期间的轮询。[微信恢复延迟复测](WECHAT_PERFORMANCE_zh.md#恢复后的轮询时机)
+
 ## 2. Lua 接口
 
 | 调用 | 返回值与语义 |
@@ -26,6 +30,7 @@ GO / GUI → sdk → html5.run → JS 方法表 → 平台服务
 | `sdk.subscribe(self, method, args, callback)` | 返回规则同 request。成功后可收到多次事件或一次终止错误 |
 | `sdk.stop(self, id)` | 停止等待或退订，返回 `ok, err`。重复停止安全，不能停止其他实例的活动记录 |
 | `sdk.on_message(self, message_id, message, sender)` | 返回是否属于 SDK 的通知。仅在当前实例有效且票据匹配时执行回调 |
+| `sdk.on_window_event(self, event)` | 可选的本地唤醒提示，仅处理 `window.WINDOW_EVENT_FOCUS_GAINED`。无返回值 |
 | `sdk.detach(self)` | final 中调用。先撤销本实例的本地记录，再通知 JS 停止对应投递并释放该实例持有的资源。可重复 |
 
 所有异步回调签名为 `callback(self, data, err)`。一次性结果先移除 pending 再保护调用，用户异常只报告一次，不重新投递。成功值允许 false，按 err 判定。对象型服务由专用 Lua 包装持有引用，创建时显式传 self，禁止依赖脚本全局。

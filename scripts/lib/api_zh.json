@@ -18,7 +18,8 @@
     "create_club_button": "创建微信游戏圈按钮，options 中传入按钮类型和布局。",
     "create_club_page": "创建微信游戏圈页面管理器，加载页面时传入 openlink。",
     "detach": "在组件 final 中停止投递并释放本组件的资源。",
-    "on_message": "在接收组件的 on_message 里转交。SDK 消息返回 true，过期票据也会被消费。"
+    "on_message": "在接收组件的 on_message 里转交。SDK 消息返回 true，过期票据也会被消费。",
+    "on_window_event": "可选。由游戏已有的窗口监听器转发，恢复焦点时让 pump 在下一次更新检查待处理任务。无返回值，SDK 不会注册窗口监听器。"
   },
   "methods": {
     "object.destroy": "返回 accepted、err。BUSY 保留原状态。受理后立即停止对象操作和事件，原生释放由 JS 跟进到完成。重复调用共享在途任务，无需轮询。可选 callback(owner, data, err) 报告最终结果。收到 HOST_ERROR 可用原句柄显式重试。detach 只取消通知。无人接收时，框架仅对 Promise 明确拒绝补一次清理。OUTCOME_UNKNOWN 会禁用句柄的普通操作，不可自动重放结果不明的销毁。",

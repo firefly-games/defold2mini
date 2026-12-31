@@ -241,7 +241,7 @@ test("ABI 2 polls on a shared deadline and drains saturated batches on the next 
         }
       },
     });
-    assertAllPassed(results, 28);
+    assertAllPassed(results, 49);
   } finally {
     bridge.close();
   }

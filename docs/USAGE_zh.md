@@ -131,6 +131,8 @@ function final(self)
 end
 ```
 
+要在恢复前台后的首次可用更新拉取待处理结果，在游戏已有的窗口回调中加一行 `sdk.on_window_event(self, event)`。Defold 只有一个窗口监听器。没有监听器的游戏可参考[统一示例](../example/apitest.script)，在常驻脚本中注册 `window.set_listener(sdk.on_window_event)` 并在退出时清理。这个接入可选，业务仍订阅 `lifecycle.changed` 获取前后台事件。
+
 检查 CLI 的 --json 报告、启动阶段和错误码。ABI_MISMATCH 需要重新构建配套的库和整包。HOST_ERROR 表示宿主失败，不能视为登录、广告奖励或支付成功。
 
 [Lua API](API_zh.md) · [ABI 2](BRIDGE_ABI_2_zh.md)

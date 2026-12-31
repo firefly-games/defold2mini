@@ -111,6 +111,14 @@ function checkGraph(modules, roots = modules.keys()) {
   }
 }
 
+test("the SDK, runtime and example ship without native extensions or libraries", () => {
+  const native = /(?:^|\/)ext\.manifest$|\.(?:c|cc|cpp|cxx|m|mm|a|lib|dll|dylib|so(?:\.\d+)*)$/i;
+  for (const dir of ["minigame", "runtime", "example"]) {
+    const files = listFiles(join(REPO_ROOT, dir));
+    assert.deepEqual(files.filter((file) => native.test(file)), [], dir);
+  }
+});
+
 test("runtime source paths match the export list and resolve before packaging", () => {
   const root = join(REPO_ROOT, "runtime");
   const sourceFiles = listFiles(join(root, "js")).map((file) => "js/" + file);

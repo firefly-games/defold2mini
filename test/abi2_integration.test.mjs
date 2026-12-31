@@ -38,6 +38,10 @@ test("Integrated: example scripts declare one pump and wire message forwarding",
   const collection = read("main.collection");
   const scripts = readdirSync(root, { recursive: true }).filter((name) => /\.(gui_)?script$/.test(name)).map((name) => [name, read(name)]);
   check(collection, scripts);
+  const controller = read("apitest.script");
+  assert.match(controller, /window\.set_listener\(sdk\.on_window_event\)/);
+  assert.match(controller, /window\.set_listener\(nil\)/);
+  assert.doesNotMatch(read("../minigame/pump.script"), /window\.set_listener/);
   assert.throws(() => check("", scripts), /exactly one pump/);
   assert.throws(() => check(collection + collection, scripts), /exactly one pump/);
   const broken = read("pause/observer.script").replace("sdk.on_message", "missing");
