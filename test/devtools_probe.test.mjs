@@ -115,6 +115,24 @@ test("a probed export boots, and leaves a console log, frames, touches, and a su
   assert.deepEqual(host.errors(), []);
 });
 
+test("probe storage failure is visible once and cannot pass as a clean run", async (t) => {
+  const workspace = makeWorkspace(t);
+  workspace.export("wechat");
+  inject({ project: workspace.outputDir("wechat"), label: "quota", captures: [], finishAt: 60 });
+  const host = workspace.host("wechat");
+  const fs = host.api.getFileSystemManager();
+  fs.appendFileSync = () => { throw new Error("private path with no space"); };
+  await host.start();
+  await runUntilFinished(host, workspace.userDataDir, "quota");
+  const result = collect({ storage: workspace.userDataDir, out: join(workspace.root, "quota"), label: "quota" });
+  assert.equal(result.summary.errors, 1);
+  assert.deepEqual(result.summary.notes, ["Cannot write probe evidence. Check simulator storage."]);
+  const logs = JSON.stringify(host.logs);
+  assert.equal(logs.split("Cannot write probe evidence").length, 2);
+  assert.doesNotMatch(logs, /private path/);
+  assert.equal(host.engine.mainCalled, 1);
+});
+
 test("removing the probe leaves the project exactly as it was exported", (t) => {
   const workspace = makeWorkspace(t);
   workspace.export("wechat");

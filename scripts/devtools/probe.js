@@ -36,7 +36,11 @@
   var directory = api.env.USER_DATA_PATH + "/dmg-probe/" + CONFIG.label + "-" + started;
   try { fs.mkdirSync(directory, true); } catch (error) { /* reported below when the first write fails */ }
   var logPath = directory + "/console.log";
-  try { fs.writeFileSync(logPath, "", "utf8"); } catch (error) { return; }
+  var storageWarning = "Cannot write probe evidence. Check simulator storage.";
+  try { fs.writeFileSync(logPath, "", "utf8"); } catch (error) {
+    consoleLog("[DefoldMiniGame][probe] " + storageWarning);
+    return;
+  }
 
   // Session builds keep the adapter private. Observe the first host canvas instead.
   var firstCanvas = G.canvas;
@@ -59,13 +63,22 @@
     if (typeof value === "string") return value;
     try { return JSON.stringify(value); } catch (error) { return String(value); }
   }
+  function reportWriteFailure() {
+    if (summary.notes.indexOf(storageWarning) !== -1) return;
+    summary.errors += 1;
+    summary.notes.push(storageWarning);
+    // Use the original console so a failed log write cannot recurse.
+    consoleLog("[DefoldMiniGame][probe] " + storageWarning);
+  }
   function write(line) {
-    try { fs.appendFileSync(logPath, "[" + (Date.now() - started) + "ms] " + line + "\n", "utf8"); } catch (error) { /* nowhere to report it */ }
+    try { fs.appendFileSync(logPath, "[" + (Date.now() - started) + "ms] " + line + "\n", "utf8"); }
+    catch (error) { reportWriteFailure(); }
   }
   // Notes also go to the console, for tools whose console can be read from outside.
   function note(text) { summary.notes.push(text); write("[probe] " + text); consoleLog("[DefoldMiniGame][probe] " + text); }
   function saveSummary() {
-    try { fs.writeFileSync(directory + "/summary.json", JSON.stringify(summary, null, 2), "utf8"); } catch (error) { /* ignored */ }
+    try { fs.writeFileSync(directory + "/summary.json", JSON.stringify(summary, null, 2), "utf8"); }
+    catch (error) { reportWriteFailure(); }
   }
 
   // ── console ────────────────────────────────────────────────────────────
