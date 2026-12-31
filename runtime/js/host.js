@@ -135,7 +135,10 @@ export function preflight(target, config, scope, boot) {
   }
   const api = Object.create(null);
   for (const name of ENGINE_METHODS) bindMethod(host, api, name);
-  try { api.env = host.env; } catch (_) { /* storage falls back to memory */ }
+  try {
+    const env = host.env;
+    if (env) api.env = { USER_DATA_PATH: env.USER_DATA_PATH };
+  } catch (_) { /* storage falls back to memory */ }
   if (config.subpackages.length && target === "wechat") bindMethod(host, api, "preDownloadSubpackage");
   const has = (name) => typeof api[name] === "function";
   const required = ["createCanvas", "getFileSystemManager", "onShow", "onHide", "onTouchStart", "onTouchMove", "onTouchEnd"];

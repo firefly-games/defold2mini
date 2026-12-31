@@ -170,6 +170,13 @@ MiniGameXMLHttpRequest.HEADERS_RECEIVED = 2;
 MiniGameXMLHttpRequest.LOADING = 3;
 MiniGameXMLHttpRequest.DONE = 4;
 
+function closeSilently(task) {
+  try {
+    const result = task.close({ code: 1000 });
+    if (result && typeof result.then === "function") result.then(undefined, () => {});
+  } catch (_) { /* best effort after teardown */ }
+}
+
 class MiniGameWebSocket {
   constructor(api, network, url, protocols) {
     if (network.disposed) throw new Error("Network disposed");
@@ -191,6 +198,7 @@ class MiniGameWebSocket {
     }
     this._listeners = [];
     this._hadError = false;
+    this._opened = false;
     network.sockets.add(this);
     try {
       this._attach();
@@ -208,6 +216,7 @@ class MiniGameWebSocket {
 
   _attach() {
     this._listen("Open", () => {
+      this._opened = true;
       if (this.readyState !== MiniGameWebSocket.CONNECTING) return;
       this.readyState = MiniGameWebSocket.OPEN;
       this._fire("open");
@@ -247,13 +256,9 @@ class MiniGameWebSocket {
 
   _dispose() {
     if (this.readyState === MiniGameWebSocket.CLOSED) return;
-    const closing = this.readyState === MiniGameWebSocket.CLOSING;
+    this._disposedWhileClosing = this.readyState === MiniGameWebSocket.CLOSING;
     const task = this._detach();
-    if (closing) return;
-    try {
-      const result = task.close({ code: 1000 });
-      if (result && typeof result.then === "function") result.then(undefined, () => {});
-    } catch (_) { /* callbacks are already inert */ }
+    if (!this._disposedWhileClosing) closeSilently(task);
   }
 
   send(data) {
@@ -264,19 +269,31 @@ class MiniGameWebSocket {
   close(code, reason) {
     if (this.readyState >= MiniGameWebSocket.CLOSING) return;
     const previous = this.readyState;
+    const task = this._task;
     this.readyState = MiniGameWebSocket.CLOSING;
-    let failed = false;
+    let settled = false;
+    const success = () => { settled = true; };
+    const restore = () => {
+      this.readyState = this._opened ? MiniGameWebSocket.OPEN : previous;
+      if (this.readyState !== previous) this._fire("open");
+    };
     const fail = () => {
-      if (failed || this.readyState !== MiniGameWebSocket.CLOSING) return;
-      failed = true;
-      this.readyState = previous;
-      this._fire("error", { message: "HOST_ERROR" });
+      if (settled) return;
+      settled = true;
+      if (this.readyState === MiniGameWebSocket.CLOSING) {
+        restore();
+        this._fire("error", { message: "HOST_ERROR" });
+      } else if (this._disposedWhileClosing) {
+        closeSilently(task);
+      }
     };
     try {
-      const result = this._task.close({ code: code || 1000, reason: reason || "", fail });
-      if (result && typeof result.then === "function") result.then(undefined, fail);
+      const result = task.close({ code: code || 1000, reason: reason || "", success, fail });
+      if (result && typeof result.then === "function") result.then(success, fail);
     } catch (error) {
-      if (!failed && this.readyState === MiniGameWebSocket.CLOSING) this.readyState = previous;
+      if (settled) return;
+      settled = true;
+      if (this.readyState === MiniGameWebSocket.CLOSING) restore();
       throw error;
     }
   }

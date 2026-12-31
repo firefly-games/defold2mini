@@ -76,6 +76,15 @@ test("plain main leaves unused and service-only WeChat properties alone until fi
   assert.deepEqual(reads.sort(), ["createCustomAd", "login"]);
 });
 
+test("an inaccessible user data path uses volatile storage without breaking startup", async (t) => {
+  const host = candidate(t, "wechat", { persistence: "fs" }).host({ extendApi(api) {
+    api.env = { get USER_DATA_PATH() { throw new Error("private user data path"); } };
+  } });
+  await launch(host);
+  assert.equal(host.info().storage.durable, false);
+  assert.doesNotMatch(JSON.stringify(host.logs), /private user data path/);
+});
+
 test("a required host getter is read once and bound to its owner", async (t) => {
   let reads = 0;
   const instance = candidate(t, "wechat").host({ extendApi(api) {

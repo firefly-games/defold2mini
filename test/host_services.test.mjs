@@ -389,6 +389,70 @@ test("a rejected socket close reports one error and allows explicit retry", asyn
   assert.equal(calls, 2);
 });
 
+test("socket open during a refused close restores the actual connection state", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let open, close;
+  host.api.connectSocket = () => ({
+    onOpen(fn) { open = fn; }, onMessage() {}, onError() {}, onClose() {},
+    close(options) { close = options; },
+  });
+  const env = host.environment();
+  const ws = new env.WebSocket("wss://example.test");
+  const events = [];
+  ws.onopen = () => events.push("open");
+  ws.onerror = () => events.push("error");
+  ws.close();
+  open();
+  assert.deepEqual(events, []);
+  close.fail();
+  assert.equal(ws.readyState, env.WebSocket.OPEN);
+  assert.deepEqual(events, ["open", "error"]);
+  ws.close();
+  close.success();
+  close.fail();
+  assert.equal(ws.readyState, env.WebSocket.CLOSING);
+  env.dispose();
+});
+
+test("a refused in-flight close after teardown gets one silent cleanup attempt", async (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let reject, calls = 0, errors = 0;
+  host.api.connectSocket = () => ({
+    onOpen() {}, onMessage() {}, onError() {}, onClose() {},
+    close() {
+      if (++calls === 1) return new Promise((_, fail) => { reject = fail; });
+      return Promise.reject(new Error("cleanup failed"));
+    },
+  });
+  const env = host.environment();
+  const ws = new env.WebSocket("wss://example.test");
+  ws.onerror = () => { errors++; };
+  ws.close();
+  env.dispose();
+  assert.equal(calls, 1);
+  reject(new Error("refused"));
+  await host.settle();
+  assert.equal(calls, 2);
+  assert.equal(errors, 0);
+  assert.equal(ws.readyState, env.WebSocket.CLOSED);
+});
+
+test("native close before teardown makes a late close failure inert", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let closed, fail, calls = 0;
+  host.api.connectSocket = () => ({
+    onOpen() {}, onMessage() {}, onError() {}, onClose(fn) { closed = fn; },
+    close(options) { calls++; fail = options.fail; },
+  });
+  const env = host.environment();
+  const ws = new env.WebSocket("wss://example.test");
+  ws.close();
+  closed({ code: 1000 });
+  env.dispose();
+  fail();
+  assert.equal(calls, 1);
+});
+
 test("partial socket setup detaches even the listener that threw, then closes only once", (t) => {
   const realm = runtimeRealm(t, "wechat");
   const live = new Map();
