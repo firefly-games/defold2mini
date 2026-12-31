@@ -34,7 +34,7 @@ function check(collection, scripts) {
   }
 }
 
-test("Unified example registers one pump and forwards all async callbacks", () => {
+test("Integrated: example scripts declare one pump and wire message forwarding", () => {
   const collection = read("main.collection");
   const scripts = readdirSync(root, { recursive: true }).filter((name) => /\.(gui_)?script$/.test(name)).map((name) => [name, read(name)]);
   check(collection, scripts);
@@ -44,7 +44,7 @@ test("Unified example registers one pump and forwards all async callbacks", () =
   assert.throws(() => check(collection, [["observer", broken]]), /must forward/);
 });
 
-test("every public SDK function and package service has a unified example entry", () => {
+test("Integrated: example sources reference every public SDK function and package service", () => {
   const sources = readdirSync(root, { recursive: true }).filter((file) => /\.(lua|script|gui_script)$/.test(file))
     .map(read).join("\n").replace(/--[^\n]*/g, "");
   for (const { functions } of readLuaApi().groups) {
@@ -55,7 +55,7 @@ test("every public SDK function and package service has a unified example entry"
   }
 });
 
-test("every generated WeChat Lua wrapper has a unified example entry", () => {
+test("Integrated: generated example references every WeChat Lua wrapper", () => {
   const wrappers = readLuaApi(fileURLToPath(new URL("../minigame/wechat.lua", import.meta.url)));
   const source = read("wechat_cases.lua");
   for (const { functions } of wrappers.groups) {

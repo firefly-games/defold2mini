@@ -205,14 +205,35 @@ export function verifyExample({ summary, frames, log }) {
   }
   const planned = log.match(/\[apitest\] start tests=(\d+) platform=wechat/);
   const done = log.match(/\[apitest\] done pass=(\d+) fail=0 skip=0 info=0 /);
-  const passes = Array.from(log.matchAll(/\[apitest\] pass (\S+) /g), (match) => match[1]);
+  const passes = [...log.matchAll(/\[apitest\] pass (\S+) ([^\r\n]+)/g)];
+  const details = new Map(passes.map(([, id, detail]) => [id, detail.trim()]));
   if (!planned || !done || !once("[apitest] start ") || planned.index >= done.index ||
-      passes.length !== Number(planned[1]) || new Set(passes).size !== passes.length || planned[1] !== done[1] || !once("[apitest] done ") ||
-      log.includes("[apitest] fail ") ||
-      !["delivery", "package.load", "subpackage_read", "load_content", "unload_content"]
-        .every((id) => once("[apitest] pass " + id + " "))) {
+      passes.length !== Number(planned[1]) || details.size !== passes.length || planned[1] !== done[1] ||
+      passes.some(({ index }) => index <= planned.index || index >= done.index) ||
+      !once("[apitest] done ") || /\[apitest\] (fail|skip|info) /.test(log)) {
     throw new Error("WeChat example did not finish all automatic checks");
   }
+  const evidence = {
+    delivery: /^OK \/ (CHECKED|HOST_ERROR) \+ OK \/ (CHECKED|HOST_ERROR)$/,
+    save: /^SAVE [1-9]\d*$/,
+    health: /^(fs|storage) (missing|ok)\/ok$/,
+    "package.load": /^active$/,
+    subpackage_read: /^declared text verified$/,
+    load_content: /^LEVEL 2 \/ ZIP OK$/,
+    unload_content: /^RELEASE OK$/,
+    audio: /^gain 0 \+ destroy completed$/,
+  };
+  for (const [id, expected] of Object.entries(evidence)) {
+    if (!expected.test(details.get(id))) throw new Error("Missing example evidence for " + id);
+  }
+  const staged = log.indexOf('"stage":"content_archive_staged"');
+  const loaded = log.indexOf("[apitest] pass load_content ");
+  const released = log.indexOf('"stage":"content_archive_released"');
+  const unloaded = log.indexOf("[apitest] pass unload_content ");
+  if (!(planned.index < staged && staged < loaded && loaded < released && released < unloaded)) {
+    throw new Error("ZIP activation and release are out of order");
+  }
+  return { sessionChecked: !details.get("delivery").includes("HOST_ERROR") };
 }
 
 // ── command line ─────────────────────────────────────────────────────────────
@@ -283,7 +304,10 @@ function main(argv) {
       }
       if (result.summary) logger.log(`summary: ${JSON.stringify(result.summary)}`);
       if (options.verifyExample) {
-        try { verifyExample(result); } catch (error) { exitCode = fail(error.message); }
+        try {
+          const { sessionChecked } = verifyExample(result);
+          if (!sessionChecked) logger.warn("Both components received callbacks. WeChat session validity is unconfirmed.");
+        } catch (error) { exitCode = fail(error.message); }
       }
     });
 

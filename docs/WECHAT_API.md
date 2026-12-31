@@ -36,6 +36,10 @@ login 采用官方 {timeout?} 参数并返回 {code}，缺少 code、类型错�
 
 ## 声明边界与人工验证
 
+生成包装不会切换微信执行域。仅限开放数据域的接口（如 getUserCloudStorage、getGroupInfo、shareMessageToFriend）不能据此认定主域可用。getRelationFriendList 需要 scope.interactedUserInfo。调用前检查实际能力、用户授权与启动场景。
+
+清单中的 generated 和 stop-alias 表示已生成声明与包装（Declared）。统一示例已接入（Integrated）。模拟宿主联测（Simulated）验证桥接和回调，不能证明权限或业务结果。平台验收（Verified）必须逐项标明开发者工具或真机、版本及实际观察。详见[工程规范](ENGINEERING_zh.md)。
+
 文件系统、Task、二进制、同步返回值回调、无类型 any、空值及递归形状不能直接成为 JSON 透传。需要专门适配的接口全部列在下表，并非遗漏。getSetting/openSetting 的 SubscriptionsSetting.itemSettings 仍是 IAnyObject，本轮只省略该字段而不自动放宽类型。输入检查必填和已声明字段；结果只复制实际存在的已声明 JSON 字段，不转发 errMsg/errno 或未知字段。
 
 requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban。onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果显式剔除 errMsg/errno。微信开发者工具在基础库 3.18.1 下返回数字型 getDeviceInfo.memorySize，桥接层仅将该字段的有限数字转换为声明约定的字符串。

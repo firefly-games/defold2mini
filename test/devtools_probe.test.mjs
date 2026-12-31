@@ -248,15 +248,25 @@ test("example collection rejects timer-only completion, incomplete ZIP and faile
   const result = { summary: { finished: true, errors: 0 }, frames: [{ colours: 120 }],
     log: ['"stage":"main_return"', '"stage":"engine_running"'].join("\n") };
   assert.throws(() => verifyExample(result), /ZIP/);
-  result.log += '"stage":"content_archive_staged" "stage":"content_archive_released"';
-  assert.throws(() => verifyExample(result), /automatic/);
-  result.log += "[apitest] start tests=5 platform=wechat\n";
-  for (const id of ["delivery", "package.load", "subpackage_read", "load_content", "unload_content"]) {
-    result.log += "[apitest] pass " + id + " ok\n";
+  const staged = '"stage":"content_archive_staged"';
+  const released = '"stage":"content_archive_released"';
+  assert.throws(() => verifyExample({ ...result, log: result.log + staged + released }), /automatic/);
+  result.log += "[apitest] start tests=8 platform=wechat\n";
+  for (const line of ["delivery OK / CHECKED + OK / CHECKED", "save SAVE 1", "health fs missing/ok",
+    "package.load active", "subpackage_read declared text verified", "load_content LEVEL 2 / ZIP OK",
+    "unload_content RELEASE OK", "audio gain 0 + destroy completed"]) {
+    if (line.startsWith("load_content ")) result.log += staged + "\n";
+    if (line.startsWith("unload_content ")) result.log += released + "\n";
+    result.log += "[apitest] pass " + line + "\n";
   }
-  result.log += "[apitest] done pass=5 fail=0 skip=0 info=0 total=10";
-  verifyExample(result);
-  assert.throws(() => verifyExample({ ...result, log: result.log.replaceAll("=5 ", "=6 ") }), /automatic/);
+  result.log += "[apitest] done pass=8 fail=0 skip=0 info=0 total=10";
+  assert.equal(verifyExample(result).sessionChecked, true);
+  assert.throws(() => verifyExample({ ...result, log: result.log.replace(released, "") + released }), /out of order/);
+  assert.equal(verifyExample({ ...result, log: result.log.replace("CHECKED", "HOST_ERROR") }).sessionChecked, false);
+  for (const detail of ["destroy completed", "LEVEL 2 / ZIP OK", "RELEASE OK", "missing/ok", "CHECKED"]) {
+    assert.throws(() => verifyExample({ ...result, log: result.log.replace(detail, "unknown") }), /evidence/);
+  }
+  assert.throws(() => verifyExample({ ...result, log: result.log.replaceAll("=8 ", "=9 ") }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log + "\n[apitest] pass extra ok" }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log.replace("fail=0", "fail=1") }));
   assert.throws(() => verifyExample({ ...result, log: result.log + result.log }));

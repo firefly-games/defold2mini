@@ -1,3 +1,5 @@
+import { descriptions } from "./wechat_descriptions.mjs";
+
 const luaName = (name) => name.replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 const quoted = JSON.stringify;
 
@@ -38,6 +40,56 @@ export function renderRuntime(entries, banner, license) {
   return `// ${banner}\n${license}\nexport const WECHAT_TYPES=${JSON.stringify(types)};\nexport const WECHAT_APIS=${JSON.stringify(runtime)};\n`;
 }
 
+function shape(schema, depth = 0) {
+  if (typeof schema === "string") return schema;
+  if (Object.hasOwn(schema, "literal")) return quoted(schema.literal);
+  if (schema.union) {
+    const choices = schema.union.map((item) => shape(item, depth));
+    if (choices.length === 2 && choices.includes("false") && choices.includes("true")) return "boolean";
+    return choices.length > 5 ? choices.slice(0, 4).join("|") + "|..." : choices.join("|");
+  }
+  if (schema.array) return "array<" + shape(schema.array, depth) + ">";
+  if (depth > 1) return "table";
+  const fields = Object.entries(schema.fields);
+  // Keep all required fields visible even when they follow a long list of optional ones.
+  const preview = Math.max(6, fields.findLastIndex(([, field]) => !field.optional) + 1);
+  const parts = fields.slice(0, preview).map(([name, field]) =>
+    name + (field.optional ? "?" : "") + ": " + shape(field.type, depth + 1));
+  if (fields.length > parts.length) parts.push("...");
+  if (schema.record) parts.push("[key]: " + shape(schema.record, depth + 1));
+  return "{" + parts.join(", ") + "}";
+}
+
+function luaDocs(entry) {
+  const purpose = descriptions[entry.name];
+  if (!purpose) throw new Error("Missing WeChat API description for " + entry.name);
+  const lines = ["--- " + purpose + " (" + entry.service + ")"];
+  if (Object.keys(entry.args.fields).length || entry.args.record) {
+    lines.push("-- args " + shape(entry.args));
+  }
+  if (entry.op === "command") lines.push("-- Returns accepted, err immediately. No completion notification.");
+  else if (entry.op === "query") lines.push("-- Returns " + shape(entry.result) + ", err synchronously.");
+  else {
+    const event = entry.op === "subscribe";
+    lines.push("-- Returns id, err. The pump delivers callback(self, data, err) " +
+      (event ? "per event until " + luaName(entry.off) + "(self, id) or detach." : "once unless stopped or detached."));
+    lines.push("-- data " + shape(entry.result));
+  }
+  if (entry.op === "request" && entry.failure === "OUTCOME_UNKNOWN") {
+    lines.push("-- On OUTCOME_UNKNOWN check the outcome before repeating this action.");
+  }
+  return lines.flatMap((line) => {
+    const wrapped = [];
+    while (line.length > 120) {
+      const split = line.lastIndexOf(" ", 120);
+      if (split < 5) break;
+      wrapped.push(line.slice(0, split));
+      line = "-- " + line.slice(split + 1);
+    }
+    return [...wrapped, line];
+  });
+}
+
 function luaFunction(entry) {
   const service = quoted(entry.service);
   let parameters;
@@ -55,19 +107,23 @@ function luaFunction(entry) {
     parameters = "self, callback";
     body = [`return sdk.subscribe(self, ${service}, {}, callback)`];
   }
-  return [`--- wx.${entry.name}; ${entry.provider}; ${entry.service}.`, `function M.${entry.lua}(${parameters})`,
+  return [...luaDocs(entry), `function M.${entry.lua}(${parameters})`,
     ...body.map((line) => "    " + line), "end", ""];
 }
 
 export function renderLua(entries, banner, hash) {
   const lines = [`-- ${banner}`, `-- Declaration SHA-256: ${hash}`,
+    "-- Fields marked ? are optional. ... omits fields or alternatives from long type previews.",
+    "-- Results include only fields supplied by the host. Missing APIs return UNSUPPORTED.",
+    "-- Pass {} or nil for empty args. A rejected call returns an error without scheduling a callback.",
     'local sdk = require "minigame.sdk"', "local M = {}", ""];
   const offs = new Set();
   for (const entry of entries) {
     lines.push(...luaFunction(entry));
     if (entry.off && !offs.has(entry.off)) {
       offs.add(entry.off);
-      lines.push(`--- wx.${entry.off}; stop the owned id returned by wx.${entry.name}.`,
+      lines.push(`--- Stop delivery for the id from ${entry.lua} on the same component. (wx.${entry.off})`,
+        "-- Returns stopped, err. An inactive id is safe to stop again.",
         `function M.${luaName(entry.off)}(self, id)`,
         `    return sdk._stop_subscription(self, id, ${quoted(entry.service)})`, "end", "");
     }
@@ -79,7 +135,15 @@ export function renderLua(entries, banner, hash) {
 export function renderExamples(entries, policies, banner) {
   const lines = [`-- ${banner}`, 'local wx = require "minigame.wechat"', 'local config = require "example.test_config"', "local cases = {}", "",
     "local function finish(done, err)", '    if err then return done(err.code == "UNSUPPORTED" and "skip" or "fail", err.code) end',
-    '    done("pass", "completed; values are not logged")', "end", ""];
+    '    done("pass", "completed; values are not logged")', "end", "",
+    "local function stop_event(owner, name, stop, done)",
+    "    local subscriptions = owner.wechat_subscriptions",
+    "    local stopped, issue = stop(owner, subscriptions[name])",
+    "    -- Ownership and method mismatches leave the subscription live. Transport errors discard local delivery.",
+    '    if stopped or (issue.code ~= "FORBIDDEN" and issue.code ~= "UNSUPPORTED") then',
+    "        subscriptions[name] = nil", "    end",
+    '    if not stopped then return done("fail", issue.code) end',
+    '    done("pass", "stopped")', "end", ""];
   for (const entry of entries) {
     const policy = policies.get(entry.name);
     const fixture = !!policy;
@@ -94,9 +158,8 @@ export function renderExamples(entries, policies, banner) {
       lines.push(`        local id, err = wx.${entry.lua}(owner, args, function(_, _, issue) finish(done, issue) end)`,
         "        if not id then finish(done, err) end");
     } else lines.push("        owner.wechat_subscriptions = owner.wechat_subscriptions or {}",
-      `        local previous = owner.wechat_subscriptions["${entry.name}"]`, "        if previous then",
-      `            wx.${luaName(entry.off)}(owner, previous)`, `            owner.wechat_subscriptions["${entry.name}"] = nil`,
-      '            return done("pass", "stopped")', "        end",
+      `        if owner.wechat_subscriptions["${entry.name}"] then`,
+      `            return stop_event(owner, "${entry.name}", wx.${luaName(entry.off)}, done)`, "        end",
       `        local id, err = wx.${entry.lua}(owner, function(_, _, issue)`,
       `            if issue then owner.wechat_subscriptions["${entry.name}"] = nil end`,
       '            if issue then finish(done, issue) else done("pass", "event received") end', "        end)",
@@ -127,6 +190,8 @@ export function renderDocumentation({ entries, inventory, officialApiCount, vers
     "构建工具保留全部官方声明的覆盖清单。首次使用 SDK 时，运行时只为已生成的 wx.* 方法及其配对退订方法绑定宿主函数。可选方法不可读或缺少配对退订时，该服务不可用。", "",
     "业务层单独管理 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重与核实、广告结算、组件持有的 SDK Object、lifecycle.* 和 diagnostics.*。这些能力不生成 wx 别名。project.js 只保留 legacyKeys 迁移配置。", "",
     "## 声明边界与人工验证", "",
+    "生成包装不会切换微信执行域。仅限开放数据域的接口（如 getUserCloudStorage、getGroupInfo、shareMessageToFriend）不能据此认定主域可用。getRelationFriendList 需要 scope.interactedUserInfo。调用前检查实际能力、用户授权与启动场景。", "",
+    "清单中的 generated 和 stop-alias 表示已生成声明与包装（Declared）。统一示例已接入（Integrated）。模拟宿主联测（Simulated）验证桥接和回调，不能证明权限或业务结果。平台验收（Verified）必须逐项标明开发者工具或真机、版本及实际观察。详见[工程规范](ENGINEERING_zh.md)。", "",
     "文件系统、Task、二进制、同步返回值回调、无类型 any、空值及递归形状不能直接成为 JSON 透传。需要专门适配的接口全部列在下表，并非遗漏。getSetting/openSetting 的 SubscriptionsSetting.itemSettings 仍是 IAnyObject，本轮只省略该字段而不自动放宽类型。输入检查必填和已声明字段；结果只复制实际存在的已声明 JSON 字段，不转发 errMsg/errno 或未知字段。", "",
     "requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban。onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果显式剔除 errMsg/errno。微信开发者工具在基础库 3.18.1 下返回数字型 getDeviceInfo.memorySize，桥接层仅将该字段的有限数字转换为声明约定的字符串。", "",
     "保持 ABI 2 的 4096-byte 单项结果限制，超限返回 TOO_LARGE，不截断。stop/detach 只停止业务投递，不等于取消原生副作用。云端写入/删除及其他无法确定结果的动作不自动重试；云写失败或超时返回 OUTCOME_UNKNOWN，应先查状态。", "",

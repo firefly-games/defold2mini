@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { collectWechatApi, renderWechatFiles } from "../scripts/generate_wechat_api.mjs";
+import { descriptions } from "../scripts/lib/wechat_descriptions.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 import { installWechatFixture } from "./helpers/wechat_fixture.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
@@ -34,6 +35,17 @@ test("WeChat generation is current, pins the official source, and refuses unknow
     assert.equal(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), content, file);
   }
   const { entries, inventory, officialApiCount } = collectWechatApi();
+  assert.deepEqual(Object.keys(descriptions).sort(), entries.map(({ name }) => name).sort());
+  const lua = readFileSync(new URL("../minigame/wechat.lua", import.meta.url), "utf8").replace(/\r?\n-- /g, " ");
+  assert.doesNotMatch(lua, /; generated;/);
+  for (const { name } of entries) assert.ok(lua.includes(descriptions[name] + " (wx." + name + ")"), name);
+  assert.match(lua, /wx\.login\) args \{timeout\?: number\} Returns id, err.*callback\(self, data, err\).*data \{code: string\}/);
+  const memory = lua.split("(wx.onMemoryWarning)")[1].split("function M.on_memory_warning")[0];
+  assert.match(memory, /off_memory_warning\(self, id\).*level: 5\|10\|15/);
+  assert.doesNotMatch(memory, /OUTCOME_UNKNOWN/);
+  assert.match(lua, /wx\.setUserCloudStorage\).*KVDataList: array<\{key: string, value: string\}>.*OUTCOME_UNKNOWN/);
+  assert.match(lua, /open data context\. \(wx\.getUserCloudStorage\)/);
+  assert.match(lua, /scope\.interactedUserInfo\. \(wx\.getRelationFriendList\)/);
   assert.equal(officialApiCount, 387);
   assert.ok(entries.every((entry) => entry.provider === "generated" && entry.service === "wx." + entry.name));
   assert.equal(inventory.length, officialApiCount);

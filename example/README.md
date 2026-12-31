@@ -56,4 +56,6 @@ Import `build/wechat` as a game. Use **Run all** to run the automatic checks. Sw
 
 ## Tool replay
 
-Use [the release procedure](../docs/RELEASING.md) on a temporary export. Inject `--storage apitest.autorun=1 --lifecycle` and collect with `--verify-example` for a complete WeChat run. The check requires explicit automatic completion and one ZIP stage and release. If the capture ends before completion, keep the failed sample and retest in the foreground with a longer window. Always inspect the frames too. For debugging only, `--storage apitest.autorun_ids=delivery,save,kv` selects automatic tests. Manual actions are never triggered from storage.
+Use [the release procedure](../docs/RELEASING.md) on a temporary export. Inject `--storage apitest.autorun=1 --lifecycle` and collect with `--verify-example` for the WeChat automatic checks. The probe checks both component callbacks, save health, package reads, ZIP activation and release, and audio destruction. Inspect the level frame separately. A late capture or incomplete run needs a foreground retry with a longer window. Keep the failed sample.
+
+For debugging, `--storage apitest.autorun_ids=delivery,save,kv` selects automatic tests. Storage cannot trigger manual actions. The Lua test harness supplies synthetic arguments for manual WeChat cases only inside its simulated host. Its results do not establish user consent, real service availability or device compatibility.

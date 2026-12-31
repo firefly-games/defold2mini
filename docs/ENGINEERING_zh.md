@@ -42,6 +42,17 @@
 
 新增公开 SDK 或宿主能力须同步补根工程的可操作入口、错误反馈及验证方式。执行 [SDK 入口检查](../test/abi2_integration.test.mjs)和 [Lua 宿主联测](../test/lua_sdk.test.mjs)。联测需安装 LuaJIT 或 Lua 5.1，验收设置 REQUIRE_LUA=1 和 LUAC51。检查授权前置、手动触发与可自动回放的边界，不能用服务名出现次数证明行为通过。缺少配置的能力明确标注未验。
 
+按能力和场景记录下列证据，同一接口的成功、拒绝、取消和清理分别注明覆盖范围。
+
+| 等级 | 可确认的范围 | 可复核的证据 |
+|---|---|---|
+| Declared | 声明、包装和签名一致 | [微信生成检查](../test/wechat_api.test.mjs)和 SDK 文档检查 |
+| Integrated | 统一 example 有调用入口及消息接线 | [静态接入检查](../test/abi2_integration.test.mjs)，说明手动配置与触发方式 |
+| Simulated | Lua 经过 ABI 调用 JS，验证具体结果或错误、原回调和资源释放 | [Lua 联测](../test/lua_sdk.test.mjs)的场景与断言。合成数据只验证桥接，支付非法订单仅证明派发前拒绝 |
+| Verified | 指定平台环境实测了该场景 | 记录提交、平台、工具或真机、基础库、布局、步骤、日志和必要画面。工具与 iOS、Android 真机分列 |
+
+微信工具用 `collect --verify-example` 检查自动场景的结果和完成顺序。两个组件都收到回调只能证明投递，`HOST_ERROR` 不能证明会话有效。`SAVE` 计数及一次写成功还需结合重启验证持久化。ZIP 激活和卸载日志需配合第二关画面。未运行、跳过、缺授权的项目保留原等级。平台整体启动记录不自动提升单项能力的等级。
+
 纯设计变更核对 Markdown 路径、锚点、示例、跨文档一致性和差异范围。新文件加入暂存区后执行 `git diff --cached --check`。涉及站点输入或生成件时同时检查对应输出。
 
 实施阶段按 `package.json` 使用 Node ≥ 22.12.0。首次或锁文件变化时安装依赖。当前候选版另跑 npm run verify:consumer、npm run verify:defold 和整包回退，见 [M5](RELEASING.md)。

@@ -8,6 +8,17 @@ local function finish(done, err)
     done("pass", "completed; values are not logged")
 end
 
+local function stop_event(owner, name, stop, done)
+    local subscriptions = owner.wechat_subscriptions
+    local stopped, issue = stop(owner, subscriptions[name])
+    -- Ownership and method mismatches leave the subscription live. Transport errors discard local delivery.
+    if stopped or (issue.code ~= "FORBIDDEN" and issue.code ~= "UNSUPPORTED") then
+        subscriptions[name] = nil
+    end
+    if not stopped then return done("fail", issue.code) end
+    done("pass", "stopped")
+end
+
 cases[#cases + 1] = { id = "wx.getAccountInfoSync", label = "getAccountInfoSync", auto = false, fixture = false,
     run = function(done, owner)
         local args = (config.wechat_api_arguments or {})["getAccountInfoSync"]
@@ -733,11 +744,8 @@ cases[#cases + 1] = { id = "wx.onAccelerometerChange", label = "onAccelerometerC
         local args = (config.wechat_api_arguments or {})["onAccelerometerChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onAccelerometerChange"]
-        if previous then
-            wx.off_accelerometer_change(owner, previous)
-            owner.wechat_subscriptions["onAccelerometerChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onAccelerometerChange"] then
+            return stop_event(owner, "onAccelerometerChange", wx.off_accelerometer_change, done)
         end
         local id, err = wx.on_accelerometer_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onAccelerometerChange"] = nil end
@@ -754,11 +762,8 @@ cases[#cases + 1] = { id = "wx.onBLEConnectionStateChange", label = "onBLEConnec
         local args = (config.wechat_api_arguments or {})["onBLEConnectionStateChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onBLEConnectionStateChange"]
-        if previous then
-            wx.off_ble_connection_state_change(owner, previous)
-            owner.wechat_subscriptions["onBLEConnectionStateChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onBLEConnectionStateChange"] then
+            return stop_event(owner, "onBLEConnectionStateChange", wx.off_ble_connection_state_change, done)
         end
         local id, err = wx.on_ble_connection_state_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onBLEConnectionStateChange"] = nil end
@@ -775,11 +780,8 @@ cases[#cases + 1] = { id = "wx.onBLEMTUChange", label = "onBLEMTUChange", auto =
         local args = (config.wechat_api_arguments or {})["onBLEMTUChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onBLEMTUChange"]
-        if previous then
-            wx.off_blemtu_change(owner, previous)
-            owner.wechat_subscriptions["onBLEMTUChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onBLEMTUChange"] then
+            return stop_event(owner, "onBLEMTUChange", wx.off_blemtu_change, done)
         end
         local id, err = wx.on_blemtu_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onBLEMTUChange"] = nil end
@@ -796,11 +798,8 @@ cases[#cases + 1] = { id = "wx.onBLEPeripheralConnectionStateChanged", label = "
         local args = (config.wechat_api_arguments or {})["onBLEPeripheralConnectionStateChanged"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onBLEPeripheralConnectionStateChanged"]
-        if previous then
-            wx.off_ble_peripheral_connection_state_changed(owner, previous)
-            owner.wechat_subscriptions["onBLEPeripheralConnectionStateChanged"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onBLEPeripheralConnectionStateChanged"] then
+            return stop_event(owner, "onBLEPeripheralConnectionStateChanged", wx.off_ble_peripheral_connection_state_changed, done)
         end
         local id, err = wx.on_ble_peripheral_connection_state_changed(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onBLEPeripheralConnectionStateChanged"] = nil end
@@ -817,11 +816,8 @@ cases[#cases + 1] = { id = "wx.onCompassChange", label = "onCompassChange", auto
         local args = (config.wechat_api_arguments or {})["onCompassChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onCompassChange"]
-        if previous then
-            wx.off_compass_change(owner, previous)
-            owner.wechat_subscriptions["onCompassChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onCompassChange"] then
+            return stop_event(owner, "onCompassChange", wx.off_compass_change, done)
         end
         local id, err = wx.on_compass_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onCompassChange"] = nil end
@@ -838,11 +834,8 @@ cases[#cases + 1] = { id = "wx.onDeviceMotionChange", label = "onDeviceMotionCha
         local args = (config.wechat_api_arguments or {})["onDeviceMotionChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onDeviceMotionChange"]
-        if previous then
-            wx.off_device_motion_change(owner, previous)
-            owner.wechat_subscriptions["onDeviceMotionChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onDeviceMotionChange"] then
+            return stop_event(owner, "onDeviceMotionChange", wx.off_device_motion_change, done)
         end
         local id, err = wx.on_device_motion_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onDeviceMotionChange"] = nil end
@@ -859,11 +852,8 @@ cases[#cases + 1] = { id = "wx.onDeviceOrientationChange", label = "onDeviceOrie
         local args = (config.wechat_api_arguments or {})["onDeviceOrientationChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onDeviceOrientationChange"]
-        if previous then
-            wx.off_device_orientation_change(owner, previous)
-            owner.wechat_subscriptions["onDeviceOrientationChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onDeviceOrientationChange"] then
+            return stop_event(owner, "onDeviceOrientationChange", wx.off_device_orientation_change, done)
         end
         local id, err = wx.on_device_orientation_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onDeviceOrientationChange"] = nil end
@@ -880,11 +870,8 @@ cases[#cases + 1] = { id = "wx.onDirectAdStatusChange", label = "onDirectAdStatu
         local args = (config.wechat_api_arguments or {})["onDirectAdStatusChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onDirectAdStatusChange"]
-        if previous then
-            wx.off_direct_ad_status_change(owner, previous)
-            owner.wechat_subscriptions["onDirectAdStatusChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onDirectAdStatusChange"] then
+            return stop_event(owner, "onDirectAdStatusChange", wx.off_direct_ad_status_change, done)
         end
         local id, err = wx.on_direct_ad_status_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onDirectAdStatusChange"] = nil end
@@ -901,11 +888,8 @@ cases[#cases + 1] = { id = "wx.onError", label = "onError", auto = false, fixtur
         local args = (config.wechat_api_arguments or {})["onError"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onError"]
-        if previous then
-            wx.off_error(owner, previous)
-            owner.wechat_subscriptions["onError"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onError"] then
+            return stop_event(owner, "onError", wx.off_error, done)
         end
         local id, err = wx.on_error(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onError"] = nil end
@@ -922,11 +906,8 @@ cases[#cases + 1] = { id = "wx.onFoldStateChange", label = "onFoldStateChange", 
         local args = (config.wechat_api_arguments or {})["onFoldStateChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onFoldStateChange"]
-        if previous then
-            wx.off_fold_state_change(owner, previous)
-            owner.wechat_subscriptions["onFoldStateChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onFoldStateChange"] then
+            return stop_event(owner, "onFoldStateChange", wx.off_fold_state_change, done)
         end
         local id, err = wx.on_fold_state_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onFoldStateChange"] = nil end
@@ -943,11 +924,8 @@ cases[#cases + 1] = { id = "wx.onGyroscopeChange", label = "onGyroscopeChange", 
         local args = (config.wechat_api_arguments or {})["onGyroscopeChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onGyroscopeChange"]
-        if previous then
-            wx.off_gyroscope_change(owner, previous)
-            owner.wechat_subscriptions["onGyroscopeChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onGyroscopeChange"] then
+            return stop_event(owner, "onGyroscopeChange", wx.off_gyroscope_change, done)
         end
         local id, err = wx.on_gyroscope_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onGyroscopeChange"] = nil end
@@ -964,11 +942,8 @@ cases[#cases + 1] = { id = "wx.onKeyDown", label = "onKeyDown", auto = false, fi
         local args = (config.wechat_api_arguments or {})["onKeyDown"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onKeyDown"]
-        if previous then
-            wx.off_key_down(owner, previous)
-            owner.wechat_subscriptions["onKeyDown"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onKeyDown"] then
+            return stop_event(owner, "onKeyDown", wx.off_key_down, done)
         end
         local id, err = wx.on_key_down(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onKeyDown"] = nil end
@@ -985,11 +960,8 @@ cases[#cases + 1] = { id = "wx.onKeyUp", label = "onKeyUp", auto = false, fixtur
         local args = (config.wechat_api_arguments or {})["onKeyUp"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onKeyUp"]
-        if previous then
-            wx.off_key_up(owner, previous)
-            owner.wechat_subscriptions["onKeyUp"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onKeyUp"] then
+            return stop_event(owner, "onKeyUp", wx.off_key_up, done)
         end
         local id, err = wx.on_key_up(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onKeyUp"] = nil end
@@ -1006,11 +978,8 @@ cases[#cases + 1] = { id = "wx.onKeyboardHeightChange", label = "onKeyboardHeigh
         local args = (config.wechat_api_arguments or {})["onKeyboardHeightChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onKeyboardHeightChange"]
-        if previous then
-            wx.off_keyboard_height_change(owner, previous)
-            owner.wechat_subscriptions["onKeyboardHeightChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onKeyboardHeightChange"] then
+            return stop_event(owner, "onKeyboardHeightChange", wx.off_keyboard_height_change, done)
         end
         local id, err = wx.on_keyboard_height_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onKeyboardHeightChange"] = nil end
@@ -1027,11 +996,8 @@ cases[#cases + 1] = { id = "wx.onMemoryWarning", label = "onMemoryWarning", auto
         local args = (config.wechat_api_arguments or {})["onMemoryWarning"]
         if args == nil then args = {  } end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onMemoryWarning"]
-        if previous then
-            wx.off_memory_warning(owner, previous)
-            owner.wechat_subscriptions["onMemoryWarning"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onMemoryWarning"] then
+            return stop_event(owner, "onMemoryWarning", wx.off_memory_warning, done)
         end
         local id, err = wx.on_memory_warning(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onMemoryWarning"] = nil end
@@ -1048,11 +1014,8 @@ cases[#cases + 1] = { id = "wx.onMouseDown", label = "onMouseDown", auto = false
         local args = (config.wechat_api_arguments or {})["onMouseDown"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onMouseDown"]
-        if previous then
-            wx.off_mouse_down(owner, previous)
-            owner.wechat_subscriptions["onMouseDown"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onMouseDown"] then
+            return stop_event(owner, "onMouseDown", wx.off_mouse_down, done)
         end
         local id, err = wx.on_mouse_down(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onMouseDown"] = nil end
@@ -1069,11 +1032,8 @@ cases[#cases + 1] = { id = "wx.onMouseMove", label = "onMouseMove", auto = false
         local args = (config.wechat_api_arguments or {})["onMouseMove"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onMouseMove"]
-        if previous then
-            wx.off_mouse_move(owner, previous)
-            owner.wechat_subscriptions["onMouseMove"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onMouseMove"] then
+            return stop_event(owner, "onMouseMove", wx.off_mouse_move, done)
         end
         local id, err = wx.on_mouse_move(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onMouseMove"] = nil end
@@ -1090,11 +1050,8 @@ cases[#cases + 1] = { id = "wx.onMouseUp", label = "onMouseUp", auto = false, fi
         local args = (config.wechat_api_arguments or {})["onMouseUp"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onMouseUp"]
-        if previous then
-            wx.off_mouse_up(owner, previous)
-            owner.wechat_subscriptions["onMouseUp"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onMouseUp"] then
+            return stop_event(owner, "onMouseUp", wx.off_mouse_up, done)
         end
         local id, err = wx.on_mouse_up(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onMouseUp"] = nil end
@@ -1111,11 +1068,8 @@ cases[#cases + 1] = { id = "wx.onNetworkStatusChange", label = "onNetworkStatusC
         local args = (config.wechat_api_arguments or {})["onNetworkStatusChange"]
         if args == nil then args = {  } end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onNetworkStatusChange"]
-        if previous then
-            wx.off_network_status_change(owner, previous)
-            owner.wechat_subscriptions["onNetworkStatusChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onNetworkStatusChange"] then
+            return stop_event(owner, "onNetworkStatusChange", wx.off_network_status_change, done)
         end
         local id, err = wx.on_network_status_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onNetworkStatusChange"] = nil end
@@ -1132,11 +1086,8 @@ cases[#cases + 1] = { id = "wx.onNetworkWeakChange", label = "onNetworkWeakChang
         local args = (config.wechat_api_arguments or {})["onNetworkWeakChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onNetworkWeakChange"]
-        if previous then
-            wx.off_network_weak_change(owner, previous)
-            owner.wechat_subscriptions["onNetworkWeakChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onNetworkWeakChange"] then
+            return stop_event(owner, "onNetworkWeakChange", wx.off_network_weak_change, done)
         end
         local id, err = wx.on_network_weak_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onNetworkWeakChange"] = nil end
@@ -1153,11 +1104,8 @@ cases[#cases + 1] = { id = "wx.onScreenRecordingStateChanged", label = "onScreen
         local args = (config.wechat_api_arguments or {})["onScreenRecordingStateChanged"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onScreenRecordingStateChanged"]
-        if previous then
-            wx.off_screen_recording_state_changed(owner, previous)
-            owner.wechat_subscriptions["onScreenRecordingStateChanged"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onScreenRecordingStateChanged"] then
+            return stop_event(owner, "onScreenRecordingStateChanged", wx.off_screen_recording_state_changed, done)
         end
         local id, err = wx.on_screen_recording_state_changed(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onScreenRecordingStateChanged"] = nil end
@@ -1174,11 +1122,8 @@ cases[#cases + 1] = { id = "wx.onShareMessageToFriend", label = "onShareMessageT
         local args = (config.wechat_api_arguments or {})["onShareMessageToFriend"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onShareMessageToFriend"]
-        if previous then
-            wx.off_share_message_to_friend(owner, previous)
-            owner.wechat_subscriptions["onShareMessageToFriend"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onShareMessageToFriend"] then
+            return stop_event(owner, "onShareMessageToFriend", wx.off_share_message_to_friend, done)
         end
         local id, err = wx.on_share_message_to_friend(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onShareMessageToFriend"] = nil end
@@ -1195,11 +1140,8 @@ cases[#cases + 1] = { id = "wx.onUnhandledRejection", label = "onUnhandledReject
         local args = (config.wechat_api_arguments or {})["onUnhandledRejection"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onUnhandledRejection"]
-        if previous then
-            wx.off_unhandled_rejection(owner, previous)
-            owner.wechat_subscriptions["onUnhandledRejection"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onUnhandledRejection"] then
+            return stop_event(owner, "onUnhandledRejection", wx.off_unhandled_rejection, done)
         end
         local id, err = wx.on_unhandled_rejection(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onUnhandledRejection"] = nil end
@@ -1216,11 +1158,8 @@ cases[#cases + 1] = { id = "wx.onVoIPChatInterrupted", label = "onVoIPChatInterr
         local args = (config.wechat_api_arguments or {})["onVoIPChatInterrupted"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onVoIPChatInterrupted"]
-        if previous then
-            wx.off_vo_ip_chat_interrupted(owner, previous)
-            owner.wechat_subscriptions["onVoIPChatInterrupted"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onVoIPChatInterrupted"] then
+            return stop_event(owner, "onVoIPChatInterrupted", wx.off_vo_ip_chat_interrupted, done)
         end
         local id, err = wx.on_vo_ip_chat_interrupted(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onVoIPChatInterrupted"] = nil end
@@ -1237,11 +1176,8 @@ cases[#cases + 1] = { id = "wx.onVoIPChatMembersChanged", label = "onVoIPChatMem
         local args = (config.wechat_api_arguments or {})["onVoIPChatMembersChanged"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onVoIPChatMembersChanged"]
-        if previous then
-            wx.off_vo_ip_chat_members_changed(owner, previous)
-            owner.wechat_subscriptions["onVoIPChatMembersChanged"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onVoIPChatMembersChanged"] then
+            return stop_event(owner, "onVoIPChatMembersChanged", wx.off_vo_ip_chat_members_changed, done)
         end
         local id, err = wx.on_vo_ip_chat_members_changed(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onVoIPChatMembersChanged"] = nil end
@@ -1258,11 +1194,8 @@ cases[#cases + 1] = { id = "wx.onVoIPChatSpeakersChanged", label = "onVoIPChatSp
         local args = (config.wechat_api_arguments or {})["onVoIPChatSpeakersChanged"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onVoIPChatSpeakersChanged"]
-        if previous then
-            wx.off_vo_ip_chat_speakers_changed(owner, previous)
-            owner.wechat_subscriptions["onVoIPChatSpeakersChanged"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onVoIPChatSpeakersChanged"] then
+            return stop_event(owner, "onVoIPChatSpeakersChanged", wx.off_vo_ip_chat_speakers_changed, done)
         end
         local id, err = wx.on_vo_ip_chat_speakers_changed(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onVoIPChatSpeakersChanged"] = nil end
@@ -1279,11 +1212,8 @@ cases[#cases + 1] = { id = "wx.onWheel", label = "onWheel", auto = false, fixtur
         local args = (config.wechat_api_arguments or {})["onWheel"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onWheel"]
-        if previous then
-            wx.off_wheel(owner, previous)
-            owner.wechat_subscriptions["onWheel"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onWheel"] then
+            return stop_event(owner, "onWheel", wx.off_wheel, done)
         end
         local id, err = wx.on_wheel(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onWheel"] = nil end
@@ -1300,11 +1230,8 @@ cases[#cases + 1] = { id = "wx.onWindowStateChange", label = "onWindowStateChang
         local args = (config.wechat_api_arguments or {})["onWindowStateChange"]
         if args == nil then return done("skip", "configure wechat_api_arguments before this manual test") end
         owner.wechat_subscriptions = owner.wechat_subscriptions or {}
-        local previous = owner.wechat_subscriptions["onWindowStateChange"]
-        if previous then
-            wx.off_window_state_change(owner, previous)
-            owner.wechat_subscriptions["onWindowStateChange"] = nil
-            return done("pass", "stopped")
+        if owner.wechat_subscriptions["onWindowStateChange"] then
+            return stop_event(owner, "onWindowStateChange", wx.off_window_state_change, done)
         end
         local id, err = wx.on_window_state_change(owner, function(_, _, issue)
             if issue then owner.wechat_subscriptions["onWindowStateChange"] = nil end

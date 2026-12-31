@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import test from "node:test";
 
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
+import { collectWechatApi } from "../scripts/generate_wechat_api.mjs";
+import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { findLua } from "../scripts/lib/lua_tools.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { exportBundle } from "../src/exporter/exporter.mjs";
@@ -65,6 +67,72 @@ function assertAllPassed(results, minimum) {
   assert.deepEqual(failed, []);
   assert.ok(results.length >= minimum, `expected at least ${minimum} checks, ran ${results.length}`);
 }
+
+// Exercise routing for every declaration. Handwritten cases below check real field names and projections.
+function sampleValue(type) {
+  if (typeof type === "string") return { string: "sample", number: 1, boolean: false }[type];
+  if (Object.hasOwn(type, "literal")) return type.literal;
+  if (type.union) return sampleValue(type.union[0]);
+  if (type.array) return [sampleValue(type.array)];
+  return Object.fromEntries(Object.entries(type.fields).filter(([, field]) => !field.optional)
+    .map(([key, field]) => [key, sampleValue(field.type)]));
+}
+
+test("Simulated: every WeChat example handles success, rejection and paired event removal", { skip }, async (t) => {
+  const { entries } = collectWechatApi();
+  const api = {}, inputs = {}, calls = [], removed = [];
+  const listeners = new Map();
+  let reject = false, loseStop = false;
+  for (const entry of entries) {
+    const { name, op, off } = entry;
+    inputs[name] = sampleValue(entry.args);
+    api[name] = (options) => {
+      calls.push(name);
+      if (off) listeners.set(name, options);
+      if (reject) {
+        if (entry.form === "options") return options.fail({});
+        throw new Error("simulated host failure");
+      }
+      const data = sampleValue(entry.result);
+      if (op === "query") return data;
+      if (op === "command") return;
+      if (entry.form === "options") options.success(data);
+      else options(data);
+    };
+    if (off) api[off] = (listener) => {
+      if (listeners.get(name) === listener) {
+        removed.push(off);
+        listeners.delete(name);
+      }
+    };
+  }
+  const methods = new Map();
+  runtimeRealm(t, "wechat").require("js/wechat.js").registerWechat(methods, { api, platform: "wechat" });
+  const bridge = createTransport(methods);
+  t.after(() => bridge.close());
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_wechat_cases.lua",
+    answer(text) {
+      const reply = bridge.run(text);
+      if (!loseStop || JSON.parse(text).op !== "stop") return reply;
+      loseStop = false;
+      return JSON.stringify({ ok: false, error: { code: "HOST_ERROR", message: "stop failed" } });
+    },
+    env: { WX_CASE_ARGS: JSON.stringify(inputs) },
+    onSignal(signal) {
+      if (signal === -2) loseStop = true;
+      else reject = true;
+    },
+  });
+  const names = entries.map((entry) => entry.name);
+  const offs = entries.map((entry) => entry.off).filter(Boolean);
+  assertAllPassed(results, names.length * 2 + offs.length * 3 + 2);
+  const withStopFailure = (keys, repeated) => keys.flatMap((key) => key === repeated ? [key, key] : [key]);
+  assert.deepEqual(calls, [...withStopFailure(names, "onMemoryWarning"), ...names]);
+  assert.deepEqual(removed, [...withStopFailure(offs, "offMemoryWarning"), ...offs]);
+  assert.equal(listeners.size, 0);
+  t.diagnostic(names.length + " WeChat services, " + offs.length + " paired removals");
+});
 
 test("generated WeChat Lua entrypoints preserve native contracts and platform isolation", { skip }, async (t) => {
   for (const platform of ["wechat", "douyin", "tiktok"]) {
@@ -388,13 +456,13 @@ test("unified example exercises advertised host operations including live object
   const session = await host.require("game.js").default;
   const engine = host.gameGlobal.__sessionFixture;
   const methods = new Set();
-  const called = new Set();
+  const accepted = new Set();
   const { results } = await runLua({
     mode: "bridge", scenario: "scenario_example.lua",
     answer(text) {
       const reply = engine.luaRun(text);
       const { method } = JSON.parse(text);
-      if (method) called.add(method);
+      if (method && JSON.parse(reply).ok) accepted.add(method);
       if (method === "runtime.info" || (method && method.endsWith(".create"))) {
         let offset = 0;
         while (offset !== false) {
@@ -402,7 +470,6 @@ test("unified example exercises advertised host operations including live object
           for (const name of info.data.names) methods.add(name);
           offset = info.data.nextOffset;
         }
-        called.add("runtime.capabilities");
       }
       return reply;
     },
@@ -415,14 +482,14 @@ test("unified example exercises advertised host operations including live object
   assert.ok(session.diagnostics.sdkObjects.peak > 0);
   assert.ok(session.diagnostics.transport.polls > 0);
   const { methods: handles } = readLuaApi();
-  const actions = new Set([...called].filter((name) => /^(audio|club|ads)\./.test(name) && !name.startsWith("ads.rewarded."))
+  const actions = new Set([...accepted].filter((name) => /^(audio|club|ads)\./.test(name) && !name.startsWith("ads.rewarded."))
     .map((name) => name.split(".").at(-1)));
   for (const { name } of handles) {
     assert.ok(actions.has(name === "destroy" ? "release" : name), "Missing example object action " + name);
   }
-  t.diagnostic(methods.size + " simulated capabilities, " + handles.length + " public object methods");
+  t.diagnostic(accepted.size + " accepted services, one rejected order, " + handles.length + " object methods");
   assert.ok(methods.size > 70);
-  assert.deepEqual([...methods].filter((method) => !called.has(method)), []);
+  assert.deepEqual([...methods].filter((method) => !accepted.has(method)), ["payment.request"]);
 });
 
 test("async destruction completes independently of its observers and scene lifetime", { skip }, async (t) => {
