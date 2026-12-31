@@ -85,13 +85,14 @@ end
 
 --- Create a WeChat Game Club page manager. Pass the openlink when loading the page.
 function M.create_club_page(self, options)
-    return objects.create(self, "club.page", options or {})
+    if options == nil then options = {} end
+    return objects.create(self, "club.page", options)
 end
 
 --- Call from final to stop this component's delivery and release its resources.
 function M.detach(self)
-    objects.detach(self.__minigame_instance)
-    delivery.detach(self)
+    local owner = delivery.detach(self)
+    if owner then objects.detach(owner) end
 end
 
 --- Forward from the receiving component's on_message. Returns true for SDK messages, including expired tickets.

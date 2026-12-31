@@ -21,6 +21,10 @@ function M.owner(self)
     return self.__minigame_instance
 end
 
+function M.owns(self, owner, url)
+    return self.__minigame_instance == owner and msg.url() == url
+end
+
 local function reserve_callback(self, op, callback, method)
     if type(callback) ~= "function" then return nil, sdk_error("INVALID_ARGUMENT") end
     if next_id >= transport.MAX_ID then return nil, sdk_error("BUSY") end
@@ -81,7 +85,7 @@ function M.stop(self, id, expected_method)
     if type(id) ~= "number" or id < 1 or id % 1 ~= 0 then return false, sdk_error("INVALID_ARGUMENT") end
     local entry = pending[id]
     if not entry then return true end
-    if entry.owner ~= self.__minigame_instance then return false, sdk_error("FORBIDDEN") end
+    if not M.owns(self, entry.owner, entry.url) then return false, sdk_error("FORBIDDEN") end
     if expected_method and (entry.op ~= "subscribe" or entry.method ~= expected_method) then
         return false, sdk_error("UNSUPPORTED")
     end
@@ -135,11 +139,14 @@ function M.unload_content(self, name)
 end
 
 function M.detach(self)
-    for id, entry in pairs(pending) do
-        if entry.owner == self.__minigame_instance then stop_delivery(id) end
-    end
-    content.detach(self.__minigame_instance)
+    local owner = self.__minigame_instance
+    if not owner then return end
     self.__minigame_instance = nil
+    for id, entry in pairs(pending) do
+        if entry.owner == owner then stop_delivery(id) end
+    end
+    content.detach(owner)
+    return owner
 end
 
 local function post_component_ticket(entry, item, size)
@@ -169,7 +176,7 @@ function M.on_message(self, message_id, message, sender)
     if not record or sender ~= pump then return true end
     local item = record.item
     local entry = pending[item.id]
-    if not entry or entry.owner ~= self.__minigame_instance or entry.url ~= msg.url() then return true end
+    if not entry or not M.owns(self, entry.owner, entry.url) then return true end
     discard_ticket(message.ticket)
     if item.kind ~= "event" then pending[item.id] = nil end
     if entry.on_finish then entry.on_finish(item.id, item.error, false) end

@@ -2,12 +2,17 @@ local transport = require "minigame.internal.transport"
 local delivery = require "minigame.internal.delivery"
 local M = {}
 local resources, next_ref = {}, 0
+-- Game scripts may add fields to a handle. Keep native identity private, even for a release retry.
+-- The registry owns active resources until detach. Its values never retain their Lua handles.
+local states = setmetatable({}, { __mode = "k" })
 local sdk_error = transport.error
 local command = transport.command
 
-local function resource_error(object, owner)
-    if owner.__minigame_instance ~= object.owner or msg.url() ~= object.url then return sdk_error("FORBIDDEN") end
-    if object.releasing or resources[object.ref] ~= object then return sdk_error("RELEASED") end
+local function active_resource(handle, owner)
+    local object = states[handle]
+    if not object or not delivery.owns(owner, object.owner, object.url) then return nil, sdk_error("FORBIDDEN") end
+    if object.releasing or resources[object.ref] ~= object then return nil, sdk_error("RELEASED") end
+    return object
 end
 
 local function release_resource(object, owner, callback)
@@ -39,21 +44,21 @@ local function release_resource(object, owner, callback)
     return ok ~= nil and ok ~= false, err
 end
 
-local function query_resource(object, owner, action)
-    local issue = resource_error(object, owner)
+local function query_resource(handle, owner, action)
+    local object, issue = active_resource(handle, owner)
     if issue then return nil, issue end
     return transport.query(object.name .. "." .. action, { ref = object.ref })
 end
 
-local function command_resource(object, owner, action, args)
-    local err = resource_error(object, owner)
+local function command_resource(handle, owner, action, args)
+    local object, err = active_resource(handle, owner)
     if err then return false, err end
     args.ref = object.ref
     return command(object.name .. "." .. action, args)
 end
 
-local function start_resource_call(object, owner, op, action, args, callback)
-    local issue = resource_error(object, owner)
+local function start_resource_call(handle, owner, op, action, args, callback)
+    local object, issue = active_resource(handle, owner)
     if issue then return nil, issue end
     args.ref = object.ref
     return delivery.start(owner, op, object.name .. "." .. action, args, callback, object)
@@ -66,11 +71,13 @@ local Shared = {}
 -- Detaching stops notifications only. An unobserved rejection gets one cleanup retry.
 function Shared:destroy(owner, callback)
     if callback ~= nil and type(callback) ~= "function" then return false, sdk_error("INVALID_ARGUMENT") end
-    if self.owner ~= owner.__minigame_instance or self.url ~= msg.url() then
-        if not resources[self.ref] and not callback then return true end
+    local object = states[self]
+    if not object then return false, sdk_error("FORBIDDEN") end
+    if not delivery.owns(owner, object.owner, object.url) then
+        if not resources[object.ref] and not callback then return true end
         return false, sdk_error("FORBIDDEN")
     end
-    return release_resource(self, owner, callback)
+    return release_resource(object, owner, callback)
 end
 
 --- Show an ad or a Game Club page and return a request id.
@@ -253,9 +260,9 @@ function M.create(self, name, options)
     if type(options) ~= "table" or options.ref ~= nil then return nil, sdk_error("INVALID_ARGUMENT") end
     if next_ref >= transport.MAX_ID then return nil, sdk_error("BUSY") end
     next_ref = next_ref + 1
-    local object = setmetatable({
+    local object = {
         owner = delivery.owner(self), url = msg.url(), name = name, ref = next_ref,
-    }, handles[name])
+    }
     local args = { ref = object.ref }
     for key, value in pairs(options) do args[key] = value end
     resources[object.ref] = object
@@ -265,7 +272,9 @@ function M.create(self, name, options)
         if err.code == "OUTCOME_UNKNOWN" then command(name .. ".release", { ref = object.ref }) end
         return nil, err
     end
-    return object
+    local handle = setmetatable({}, handles[name])
+    states[handle] = object
+    return handle
 end
 
 function M.detach(owner)
