@@ -194,5 +194,26 @@ return function()
     local stopped_calls = calls
     frame(0.001)
     check_equal("stop before a wake avoids an empty poll", calls, stopped_calls)
+    id = assert(sdk.subscribe(owner, "test.stream", {}, receive))
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    assert(sdk.stop(owner, id))
+    assert(sdk.request(owner, "test.once", {}, receive))
+    local replacement_calls = calls
+    frame(0.001)
+    check_equal("a new request does not inherit a cancelled subscription wake", calls, replacement_calls)
+    frame(0.1)
+    check_equal("the replacement request keeps the normal deadline", calls, replacement_calls + 1)
+
+    id = assert(sdk.subscribe(owner, "test.stream", {}, receive))
+    sleep(-2)
+    frame(0.1)
+    assert(sdk.stop(owner, id))
+    assert(sdk.request(owner, "test.once", {}, receive))
+    local drain_calls = calls
+    frame(0.001)
+    check_equal("a cancelled backlog does not accelerate a later request", calls, drain_calls)
+    frame(0.1)
+    check_equal("the new request is delivered once", calls, drain_calls + 1)
+    check_equal("the old backlog is gone", events[#events], "result")
     check_equal("the pump never samples socket.gettime or os.clock", clock_reads, 0)
 end

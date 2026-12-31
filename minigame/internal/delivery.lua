@@ -12,7 +12,7 @@ local DELIVERY_ITEMS, DELIVERY_BYTES, DELIVERY_SECONDS = 64, 65536, 5
 local next_id, next_ticket = 0, 0
 local ticket_count, ticket_bytes = 0, 0
 local pump_time = 0
-local next_poll_time, poll_next_frame
+local next_poll_time, wake_through_id
 local message_name = hash("minigame_ready")
 local sdk_error = transport.error
 
@@ -219,12 +219,12 @@ end
 function M.attach()
     assert(not pump, "Duplicate minigame pump")
     pump = msg.url()
-    next_poll_time, poll_next_frame = pump_time, false
+    next_poll_time, wake_through_id = pump_time, 0
 end
 
--- Focus may arrive before the engine runs another update. Never poll in the listener.
+-- IDs increase across stops. A request created after focus gain keeps its original deadline.
 function M.wake()
-    if pump and next(pending) then poll_next_frame = true end
+    if pump then wake_through_id = next_id end
 end
 
 function M.update(dt)
@@ -241,22 +241,18 @@ function M.update(dt)
     content.update(pump_time, request_archive_stage, post_mount_result)
     if ticket_count > DELIVERY_ITEMS - transport.BATCH_ITEMS or ticket_bytes > DELIVERY_BYTES - transport.BATCH_BYTES then return end
 
-    local active = false
-    for _, entry in pairs(pending) do
-        if not entry.terminal_queued and not entry.content then
-            active = true
+    local due = pump_time + POLL_TIME_TOLERANCE >= next_poll_time
+    if not due and wake_through_id == 0 then return end
+    local should_poll = false
+    for id, entry in pairs(pending) do
+        if (due or id <= wake_through_id) and not entry.terminal_queued and not entry.content then
+            should_poll = true
             break
         end
     end
-
-    if not active then
-        poll_next_frame = false
-        return
-    end
-
-    if not poll_next_frame and pump_time + POLL_TIME_TOLERANCE < next_poll_time then return end
+    wake_through_id = 0
+    if not should_poll then return end
     next_poll_time = pump_time + POLL_INTERVAL
-    poll_next_frame = false
 
     local items, sizes, full = transport.poll(next_id)
     if not items or not matches_pending(items) then
@@ -272,7 +268,7 @@ function M.update(dt)
         return
     end
 
-    poll_next_frame = full
+    if full then wake_through_id = next_id end
     for i, item in ipairs(items) do route_bridge_item(item, sizes[i]) end
 end
 
