@@ -216,23 +216,38 @@ export function verifyExample({ summary, frames, log }) {
       !once("[apitest] done ") || /\[apitest\] (fail|skip|info) /.test(log)) {
     throw new Error("WeChat example did not finish all automatic checks");
   }
+  // A missing case shrinks both the planned and completed counts. Check the release checklist independently.
   const evidence = {
+    "runtime.capabilities": /^[1-9]\d* services$/,
+    "runtime.info": /^(main|engine-subpackage) \/ [1-9]\d* services$/,
     delivery: /^OK \/ (CHECKED|HOST_ERROR) \+ OK \/ (CHECKED|HOST_ERROR)$/,
+    subscribe: /^stop accepted$/,
+    unknown: /^UNSUPPORTED$/,
+    log: /^sent$/,
+    first_playable: /^idempotent$/,
     save: /^SAVE [1-9]\d*$/,
+    kv: /^typed values \+ remove$/,
     health: /^(fs|storage) (missing|ok)\/ok$/,
+    "package.list": /^(extras, next|next, extras)$/,
+    "package.status": /^(active|downloaded|not loaded)$/,
+    "package.prefetch": /^completed$/,
     "package.load": /^active$/,
     subpackage_read: /^declared text verified$/,
     load_content: /^LEVEL 2 \/ ZIP OK$/,
     unload_content: /^RELEASE OK$/,
+    "lifecycle.current": /^version \d+$/,
+    window: /^[1-9]\d* x [1-9]\d*$/,
     audio: /^gain 0 \+ destroy completed$/,
+    "club.page": /^created and released$/,
   };
+  for (const name of ["getAppBaseInfo", "getBatteryInfoSync", "getDeviceInfo", "getSystemSetting",
+    "getWindowInfo", "getBatteryInfo", "getNetworkType"]) {
+    evidence["wx." + name] = /^response checked$/;
+  }
   for (const [id, expected] of Object.entries(evidence)) {
     if (!expected.test(details.get(id))) throw new Error("Missing example evidence for " + id);
   }
-  const reads = [...details].filter(([id]) => id.startsWith("wx."));
-  if (!reads.length || reads.some(([, result]) => result !== "response checked")) {
-    throw new Error("Missing WeChat response evidence");
-  }
+  if (details.size !== Object.keys(evidence).length) throw new Error("Unexpected automatic example case");
   const staged = log.indexOf('"stage":"content_archive_staged"');
   const loaded = log.indexOf("[apitest] pass load_content ");
   const released = log.indexOf('"stage":"content_archive_released"');
