@@ -86,7 +86,7 @@ Pass the creating self to object methods. Support depends on resource type and h
 
 ### `object:destroy(owner, callback)`
 
-Returns accepted, err. BUSY leaves the object usable. Acceptance stops its actions and events. Optional callback(owner, data, err) reports completion. Retry an explicit failure on this handle. Detaching stops notifications only. An unobserved rejection gets one cleanup retry.
+Returns accepted, err. BUSY preserves the prior state. Acceptance ends object actions and events. JS owns native cleanup until it settles. Repeated calls share pending work. No polling is needed. Optional callback(owner, data, err) reports the final result. Retry HOST_ERROR on the same handle. detach cancels notification only. An unobserved Promise rejection gets one cleanup retry. OUTCOME_UNKNOWN disables the handle for normal use. Never replay an uncertain destroy automatically.
 
 ### `object:show(owner, callback)`
 

@@ -238,6 +238,12 @@ test("the API reference is generated from the Lua module and is current", () => 
   const names = api.groups.flatMap((group) => group.functions.map((record) => record.name));
   assert.deepEqual(Object.keys(zh.functions).sort(), [...names].sort(), "scripts/lib/api_zh.json: one description per function");
   assert.deepEqual(Object.keys(zh.methods).sort(), api.methods.map((record) => record.key).sort());
+  for (const language of ["en", "zh"]) {
+    const destroy = renderApi(language).split("object:destroy(owner, callback)")[1]?.split("###")[0];
+    for (const term of ["accepted", "callback(owner, data, err)", "BUSY", "HOST_ERROR", "OUTCOME_UNKNOWN", "detach", "Promise"]) {
+      assert.ok(destroy?.includes(term), language + " destroy contract missing " + term);
+    }
+  }
   for (const group of api.groups) assert.ok(zh.groups[group.title], `scripts/lib/api_zh.json: no translation for the group "${group.title}"`);
   for (const record of [...api.groups.flatMap((group) => group.functions), ...api.methods]) {
     assert.ok(record.description.length > 0, `${record.signature} has no doc comment`);

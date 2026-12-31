@@ -86,7 +86,7 @@ local sdk = require "minigame.sdk"
 
 ### `object:destroy(owner, callback)`
 
-返回 accepted、err。BUSY 拒绝时保留原状态，受理后停止对象操作和事件。可选 callback(owner, data, err) 报告最终结果，明确失败后可用原句柄重试。detach 只取消通知。无人接收通知时，框架对明确拒绝的异步销毁补一次清理。
+返回 accepted、err。BUSY 保留原状态。受理后立即停止对象操作和事件，原生释放由 JS 跟进到完成。重复调用共享在途任务，无需轮询。可选 callback(owner, data, err) 报告最终结果。收到 HOST_ERROR 可用原句柄显式重试。detach 只取消通知。无人接收时，框架仅对 Promise 明确拒绝补一次清理。OUTCOME_UNKNOWN 会禁用句柄的普通操作，不可自动重放结果不明的销毁。
 
 ### `object:show(owner, callback)`
 
