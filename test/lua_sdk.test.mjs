@@ -100,6 +100,34 @@ test("generated WeChat Lua entrypoints preserve native contracts and platform is
   }
 });
 
+test("Lua handles expose only their own methods and preserve native call forms", { skip }, async (t) => {
+  for (const platform of ["wechat", "douyin"]) {
+    const ws = makeWorkspace(t);
+    const loads = [];
+    let released = 0;
+    const host = await ws.run(platform, { hostOptions: { extendApi(api) {
+      for (const factory of ["createInnerAudioContext", "createBannerAd", "createCustomAd", "createInterstitialAd",
+        "createGameClubButton", "createPageManager", "createSplashAd"]) {
+        api[factory] = () => ({
+          destroy() { released++; },
+          show() {},
+          hide() {},
+          load(options) { loads.push([factory, options && { ...options }]); },
+        });
+      }
+    } } });
+    const { results } = await runLua({
+      mode: "bridge", scenario: "scenario_object_types.lua",
+      answer: code => host.gameGlobal.__sessionFixture.luaRun(code),
+    });
+    assertAllPassed(results, platform === "wechat" ? 150 : 25);
+    assert.deepEqual(loads, platform === "wechat"
+      ? [["createInterstitialAd", undefined], ["createPageManager", { openlink: "club-link" }]]
+      : [["createSplashAd", undefined]]);
+    assert.equal(released, platform === "wechat" ? 6 : 1);
+  }
+});
+
 test("ABI 2 polls on a shared deadline and drains saturated batches on the next frame", { skip }, async () => {
   let emit;
   const bridge = createTransport(new Map([

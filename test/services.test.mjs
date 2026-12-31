@@ -285,10 +285,13 @@ test("services: payment failure or cancellation cannot retry an order, success r
   }
 });
 
-test("candidate Lua methods remain discoverable by the repository documentation reader", () => {
+test("Lua reference distinguishes synchronous and asynchronous handle signatures", () => {
   const api = readLuaApi("minigame/sdk.lua");
-  assert.ok(api.count >= 14);
-  assert.ok(api.methods.length >= 18);
+  const signatures = api.methods.filter(({ name }) => ["show", "hide", "load"].includes(name));
+  assert.deepEqual(signatures.map(({ signature }) => signature).sort(), [
+    "club_button:show(owner)", "club_page:load(owner, openlink, callback)", "custom_ad:hide(owner, callback)",
+    "object:hide(owner)", "object:load(owner, callback)", "object:show(owner, callback)",
+  ]);
 });
 
 test("services: platform UI, system and club calls only use declared arguments", async (t) => {
