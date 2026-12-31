@@ -410,10 +410,7 @@ end
 
 --- wx.offAccelerometerChange; stop the owned id returned by wx.onAccelerometerChange.
 function M.off_accelerometer_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onAccelerometerChange")
 end
 
 --- wx.onBLEConnectionStateChange; generated; wx.onBLEConnectionStateChange.
@@ -423,10 +420,7 @@ end
 
 --- wx.offBLEConnectionStateChange; stop the owned id returned by wx.onBLEConnectionStateChange.
 function M.off_ble_connection_state_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onBLEConnectionStateChange")
 end
 
 --- wx.onBLEMTUChange; generated; wx.onBLEMTUChange.
@@ -436,10 +430,7 @@ end
 
 --- wx.offBLEMTUChange; stop the owned id returned by wx.onBLEMTUChange.
 function M.off_blemtu_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onBLEMTUChange")
 end
 
 --- wx.onBLEPeripheralConnectionStateChanged; generated; wx.onBLEPeripheralConnectionStateChanged.
@@ -449,10 +440,7 @@ end
 
 --- wx.offBLEPeripheralConnectionStateChanged; stop the owned id returned by wx.onBLEPeripheralConnectionStateChanged.
 function M.off_ble_peripheral_connection_state_changed(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onBLEPeripheralConnectionStateChanged")
 end
 
 --- wx.onCompassChange; generated; wx.onCompassChange.
@@ -462,10 +450,7 @@ end
 
 --- wx.offCompassChange; stop the owned id returned by wx.onCompassChange.
 function M.off_compass_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onCompassChange")
 end
 
 --- wx.onDeviceMotionChange; generated; wx.onDeviceMotionChange.
@@ -475,10 +460,7 @@ end
 
 --- wx.offDeviceMotionChange; stop the owned id returned by wx.onDeviceMotionChange.
 function M.off_device_motion_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onDeviceMotionChange")
 end
 
 --- wx.onDeviceOrientationChange; generated; wx.onDeviceOrientationChange.
@@ -488,10 +470,7 @@ end
 
 --- wx.offDeviceOrientationChange; stop the owned id returned by wx.onDeviceOrientationChange.
 function M.off_device_orientation_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onDeviceOrientationChange")
 end
 
 --- wx.onDirectAdStatusChange; generated; wx.onDirectAdStatusChange.
@@ -501,10 +480,7 @@ end
 
 --- wx.offDirectAdStatusChange; stop the owned id returned by wx.onDirectAdStatusChange.
 function M.off_direct_ad_status_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onDirectAdStatusChange")
 end
 
 --- wx.onError; generated; wx.onError.
@@ -514,10 +490,7 @@ end
 
 --- wx.offError; stop the owned id returned by wx.onError.
 function M.off_error(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onError")
 end
 
 --- wx.onFoldStateChange; generated; wx.onFoldStateChange.
@@ -527,10 +500,7 @@ end
 
 --- wx.offFoldStateChange; stop the owned id returned by wx.onFoldStateChange.
 function M.off_fold_state_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onFoldStateChange")
 end
 
 --- wx.onGyroscopeChange; generated; wx.onGyroscopeChange.
@@ -540,10 +510,7 @@ end
 
 --- wx.offGyroscopeChange; stop the owned id returned by wx.onGyroscopeChange.
 function M.off_gyroscope_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onGyroscopeChange")
 end
 
 --- wx.onKeyDown; generated; wx.onKeyDown.
@@ -553,10 +520,7 @@ end
 
 --- wx.offKeyDown; stop the owned id returned by wx.onKeyDown.
 function M.off_key_down(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onKeyDown")
 end
 
 --- wx.onKeyUp; generated; wx.onKeyUp.
@@ -566,10 +530,7 @@ end
 
 --- wx.offKeyUp; stop the owned id returned by wx.onKeyUp.
 function M.off_key_up(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onKeyUp")
 end
 
 --- wx.onKeyboardHeightChange; generated; wx.onKeyboardHeightChange.
@@ -579,10 +540,7 @@ end
 
 --- wx.offKeyboardHeightChange; stop the owned id returned by wx.onKeyboardHeightChange.
 function M.off_keyboard_height_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onKeyboardHeightChange")
 end
 
 --- wx.onMemoryWarning; generated; wx.onMemoryWarning.
@@ -592,10 +550,7 @@ end
 
 --- wx.offMemoryWarning; stop the owned id returned by wx.onMemoryWarning.
 function M.off_memory_warning(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onMemoryWarning")
 end
 
 --- wx.onMouseDown; generated; wx.onMouseDown.
@@ -605,10 +560,7 @@ end
 
 --- wx.offMouseDown; stop the owned id returned by wx.onMouseDown.
 function M.off_mouse_down(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onMouseDown")
 end
 
 --- wx.onMouseMove; generated; wx.onMouseMove.
@@ -618,10 +570,7 @@ end
 
 --- wx.offMouseMove; stop the owned id returned by wx.onMouseMove.
 function M.off_mouse_move(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onMouseMove")
 end
 
 --- wx.onMouseUp; generated; wx.onMouseUp.
@@ -631,10 +580,7 @@ end
 
 --- wx.offMouseUp; stop the owned id returned by wx.onMouseUp.
 function M.off_mouse_up(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onMouseUp")
 end
 
 --- wx.onNetworkStatusChange; generated; wx.onNetworkStatusChange.
@@ -644,10 +590,7 @@ end
 
 --- wx.offNetworkStatusChange; stop the owned id returned by wx.onNetworkStatusChange.
 function M.off_network_status_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onNetworkStatusChange")
 end
 
 --- wx.onNetworkWeakChange; generated; wx.onNetworkWeakChange.
@@ -657,10 +600,7 @@ end
 
 --- wx.offNetworkWeakChange; stop the owned id returned by wx.onNetworkWeakChange.
 function M.off_network_weak_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onNetworkWeakChange")
 end
 
 --- wx.onScreenRecordingStateChanged; generated; wx.onScreenRecordingStateChanged.
@@ -670,10 +610,7 @@ end
 
 --- wx.offScreenRecordingStateChanged; stop the owned id returned by wx.onScreenRecordingStateChanged.
 function M.off_screen_recording_state_changed(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onScreenRecordingStateChanged")
 end
 
 --- wx.onShareMessageToFriend; generated; wx.onShareMessageToFriend.
@@ -683,10 +620,7 @@ end
 
 --- wx.offShareMessageToFriend; stop the owned id returned by wx.onShareMessageToFriend.
 function M.off_share_message_to_friend(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onShareMessageToFriend")
 end
 
 --- wx.onUnhandledRejection; generated; wx.onUnhandledRejection.
@@ -696,10 +630,7 @@ end
 
 --- wx.offUnhandledRejection; stop the owned id returned by wx.onUnhandledRejection.
 function M.off_unhandled_rejection(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onUnhandledRejection")
 end
 
 --- wx.onVoIPChatInterrupted; generated; wx.onVoIPChatInterrupted.
@@ -709,10 +640,7 @@ end
 
 --- wx.offVoIPChatInterrupted; stop the owned id returned by wx.onVoIPChatInterrupted.
 function M.off_vo_ip_chat_interrupted(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onVoIPChatInterrupted")
 end
 
 --- wx.onVoIPChatMembersChanged; generated; wx.onVoIPChatMembersChanged.
@@ -722,10 +650,7 @@ end
 
 --- wx.offVoIPChatMembersChanged; stop the owned id returned by wx.onVoIPChatMembersChanged.
 function M.off_vo_ip_chat_members_changed(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onVoIPChatMembersChanged")
 end
 
 --- wx.onVoIPChatSpeakersChanged; generated; wx.onVoIPChatSpeakersChanged.
@@ -735,10 +660,7 @@ end
 
 --- wx.offVoIPChatSpeakersChanged; stop the owned id returned by wx.onVoIPChatSpeakersChanged.
 function M.off_vo_ip_chat_speakers_changed(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onVoIPChatSpeakersChanged")
 end
 
 --- wx.onWheel; generated; wx.onWheel.
@@ -748,10 +670,7 @@ end
 
 --- wx.offWheel; stop the owned id returned by wx.onWheel.
 function M.off_wheel(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onWheel")
 end
 
 --- wx.onWindowStateChange; generated; wx.onWindowStateChange.
@@ -761,10 +680,7 @@ end
 
 --- wx.offWindowStateChange; stop the owned id returned by wx.onWindowStateChange.
 function M.off_window_state_change(self, id)
-    local info, err = sdk.query("runtime.info", {})
-    if err then return false, err end
-    if info.platform ~= "wechat" then return false, { code = "UNSUPPORTED", message = "UNSUPPORTED" } end
-    return sdk.stop(self, id)
+    return sdk._stop_subscription(self, id, "wx.onWindowStateChange")
 end
 
 --- wx.openAppAuthorizeSetting; generated; wx.openAppAuthorizeSetting.

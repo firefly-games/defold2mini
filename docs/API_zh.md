@@ -84,7 +84,7 @@ local sdk = require "minigame.sdk"
 
 ### `object:destroy(owner, callback)`
 
-释放宿主对象并清掉已排队的回调。创建组件可重复调用。
+返回 accepted、err。BUSY 拒绝时保留原状态，受理后停止对象操作和事件。可选 callback(owner, data, err) 报告最终结果，明确失败后可用原句柄重试。detach 只取消通知。无人接收通知时，框架对明确拒绝的异步销毁补一次清理。
 
 ### `object:play(owner)`
 

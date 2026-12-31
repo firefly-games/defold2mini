@@ -16,7 +16,7 @@ function rejectionReason(value) {
 }
 
 // Inputs are strict; outputs copy only declared JSON fields actually supplied by this host version.
-function typed(schema, value, input = false) {
+function typed(schema, value, input = false, resultMethod) {
   if (typeof schema === "number") schema = WECHAT_TYPES[schema];
   if (typeof schema === "string") {
     if (typeof value === schema && (schema !== "number" || Number.isFinite(value))) return value;
@@ -46,11 +46,16 @@ function typed(schema, value, input = false) {
   const result = Object.create(null);
   for (const key of Object.keys(schema.fields)) {
     const field = schema.fields[key];
-    if (!own(value, key) || value[key] === undefined) {
+    let child = own(value, key) ? value[key] : undefined;
+    if (child === undefined) {
       if (input && !field.optional) throw new Error(INVALID);
       continue;
     }
-    result[key] = typed(field.type, value[key], input);
+    // WeChat DevTools 3.18.1 returns a number where the declaration promises a string.
+    if (resultMethod === "getDeviceInfo" && key === "memorySize" && Number.isFinite(child)) {
+      child = String(child);
+    }
+    result[key] = typed(field.type, child, input);
   }
 
   for (const key of Object.keys(value)) {
@@ -77,7 +82,7 @@ export function registerWechat(methods, { platform, api }) {
 
       call(args, send) {
         const project = (value) => typed(entry.result, entry.projection === "rejection"
-          ? { reason: rejectionReason(value && value.reason) } : value);
+          ? { reason: rejectionReason(value && value.reason) } : value, false, entry.name);
         const input = typed(entry.args, args, true);
         const parameters = entry.form === "positional" ? entry.parameters.map((name) => input[name]) : [];
         if (entry.op === "query") return project(api[entry.name](...parameters));

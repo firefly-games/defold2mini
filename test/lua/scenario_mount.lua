@@ -88,6 +88,21 @@ return function()
         until_true(function() return callback ~= nil end)
     end
     sdk._attach()
+    local first_adds = adds
+    for i = 1, 32 do
+        owners[i] = {}
+        assert(acquire(i))
+    end
+    local extra, full = acquire("a")
+    check("public request limit stays at 32", not extra and full.code == "BUSY")
+    wait_submit()
+    complete(true, true)
+    check_equal("all owners receive a shared mount", #events, 32)
+    check_equal("one stage and mount at full capacity", adds - first_adds, 1)
+    for i = 1, 32 do assert(release(i)) end
+    events = {}
+    check("last owner releases the archive", not mounted)
+    adds, removes = 0, 0
     for _, failure in ipairs({ "throw", "reject" }) do
         mode = failure
         assert(acquire("a"))

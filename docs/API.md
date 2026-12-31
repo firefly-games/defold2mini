@@ -84,7 +84,7 @@ Pass the creating self to object methods. Support depends on resource type and h
 
 ### `object:destroy(owner, callback)`
 
-Begin release and discard queued callbacks. Returns accepted, err. An optional callback(owner, data, err) reports completion.
+Returns accepted, err. BUSY leaves the object usable. Acceptance stops its actions and events. Optional callback(owner, data, err) reports completion. Retry an explicit failure on this handle. Detaching stops notifications only. An unobserved rejection gets one cleanup retry.
 
 ### `object:play(owner)`
 

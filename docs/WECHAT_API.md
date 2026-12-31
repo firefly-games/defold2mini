@@ -22,7 +22,7 @@ wx.check_session(self, {}, function(owner, result, err)
 end)
 ```
 
-Lua 使用 snake_case，参数和结果字段保留官方拼写。普通查询的有参形式是具名表，例如 wx.some_query({ key = value })；异步接口使用 (self, args, callback)。事件使用 (self, callback)，对应 off_xxx(self, id) 只停止该组件持有的句柄。组件仍转发 sdk.on_message 并在 final 调用 sdk.detach；一个 VM 只放一个 pump。
+Lua 使用 snake_case，参数和结果字段保留官方拼写。普通查询的有参形式是具名表，例如 wx.some_query({ key = value })。异步接口使用 (self, args, callback)。事件使用 (self, callback)，对应 off_xxx(self, id) 仅停止当前组件通过配对 on_xxx 获得的订阅。传入其他活动请求或事件的编号会被拒绝。重复停止安全。组件仍转发 sdk.on_message 并在 final 调用 sdk.detach，一个 VM 只放一个 pump。
 
 ## 只保留一份处理器
 
@@ -34,7 +34,7 @@ login 采用官方 {timeout?} 参数并返回 {code}，不再接受 mode 或添�
 
 文件系统、Task、二进制、同步返回值回调、无类型 any、空值及递归形状不能直接成为 JSON 透传。需要专门适配的接口全部列在下表，并非遗漏。getSetting/openSetting 的 SubscriptionsSetting.itemSettings 仍是 IAnyObject，本轮只省略该字段而不自动放宽类型。输入检查必填和已声明字段；结果只复制实际存在的已声明 JSON 字段，不转发 errMsg/errno 或未知字段。
 
-两条显式上游声明修正：requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban；onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果也显式剔除 errMsg/errno。这些修正由 JS 和真实 Lua bridge 回归覆盖。
+requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban。onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果显式剔除 errMsg/errno。微信开发者工具在基础库 3.18.1 下返回数字型 getDeviceInfo.memorySize，桥接层仅将该字段的有限数字转换为声明约定的字符串。
 
 保持 ABI 2 的 4096-byte 单项结果限制，超限返回 TOO_LARGE，不截断。stop/detach 只停止业务投递，不等于取消原生副作用。云端写入/删除及其他无法确定结果的动作不自动重试；云写失败或超时返回 OUTCOME_UNKNOWN，应先查状态。
 

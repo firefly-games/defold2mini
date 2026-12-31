@@ -136,23 +136,28 @@ function M.command(method, args)
     return command(method, args)
 end
 
-local function reserve_callback(self, op, callback)
+local function reserve_callback(self, op, callback, method)
     if type(callback) ~= "function" then return nil, sdk_error("INVALID_ARGUMENT") end
     if next_id >= max_id then return nil, sdk_error("BUSY") end
+    -- A shared stage consumes a JS request, while its users consume Lua delivery slots.
+    local staging = method == "content.stage"
     local n = 0
     for _, item in pairs(pending) do
-        if item.op == op then n = n + 1 end
+        if item.op == op and item.staging_request == staging then n = n + 1 end
     end
     if n >= (op == "request" and MAX_REQUESTS or MAX_SUBSCRIPTIONS) then return nil, sdk_error("BUSY") end
     next_id = next_id + 1
     local id = next_id
     self.__minigame_instance = self.__minigame_instance or {}
-    pending[id] = { owner = self.__minigame_instance, url = msg.url(), callback = callback, op = op }
+    pending[id] = {
+        owner = self.__minigame_instance, url = msg.url(), callback = callback,
+        op = op, method = method, staging_request = staging,
+    }
     return id
 end
 
 local function start_async_call(self, op, method, args, callback)
-    local id, issue = reserve_callback(self, op, callback)
+    local id, issue = reserve_callback(self, op, callback, method)
     if not id then return nil, issue end
     local _, err = call_bridge(op, id, method, args)
     if err then
@@ -198,12 +203,24 @@ local function stop_delivery(id)
     return err == nil, err
 end
 
+local function stop_owned(self, id, expected_method)
+    if type(id) ~= "number" or id < 1 or id % 1 ~= 0 then return false, sdk_error("INVALID_ARGUMENT") end
+    local entry = pending[id]
+    if not entry then return true end
+    if entry.owner ~= self.__minigame_instance then return false, sdk_error("FORBIDDEN") end
+    if expected_method and (entry.op ~= "subscribe" or entry.method ~= expected_method) then
+        return false, sdk_error("UNSUPPORTED")
+    end
+    return stop_delivery(id)
+end
+
 --- Discard queued callbacks for this id. The host operation may continue.
 function M.stop(self, id)
-    if type(id) ~= "number" or id < 1 or id % 1 ~= 0 then return false, sdk_error("INVALID_ARGUMENT") end
-    if not pending[id] then return true end
-    if pending[id].owner ~= self.__minigame_instance then return false, sdk_error("FORBIDDEN") end
-    return stop_delivery(id)
+    return stop_owned(self, id)
+end
+
+function M._stop_subscription(self, id, method)
+    return stop_owned(self, id, method)
 end
 
 local function remove_archive(name)
@@ -251,22 +268,26 @@ end
 local Object = {}
 Object.__index = Object
 
-local function owns_resource(object, self)
-    return resources[object.ref] == object and self.__minigame_instance == object.owner and msg.url() == object.url
+local function resource_error(object, self)
+    if self.__minigame_instance ~= object.owner or msg.url() ~= object.url then return sdk_error("FORBIDDEN") end
+    if object.releasing or resources[object.ref] ~= object then return sdk_error("RELEASED") end
 end
 
 local function release_resource(object, owner, callback)
-    object.releasing = true
-    for id, entry in pairs(pending) do
-        if entry.resource == object then stop_delivery(id) end
-    end
     local ok, err
     if callback then
         ok, err = start_async_call(owner, "request", object.name .. ".release_result", { ref = object.ref }, callback)
     else
         ok, err = command(object.name .. ".release", { ref = object.ref })
     end
-    if ok or owner == nil then resources[object.ref] = nil end
+    -- A refused request has no effects. A lost reply may follow a native destroy.
+    if not ok and owner and err.code ~= "OUTCOME_UNKNOWN" then return false, err end
+    object.releasing = true
+    for id, entry in pairs(pending) do
+        if entry.resource == object then stop_delivery(id) end
+    end
+    -- Only the owner may decide to retry an unknown outcome. Detach must not replay it.
+    resources[object.ref] = nil
     return ok ~= nil and ok ~= false, err
 end
 
@@ -291,22 +312,24 @@ local function create_resource(self, name, options)
 end
 
 local function command_resource(object, self, action, args)
-    if not owns_resource(object, self) then return false, sdk_error("FORBIDDEN") end
-    if object.releasing then return false, sdk_error("RELEASED") end
+    local err = resource_error(object, self)
+    if err then return false, err end
     args.ref = object.ref
     return command(object.name .. "." .. action, args)
 end
 
 local function start_resource_call(object, self, op, action, args, callback)
-    if not owns_resource(object, self) then return nil, sdk_error("FORBIDDEN") end
-    if object.releasing then return nil, sdk_error("RELEASED") end
+    local issue = resource_error(object, self)
+    if issue then return nil, issue end
     args.ref = object.ref
     local id, err = start_async_call(self, op, object.name .. "." .. action, args, callback)
     if id then pending[id].resource = object end
     return id, err
 end
 
---- Begin release and discard queued callbacks. Returns accepted, err. An optional callback(owner, data, err) reports completion.
+--- Returns accepted, err. BUSY leaves the object usable. Acceptance stops its actions and events.
+-- Optional callback(owner, data, err) reports completion. Retry an explicit failure on this handle.
+-- Detaching stops notifications only. An unobserved rejection gets one cleanup retry.
 function Object:destroy(owner, callback)
     if callback ~= nil and type(callback) ~= "function" then return false, sdk_error("INVALID_ARGUMENT") end
     if self.owner ~= owner.__minigame_instance or self.url ~= msg.url() then
@@ -378,7 +401,8 @@ end
 
 --- Read the current native audio volume. Zero is a valid result.
 function Object:get_volume(owner)
-    if not owns_resource(self, owner) then return nil, sdk_error("FORBIDDEN") end
+    local issue = resource_error(self, owner)
+    if issue then return nil, issue end
     local data, err = call_bridge("query", nil, self.name .. ".get_volume", { ref = self.ref })
     return data, err
 end
@@ -390,14 +414,16 @@ end
 
 --- Read a layout snapshot from a banner, custom ad or Game Club button.
 function Object:get_style(owner)
-    if not owns_resource(self, owner) then return nil, sdk_error("FORBIDDEN") end
+    local issue = resource_error(self, owner)
+    if issue then return nil, issue end
     local data, err = call_bridge("query", nil, self.name .. ".get_style", { ref = self.ref })
     return data, err
 end
 
 --- Read whether the custom ad is visible. False is a valid result.
 function Object:is_show(owner)
-    if not owns_resource(self, owner) then return nil, sdk_error("FORBIDDEN") end
+    local issue = resource_error(self, owner)
+    if issue then return nil, issue end
     local data, err = call_bridge("query", nil, self.name .. ".is_show", { ref = self.ref })
     return data, err
 end
@@ -571,11 +597,7 @@ end
 local stage_owner = {}
 local function request_archive_stage(name, complete)
     local id, err = start_async_call(stage_owner, "request", "content.stage", { name = name }, complete)
-    if id then
-        pending[id].staging_request = true
-    else
-        complete(nil, err, pump_time)
-    end
+    if not id then complete(nil, err, pump_time) end
 end
 
 local function post_mount_result(id, name, code)

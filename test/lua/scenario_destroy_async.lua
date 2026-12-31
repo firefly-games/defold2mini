@@ -69,6 +69,13 @@ return function()
         weak[21] = failed
         sdk.detach(scene)
     end
+    do
+        local scene = {}
+        local uncertain = assert(sdk.create_custom_ad(scene, { adUnitId = "throw", style = {} }))
+        local accepted, err = uncertain:destroy(scene)
+        check("unknown native outcome", not accepted and err.code == "OUTCOME_UNKNOWN")
+        sdk.detach(scene)
+    end
     collectgarbage("collect")
     local retained = 0
     for _ in pairs(weak) do retained = retained + 1 end

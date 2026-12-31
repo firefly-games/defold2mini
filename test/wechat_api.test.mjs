@@ -188,6 +188,26 @@ test("WeChat queries preserve false/zero and strip undeclared host data without 
   assert.equal(c.call("query", "wx.getFileSystemManager").error.code, "UNSUPPORTED");
 });
 
+test("WeChat DevTools numeric memorySize follows the string contract only for getDeviceInfo", async (t) => {
+  const c = await client(t);
+  const device = c.fixture.responses.getDeviceInfo;
+  Object.defineProperty(device, "private", { enumerable: true, get() { throw new Error("private"); } });
+  for (const value of [0, 4096, "8192"]) {
+    device.memorySize = value;
+    assert.deepEqual(c.call("query", "wx.getDeviceInfo").data, {
+      benchmarkLevel: 0, model: "fixture", platform: "devtools", memorySize: String(value),
+    });
+    assert.equal(device.memorySize, value);
+  }
+  for (const value of [false, {}, Infinity]) {
+    device.memorySize = value;
+    assert.equal(c.call("query", "wx.getDeviceInfo").error.code, "HOST_ERROR");
+  }
+  device.memorySize = 4096;
+  device.model = 1;
+  assert.equal(c.call("query", "wx.getDeviceInfo").error.code, "HOST_ERROR");
+});
+
 test("WeChat requests validate official fields before side effects and settle callback/Promise exactly once", async (t) => {
   const c = await client(t);
   for (const args of [{}, { scope: 2 }, { scope: "scope.record", success: {} }]) {

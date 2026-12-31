@@ -71,6 +71,7 @@ test("generated WeChat Lua entrypoints preserve native contracts and platform is
     const ws = makeWorkspace(t);
     ws.export(platform);
     let rejection, loginCalls = 0, removed = 0;
+    let checkingOff = false;
     const host = ws.host(platform, { extendApi(api) {
       api.login = ({ success, timeout }) => { loginCalls++; assert.equal(timeout, 8000); success({ code: "official-code" }); };
       api.checkSession = ({ success }) => success({});
@@ -82,7 +83,12 @@ test("generated WeChat Lua entrypoints preserve native contracts and platform is
     } });
     await host.require("game.js").default;
     const { results } = await runLua({ mode: "bridge", scenario: "scenario_wechat.lua",
-      answer: (text) => host.gameGlobal.__sessionFixture.luaRun(text),
+      answer(text) {
+        const { method } = JSON.parse(text);
+        if (method === "lifecycle.changed") checkingOff = true;
+        if (checkingOff) assert.notEqual(method, "runtime.info", "off must validate the subscription locally");
+        return host.gameGlobal.__sessionFixture.luaRun(text);
+      },
       onSignal() {
         if (platform === "wechat") rejection({ reason: new Error("native error"), promise: Promise.resolve() });
         else { host.hide(); host.show(); }
@@ -220,9 +226,14 @@ test("ABI 2 Lua resource owners release listeners, queued tickets and pending ac
       if (value === -3) host.state.lastGameClubButton._tap();
       else listener();
     },
-    answer: (text) => host.gameGlobal.__sessionFixture.luaRun(text),
+    answer(text) {
+      if (JSON.parse(text).method === "audio.release_result") {
+        return '{"ok":false,"error":{"code":"BUSY","message":"BUSY"}}';
+      }
+      return host.gameGlobal.__sessionFixture.luaRun(text);
+    },
   });
-  assertAllPassed(results, 17);
+  assertAllPassed(results, 24);
   assert.equal(removed, 1);
   assert.equal(destroyed, 2);
   assert.equal(host.state.lastGameClubButton.destroyed, true);
@@ -287,7 +298,7 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
     },
     answer: (text) => engine.luaRun(text),
   });
-  assertAllPassed(results, 20);
+  assertAllPassed(results, 24);
   assert.ok(retained);
   assert.ok(retainedDuringShutdown);
   assert.ok(lateReadDiscarded);
@@ -296,7 +307,7 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
   assert.equal(immediate, 2);
   assert.throws(() => files.readFile(path));
   assert.equal(host.count("loadSubpackage"), 1);
-  assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 12);
+  assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 13);
 });
 
 test("unified example exercises advertised host operations including live object methods", { skip }, async (t) => {
@@ -412,6 +423,6 @@ test("async destruction completes independently of its observers and scene lifet
     },
   });
   assertAllPassed(results, 10);
-  assert.equal(attempts, 25);
+  assert.equal(attempts, 26, "detach cannot retry a destroy with an unknown outcome");
   assert.equal(jobs.length, 0);
 });
