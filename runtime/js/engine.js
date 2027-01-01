@@ -247,7 +247,10 @@ export function runEngine(options) {
         }
       }),
       cancelAnimationFrame: adapter.cancelAnimationFrame,
-      runScript,
+      runScript(text) {
+        if (state.bootFailed) throw new Error("Engine startup failed");
+        return runScript(text);
+      },
 
       configure(dm) {
         configureEngine(dm, options, state);

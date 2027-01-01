@@ -206,6 +206,65 @@ test("a replacement host timer is bound once, with its own unit and origin", (t)
   assert.equal(calls, 1);
 });
 
+test("a transient timer fault or forward spike cannot poison the rest of a session", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let ticks = 1000, wall = 1700000000000, fault;
+  host.global.Date.now = () => wall;
+  host.global.performance = { now() {
+    const sample = fault;
+    fault = undefined;
+    if (sample === "throw") throw new Error("one failed read");
+    return sample === undefined ? ticks : sample;
+  } };
+  const { now } = host.environment().performance;
+  const initial = now();
+  for (const glitch of [1700000000000, NaN, "throw"]) {
+    const before = now();
+    fault = glitch;
+    wall -= 3600000;
+    ticks += 16;
+    assert.equal(now() - before, 16);
+    ticks += 12;
+    assert.equal(now() - before, 28);
+  }
+  ticks += 20000;
+  assert.equal(now() - initial, 20084, "a confirmed long gap is real");
+});
+
+test("a single invalid initial sample does not discard the only monotonic source", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let wall = 1700000000000, ticks = 200, reads = 0;
+  host.global.Date.now = () => wall;
+  host.global.performance = { now() { return ++reads === 1 ? NaN : ticks; } };
+  const { now } = host.environment().performance;
+  const start = now();
+  ticks += 16;
+  wall -= 3600000;
+  assert.equal(now() - start, 16);
+});
+
+test("invalid wall readings cannot break a healthy timer or leak into the last resort", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let ticks = 12, wall = null;
+  host.global.Date.now = () => {
+    if (wall === null) throw new Error("clock unavailable");
+    return wall;
+  };
+  host.global.performance = { now: () => ticks };
+  const { now } = host.environment().performance;
+  assert.equal(now(), 0);
+  ticks += 16;
+  assert.equal(now(), 16);
+  ticks = NaN;
+  assert.equal(now(), 16);
+  wall = NaN;
+  assert.equal(now(), 16);
+  wall = 500;
+  assert.equal(now(), 16);
+  wall += 12;
+  assert.equal(now(), 28);
+});
+
 test("a throwing timer falls back without transferring its absolute origin", (t) => {
   const host = runtimeRealm(t, "wechat");
   let wall = 10000, working = true;

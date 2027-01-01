@@ -99,6 +99,78 @@ test("late audio completion cannot reverse a more recent hide or show", async (t
   assert.equal(context.state, "running");
 });
 
+test("a late resume does not issue a second suspend while the first one is pending", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  const resume = native.resume.bind(native);
+  const suspend = native.suspend.bind(native);
+  let finishResume, finishSuspend, suspends = 0;
+  native.resume = () => new Promise((resolve) => { finishResume = () => resolve(resume()); });
+  native.suspend = () => {
+    suspends++;
+    return new Promise((resolve) => { finishSuspend = () => resolve(suspend()); });
+  };
+  const first = context.resume();
+  host.hide();
+  finishResume();
+  await host.settle(1);
+  assert.equal(suspends, 1);
+  finishSuspend();
+  await first;
+  assert.equal(context.state, "suspended");
+  native.suspend = suspend;
+  native.resume = resume;
+  host.show();
+  await host.settle(1);
+  assert.equal(context.state, "running");
+});
+
+test("a pending suspend can change state before a late resume and acknowledge it afterwards", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  const resume = native.resume.bind(native);
+  const suspend = native.suspend.bind(native);
+  let finishResume, acknowledge;
+  native.resume = () => new Promise((resolve) => { finishResume = () => resolve(resume()); });
+  native.suspend = () => {
+    suspend();
+    native.suspend = suspend;
+    return new Promise((resolve) => { acknowledge = resolve; });
+  };
+  const first = context.resume();
+  host.hide();
+  finishResume();
+  await first;
+  acknowledge();
+  await host.settle(1);
+  assert.equal(context.state, "suspended");
+});
+
+test("a rejected resume allows retry and a late success after close cannot restart the mixer", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  const resume = native.resume.bind(native);
+  native.resume = () => Promise.reject(new Error("blocked"));
+  await assert.rejects(context.resume(), /blocked/);
+  native.resume = resume;
+  await context.resume();
+  assert.equal(context.state, "running");
+  let finishResume;
+  native.resume = () => new Promise((resolve) => { finishResume = () => resolve(resume()); });
+  const pending = context.resume();
+  host.hide();
+  await context.close();
+  let calls = 0;
+  native.suspend = () => { calls++; };
+  finishResume();
+  await pending;
+  assert.equal(calls, 0);
+  assert.equal(context.state, "closed");
+});
+
 test("audio interruption suspends the engine mixer without latching against missed end events", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("wechat");

@@ -18,6 +18,21 @@ function readTicks(read) {
   return null;
 }
 
+function wallNow() {
+  // An unavailable wall sample must not look like the start of the Unix epoch.
+  const value = readTicks(Date.now);
+  return value === null ? NaN : value;
+}
+
+function readTimer(read, previous = 0, ticksPerMs = 0) {
+  const ticks = readTicks(read);
+  // Confirm a fault or a long pause before switching sources or advancing the engine.
+  if (ticks === null || (ticksPerMs && ticks - previous > MAX_WALL_GAP_MS * ticksPerMs)) {
+    return readTicks(read);
+  }
+  return ticks;
+}
+
 function openTimer(sources) {
   while (sources.length) {
     const { get, ticksPerMs } = sources.shift();
@@ -25,11 +40,11 @@ function openTimer(sources) {
       const source = get();
       if (!source) continue;
       const read = source.now.bind(source);
-      const previous = readTicks(read);
+      const previous = readTimer(read);
       if (previous !== null) {
         return {
           read, previous, ticksPerMs, beforeReset: null, tiedAt: null, stalledMs: 0,
-          base: previous, wall: Date.now(), candidate: 0,
+          base: previous, wall: wallNow(), candidate: 0,
         };
       }
     } catch (_) { /* Missing or inaccessible timer. */ }
@@ -69,7 +84,7 @@ function timerStep(timer, ticks) {
   }
   if (ticks < previous && timer.beforeReset === null) timer.beforeReset = previous;
   // A long pause or a wall correction on a single tie is not proof of a stalled timer.
-  const wall = Date.now();
+  const wall = wallNow();
   if (timer.tiedAt !== null) timer.stalledMs += Math.min(elapsedWallMs(timer.tiedAt, wall), MAX_STALL_SAMPLE_MS);
   timer.tiedAt = wall;
   return timer.stalledMs >= STALLED_MS ? null : 0;
@@ -84,7 +99,7 @@ function timerStep(timer, ticks) {
  * @returns {object} Local performance API shared by the engine and diagnostics.
  */
 export function createPerformanceShim(api, game, scope) {
-  const navigationStart = Date.now();
+  const navigationStart = wallNow();
   const sources = [{ get: () => game.performance, ticksPerMs: 1 }];
   if (scope !== game) sources.push({ get: () => scope.performance, ticksPerMs: 1 });
   if (api.getPerformance) sources.push({ get: api.getPerformance, ticksPerMs: 0 });
@@ -94,11 +109,11 @@ export function createPerformanceShim(api, game, scope) {
 
   function now() {
     if (timer) {
-      const ticks = readTicks(timer.read);
+      const ticks = readTimer(timer.read, timer.previous, timer.ticksPerMs);
       const step = ticks === null ? null : timerStep(timer, ticks);
       if (step === null) {
         timer = openTimer(sources);
-        wall = timer ? timer.wall : Date.now();
+        wall = timer ? timer.wall : wallNow();
         return elapsed;
       }
       if (timer.ticksPerMs) {
@@ -106,7 +121,7 @@ export function createPerformanceShim(api, game, scope) {
         return elapsed;
       }
     }
-    const current = Date.now();
+    const current = wallNow();
     if (timer) calibrate(timer, timer.previous, current);
     elapsed += elapsedWallMs(wall, current);
     wall = current;
@@ -114,7 +129,7 @@ export function createPerformanceShim(api, game, scope) {
   }
 
   return {
-    now, timing: { navigationStart },
+    now, timing: { navigationStart: Number.isFinite(navigationStart) ? navigationStart : 0 },
     mark() {}, measure() {}, clearMarks() {}, clearMeasures() {},
     getEntriesByName: () => [], getEntriesByType: () => [],
   };

@@ -418,11 +418,24 @@ test("session: a falsy exception from main fails startup and releases the mixer"
   assert.doesNotMatch(JSON.stringify(instance.logs), /engine_running|main_return/);
 });
 
+test("a failed main cannot reactivate the SDK through a retained engine binding", async (t) => {
+  const glue = readFakeGlue().replace("fakeEngineMain(args);", 'fakeEngineMain(args); throw new Error("abort");');
+  const instance = candidate(t, "wechat", {}, { glue }).host();
+  await assert.rejects(instance.require("game.js").default, /abort/);
+  const engine = instance.gameGlobal.__sessionFixture;
+  engine.luaRun('"defold-minigame:probe"');
+  assert.equal(engine.lastRunSuccess, 0);
+  engine.luaRun(JSON.stringify({ v: 2, op: "query", method: "runtime.info", args: {} }));
+  assert.equal(engine.lastRunSuccess, 0);
+});
+
 test("failed main releases already opened audio contexts", async (t) => {
   const glue = readFakeGlue().replace("fakeEngineMain(args);", 'fakeEngineMain(args); throw new Error("after audio");');
   const instance = candidate(t, "wechat", {}, { glue }).host();
   await assert.rejects(instance.require("game.js").default, /after audio/);
   assert.equal(instance.state.audioContexts[0].onstatechange, null);
+  assert.throws(() => new instance.adapter.window.AudioContext(), /disposed/);
+  assert.equal(instance.state.audioContexts.length, 1);
 });
 
 

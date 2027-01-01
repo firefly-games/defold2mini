@@ -61,22 +61,28 @@ class MiniGameAudioContext {
   createBufferSource() { return this._native.createBufferSource(); }
   createGain() { return this._native.createGain(); }
 
-  _call(method) {
-    if (this._closed) return Promise.reject(new Error("Audio context closed"));
+  async _call(method) {
+    if (this._closed) throw new Error("Audio context closed");
     // The engine retries resume while suspended, even during an interruption.
-    if (method === "resume" && this._isPaused()) return Promise.resolve();
-    this._requested = method;
-    let result;
-    try { result = this._native[method](); } catch (error) { return Promise.reject(error); }
-    return Promise.resolve(result).then((value) => {
-      // Native promises can settle out of order across a quick hide/show.
-      const completedState = method === "resume" ? "running" : "suspended";
-      if (!this._closed && method !== this._requested && this.state === completedState) {
-        return this._call(this._requested);
-      }
-      this._notify();
-      return value;
-    });
+    if (method === "resume" && this._isPaused()) return;
+    const transition = { method, pending: true, overlapped: false };
+    this._transition = transition;
+    let value;
+    try {
+      value = await this._native[method]();
+    } finally {
+      transition.pending = false;
+    }
+    if (this._closed) return value;
+    // A host can change state before resolving its promise. Check for an
+    // out-of-order change only after the latest request has settled.
+    const latest = this._transition;
+    if (method !== latest.method) latest.overlapped = true;
+    if (latest.pending) return value;
+    const opposite = latest.method === "resume" ? "suspended" : "running";
+    if (latest.overlapped && this._native.state === opposite) return this._call(latest.method);
+    this._notify();
+    return value;
   }
 
   resume() { return this._call("resume"); }
@@ -108,6 +114,7 @@ class MiniGameAudioContext {
 export function createAudioHost({ api, platform, capabilities, config, logger }) {
   const contexts = new Set();
   let paused = false;
+  let disposed = false;
   const isPaused = () => paused;
   const setting = config.engineAudio;
   const enabled = capabilities.webAudio === true && setting !== "off" &&
@@ -122,6 +129,7 @@ export function createAudioHost({ api, platform, capabilities, config, logger })
   const release = (context) => contexts.delete(context);
   class AudioContext extends MiniGameAudioContext {
     constructor() {
+      if (disposed) throw new Error("Audio host disposed");
       super(createNativeContext(api, logger), release, isPaused);
       contexts.add(this);
       if (paused && this.state === "running") this.suspend().catch(() => {});
@@ -140,5 +148,9 @@ export function createAudioHost({ api, platform, capabilities, config, logger })
       applyToAll("resume");
     },
     closeAll: () => applyToAll("close"),
+    dispose() {
+      disposed = true;
+      applyToAll("close");
+    },
   };
 }

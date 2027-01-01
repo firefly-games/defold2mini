@@ -134,7 +134,7 @@ export class BrowserEnvironment {
     this._disposed = true;
     if (this._frameEndTimer !== null) clearTimeout(this._frameEndTimer);
     this._disposeNetwork();
-    this.audio.closeAll();
+    this.audio.dispose();
   }
 
   _createWindow(indexedDB) {
