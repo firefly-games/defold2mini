@@ -15,14 +15,19 @@ concurrency:
 
 jobs:
   test:
-    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    name: Node ${{ matrix.versions || matrix.node }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [22, 24]
+        # Share one hosted macOS runner across both Node versions.
+        include:
+          - os: macos-latest
+            node: 22
+            versions: "22 + 24"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,11 +54,25 @@ jobs:
             brew install luajit
           fi
 
-      - name: Run every check
+      - name: Run every check (Node ${{ matrix.node }})
         if: runner.os != 'Windows'
         env:
           REQUIRE_LUA: "1"
         run: ./scripts/test.sh
+
+      - uses: actions/setup-node@v7
+        if: runner.os == 'macOS'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Reinstall and run every check (Node 24 on macOS)
+        if: runner.os == 'macOS'
+        env:
+          REQUIRE_LUA: "1"
+        run: |
+          npm ci
+          ./scripts/test.sh
 
       - name: Run every check (Windows)
         if: runner.os == 'Windows'
