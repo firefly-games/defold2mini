@@ -42,10 +42,10 @@ export function planVersion(next) {
   files.set("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
   pin("game.project", /^(version = )([^\r\n]+)/gm);
   pin("minigame/sdk.lua", /(VERSION = ")([^"]+)/g);
-  pin("demo/island/game.project", /(\/refs\/tags\/v)([\d.]+)(?=\.zip)/g);
+  pin("example/island/game.project", /(\/refs\/tags\/v)([\d.]+)(?=\.zip)/g);
   // Keep pins independent of candidate/release wording in either language.
   const tag = /(\bv)(\d+\.\d+\.\d+)(?![\d+-])/g;
-  for (const file of ["README.md", "README_zh.md", "demo/island/README.md", "docs/ACCEPTANCE_zh.md"]) {
+  for (const file of ["README.md", "README_zh.md", "example/island/README.md", "docs/ACCEPTANCE_zh.md"]) {
     pin(file, tag);
   }
   for (const file of ["docs/QUICK_START.md", "docs/QUICK_START_zh.md", "docs/USAGE.md", "docs/USAGE_zh.md"]) {

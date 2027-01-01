@@ -22,7 +22,7 @@
 | `src/exporter/templates/` | 开发者工具的项目预设。小游戏清单由 exporter 生成 |
 | `minigame/editor/` | Defold 编辑器的表单、Bob 与 CLI 调用。配置校验和产物写入由 Node CLI 负责 |
 | `minigame/` | 可独立消费的 Defold 库。全部必需资源位于 `library.include_dirs` 内 |
-| `example/`、根 `game.project`、`demo/` | 集成应用与独立样本。生产代码不反向依赖它们 |
+| `example/api/`、根 `game.project`、`example/island/` | 集成应用与独立样本。生产代码不反向依赖它们 |
 | `test/`、`scripts/` | 独立报文样本、单元测试、模拟宿主、构建验证与文档工具 |
 | `docs/`、`website/`、`skills/` | 设计、使用与发行资料。生成件和源一起维护 |
 

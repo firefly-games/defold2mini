@@ -5,6 +5,6 @@ instances {
 }
 instances {
   id: "apitest"
-  prototype: "/example/apitest.go"
+  prototype: "/example/api/apitest.go"
 }
 scale_along_z: 0

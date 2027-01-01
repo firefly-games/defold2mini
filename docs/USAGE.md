@@ -84,7 +84,7 @@ Choose a **Mini Game** target in Defold's **Project → Bundle** menu. Each form
 
 For WeChat, select **Pure Lua + JS** or **Native Extension** under **Message delivery** and use **Save and Export** to rebuild. In CI, use `build --config minigame.export.json --platform wechat --message-delivery native` with the required project and Bob paths for an isolated Native build. The repository's WeChat profile selects Native. When exporting an existing stock HTML5 bundle with that profile, pass `--message-delivery polling` explicitly. Point `--bundle` at the bundle or its parent containing exactly one bundle.
 
-Set Bob's `--all-packages` explicitly when the build needs named archives. The editor and CLI `build` also accept `allPackages` in the profile. With that option, archive paths under `build/packages` follow the Bob project root, including the temporary Native project. See the [example](../example/README.md).
+Set Bob's `--all-packages` explicitly when the build needs named archives. The editor and CLI `build` also accept `allPackages` in the profile. With that option, archive paths under `build/packages` follow the Bob project root, including the temporary Native project. See the [example](../example/api/README.md).
 
 ## 4. What an export contains
 game.js imports js/boot_config.js, js/defold_engine.js and js/bootstrap.js. WASM and archive files live in engine/ by default or boot/ with WeChat main layout.
@@ -135,7 +135,7 @@ end
 
 In Pure Lua + JS mode, call `sdk.on_window_event(self, event)` from your window listener for both focus loss and gain. This pauses polling on focus loss and checks pending work on the first available update after focus returns. Without this optional hook, Lua may still call the bridge while hidden. JS keeps the queue intact until the host is visible again.
 
-Defold has one listener slot. If your game has no listener, a persistent script can register `window.set_listener(sdk.on_window_event)` and clear it on shutdown, as in the [example](../example/apitest.script). Keep using `lifecycle.changed` for the actual hide and show events.
+Defold has one listener slot. If your game has no listener, a persistent script can register `window.set_listener(sdk.on_window_event)` and clear it on shutdown, as in the [example](../example/api/apitest.script). Keep using `lifecycle.changed` for the actual hide and show events.
 
 Inspect the CLI --json report, startup stages and error codes. For ABI_MISMATCH rebuild the matching library and full package. HOST_ERROR indicates host failure. Never infer login, ad rewards or payment success from delivery.
 
@@ -247,7 +247,7 @@ Call sdk.command("startup.first_playable", {}) once playable. Await sdk.load_con
 
 ### Trimming the engine for pure 2D games (`.appmanifest`)
 
-The exporter intentionally does not hardcode engine trimming because it triggers a Defold Extender cloud build and depends on which subsystems your game uses. For a pure 2D casual game without physics, 3D models, tilemaps, recording, WAV audio, BasisU texture compression, or dynamic content archives, you can attach an `.appmanifest` via `native_extension.app_manifest` in `game.project` (reference example: [`example/casual_2d.appmanifest`](../example/casual_2d.appmanifest)).
+The exporter intentionally does not hardcode engine trimming because it triggers a Defold Extender cloud build and depends on which subsystems your game uses. For a pure 2D casual game without physics, 3D models, tilemaps, recording, WAV audio, BasisU texture compression, or dynamic content archives, you can attach an `.appmanifest` via `native_extension.app_manifest` in `game.project` (reference example: [`example/api/casual_2d.appmanifest`](../example/api/casual_2d.appmanifest)).
 
 - Keep `liveupdate` if you use `sdk.load_content(self, name, callback)` / Defold content archives; keep `basis_transcoder` and `graphics_transcoder_basisu` if you enable texture compression; keep the audio decoder matching your assets (`.ogg` uses `tremolo`/`decoder_ogg`, `.wav` uses `decoder_wav`).
 - Custom `.appmanifest` builds require Defold Extender network access and may need symbol updates across engine upgrades (generate or diff via Defold's App Manifest Generator).

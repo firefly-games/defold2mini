@@ -1,7 +1,7 @@
 # 捏一座岛
 
 用手指在海上捏出一座会生活的小岛。这是 [defold2mini](../../README_zh.md) 的演示游戏：Defold 1.14.2 写成，
-使用 ABI 2。v0.5.0 尚未打标签，验收时将 game.project 中的预留依赖换成本地同提交的库 ZIP。旧版截图只展示玩法。
+使用 ABI 2。用 Defold 打开本目录的 [game.project](game.project)，获取依赖后运行。工程通过 v0.5.0 标签 ZIP 引入 SDK。
 
 ## 现在有什么
 

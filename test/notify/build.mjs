@@ -24,10 +24,10 @@ for (const file of readdirSync("test/notify")) {
     cpSync(join("test/notify", file), join(root, file));
   }
 }
-cpSync("input/game.input_binding", join(root, "game.input_binding"));
+cpSync("example/api/input/game.input_binding", join(root, "game.input_binding"));
 if (device) {
   cpSync("test/notify/device", join(root, "device"), { recursive: true });
-  cpSync("example/apitest.font", join(root, "device/ui.font"));
+  cpSync("example/api/apitest.font", join(root, "device/ui.font"));
   const go = join(root, "director.go");
   writeFileSync(go, readFileSync(go, "utf8") + '\ncomponents { id: "screen" component: "/device/screen.gui" }\n');
 }

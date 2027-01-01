@@ -34,7 +34,7 @@ return function()
             check("native session success has no invented valid flag", self == owner and not issue and next(result) == nil)
             received = received + 1
         end))
-        require("example.apitest").check_delivery(owner, function(status)
+        require("example.api.apitest").check_delivery(owner, function(status)
             check("GO/GUI delivery helper uses the generated WeChat session contract", status == "OK / CHECKED")
             received = received + 1
         end)

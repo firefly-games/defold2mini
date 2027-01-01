@@ -161,7 +161,7 @@ export function renderDocumentation({ entries, inventory, officialApiCount, vers
     "文件系统、Task、二进制、同步返回值回调、无类型 any、空值及递归形状不能直接成为 JSON 透传。需要专门适配的接口全部列在下表，并非遗漏。getSetting/openSetting 的 SubscriptionsSetting.itemSettings 仍是 IAnyObject，本轮只省略该字段而不自动放宽类型。输入检查必填和已声明字段；结果只复制实际存在的已声明 JSON 字段，不转发 errMsg/errno 或未知字段。", "",
     "requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban。onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果显式剔除 errMsg/errno。微信开发者工具在基础库 3.18.1 下返回数字型 getDeviceInfo.memorySize，桥接层仅将该字段的有限数字转换为声明约定的字符串。", "",
     "保持 ABI 2 的 4096-byte 单项结果限制，超限返回 TOO_LARGE，不截断。stop/detach 只停止业务投递，不等于取消原生副作用。云端写入/删除及其他无法确定结果的动作不自动重试；云写失败或超时返回 OUTCOME_UNKNOWN，应先查状态。", "",
-    "系统、网络和电量的七项只读检查自动执行。其余微信生成用例均需在 example/test_config.lua 的 wechat_api_arguments[原生名称] 配置测试参数，空参数填 {}。未配置时点击只显示 skip。命令返回受理状态，事件需收到回调才记为通过。不要填生产支付、广告位、联系人或真实消息参数。权限、分享、云端数据、系统 UI 与真机结果仍待验。所有模拟测试均不调用真实平台。", "",
+    "系统、网络和电量的七项只读检查自动执行。其余微信生成用例均需在 example/api/test_config.lua 的 wechat_api_arguments[原生名称] 配置测试参数，空参数填 {}。未配置时点击只显示 skip。命令返回受理状态，事件需收到回调才记为通过。不要填生产支付、广告位、联系人或真实消息参数。权限、分享、云端数据、系统 UI 与真机结果仍待验。所有模拟测试均不调用真实平台。", "",
     "## 生成与检查", "",
     "源码工程运行 npm run generate:wechat，再运行 npm run check:local。运行时 JS 使用紧凑 JSON、共享类型索引，去掉文档元数据；保留许可证。完整清单保存在 docs/WECHAT_API_COVERAGE.json。生成件由检查命令离线核对，官方依赖升级必须审查差异。runtime.info 在 4 KiB 内返回能力前缀，完整列表使用 runtime.capabilities 分页读取。", "",
     "## 全量声明清单", "", "| 官方成员 | 状态 | 服务或待适配原因 |", "|---|---|---|",

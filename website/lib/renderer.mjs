@@ -336,7 +336,7 @@ ${article}
         <ul>
           ${copy.demoPoints.map((point) => `<li>${formatCopy(point)}</li>`).join("\n          ")}
         </ul>
-        <p class="more"><a href="${escapeHtml(site.repository)}/tree/main/demo/island" rel="noopener">${formatCopy(copy.demoLink)} →</a></p>
+        <p class="more"><a href="${escapeHtml(site.repository)}/tree/main/example/island" rel="noopener">${formatCopy(copy.demoLink)} →</a></p>
       </div>
     </div>
   </div>

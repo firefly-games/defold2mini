@@ -252,16 +252,19 @@ test("the API reference is generated from the Lua module and is current", () => 
 });
 
 test("example uses one pump and forwards messages from both component types", () => {
-  assert.equal(read("example/main.collection").match(/pump\.go/g).length, 1);
+  assert.equal(read("example/api/main.collection").match(/pump\.go/g).length, 1);
   for (const ext of ["script", "gui_script"]) {
-    const source = read("example/apitest." + ext);
+    const source = read("example/api/apitest." + ext);
     assert.match(source, /sdk\.on_message/);
     assert.match(source, /sdk\.detach/);
   }
 });
 test("the example project's files point at files that exist", () => {
   const project = read("game.project");
-  assert.match(project, /^main_collection = \/example\/main\.collectionc$/m);
+  assert.match(project, /^main_collection = \/example\/api\/main\.collectionc$/m);
+  assert.match(project, /^game_binding = \/example\/api\/input\/game\.input_bindingc$/m);
+  assert.ok(existsSync(join(REPO_ROOT, "example/api/input/game.input_binding")));
+  assert.ok(read(".defignore").split("\n").includes("/example/island"));
   assert.match(project, /^include_dirs = minigame$/m, "the repository is also the library a game depends on");
   assert.match(project, /^shared_state = 1$/m);
   assert.equal(JSON.parse(read("minigame.export.json")).wechat.messageDelivery, "native");
@@ -271,10 +274,10 @@ test("the example project's files point at files that exist", () => {
   assert.ok(pkg.files.includes("minigame_notify"));
   assert.doesNotMatch(read("minigame_notify/src/notify.cpp"), /Soak|mallinfo/);
   for (const [file, pattern] of [
-    ["example/main.collection", /prototype: "(\/[^"]+)"/g],
-    ["example/apitest.go", /component: "(\/[^"]+)"/g],
-    ["example/apitest.go", /sound: \\"(\/[^"\\]+)\\"/g],
-    ["example/apitest.gui", /(?:script|font): "(\/example\/[^"]+)"/g],
+    ["example/api/main.collection", /prototype: "(\/[^"]+)"/g],
+    ["example/api/apitest.go", /component: "(\/[^"]+)"/g],
+    ["example/api/apitest.go", /sound: \\"(\/[^"\\]+)\\"/g],
+    ["example/api/apitest.gui", /(?:script|font): "(\/example\/api\/[^"]+)"/g],
   ]) {
     const references = [...read(file).matchAll(pattern)].map((match) => match[1]);
     assert.ok(references.length > 0, `${file}: no references found`);
@@ -292,7 +295,7 @@ test("no real App ID or client key is written into the repository", () => {
   // their command line, never in a file here: not in the test app, a document,
   // a test, or evidence copied from a developer tool.
   const PLACEHOLDER = "wx0123456789abcdef";
-  const folders = ["bin", "demo", "docs", "example", "input", "minigame", "minigame_notify", "runtime", "scripts", "skills", "src", "test", "website", ".github", ".claude-plugin"];
+  const folders = ["bin", "docs", "example", "minigame", "minigame_notify", "runtime", "scripts", "skills", "src", "test", "website", ".github", ".claude-plugin"];
   const files = ["README.md", "README_zh.md", "THIRD_PARTY_NOTICES.md", "game.project", "package.json", "support-matrix.json", ".defignore"];
   const walk = (directory) => readdirSync(join(REPO_ROOT, directory), { withFileTypes: true }).flatMap((entry) => {
     const path = `${directory}/${entry.name}`;

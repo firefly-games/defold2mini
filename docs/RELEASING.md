@@ -108,8 +108,8 @@ Build the root example with the Bob version being validated. Capture startup and
 
 ```bash
 node bin/defold-minigame.mjs build --project . --bob <bob.jar> --java <java> \
-  --platform wechat --appid <app id> --settings example/wechat_startup.settings --all-packages \
-  --package-config example/packages.json --output <project>
+  --platform wechat --appid <app id> --settings example/api/wechat_startup.settings --all-packages \
+  --package-config example/api/packages.json --output <project>
 node scripts/devtools_probe.mjs inject --project <project> --label apitest --storage apitest.autorun=1 --lifecycle \
   --capture 1200 --capture 4200 --capture 8200 --finish 9600
 # open <project> in WeChat DevTools and wait for the run to finish, then:
@@ -120,7 +120,7 @@ node scripts/devtools_probe.mjs remove --project <project>
 
 Use a distinct label and an empty evidence folder per launch. Wait for the finished marker. Keep the first run and the restart separate. Leave existing or edited scripts intact.
 
-Confirm engine_running, a visible frame, GO and GUI delivery, and increasing KV and SAVE counters. Record account status separately. Run the ZIP checks in the same [example](../example/README.md). Keep incomplete captures as failures.
+Confirm engine_running, a visible frame, GO and GUI delivery, and increasing KV and SAVE counters. Record account status separately. Run the ZIP checks in the same [example](../example/api/README.md). Keep incomplete captures as failures.
 
 - A project path the tool has not seen opens in tourist mode, where
   subpackages do not load. Use a real App ID and a path the tool knows.
@@ -171,8 +171,8 @@ run is therefore the developer-tool level and a device at once.
 
 ```bash
 node bin/defold-minigame.mjs build --project . --bob <bob.jar> --java <java> \
-  --platform tiktok --appid <client key> --assets example/assets \
-  --subpackage extras=example/extras --output <project>
+  --platform tiktok --appid <client key> --assets example/api/assets \
+  --subpackage extras=example/api/extras --output <project>
 cd <project> && ttmg dev --client-key <client key>
 ```
 

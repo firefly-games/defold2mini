@@ -84,7 +84,7 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 
 微信 Native 模式的 CI 使用 `build --config minigame.export.json --platform wechat --message-delivery native`，并提供工程和 Bob 路径。本仓示例的微信配置选择了 Native。已有标准 HTML5 包时，使用 `export --bundle <Bob 输出目录> --config minigame.export.json --platform wechat --message-delivery polling`。Bob 输出目录下有多个 HTML5 包时，给出包含 `dmloader.js` 的具体目录。
 
-需要命名归档时，显式给 Bob 加 `--all-packages`，编辑器表单和 CLI `build` 也可从配置读取 `allPackages`。开启后，`build/packages` 下的归档路径以本轮 Bob 工程为准，Native 从独立构建目录取包。普通分包配置不会自动改变 Bob 的归档方式。参见 [example](../example/README.md)。
+需要命名归档时，显式给 Bob 加 `--all-packages`，编辑器表单和 CLI `build` 也可从配置读取 `allPackages`。开启后，`build/packages` 下的归档路径以本轮 Bob 工程为准，Native 从独立构建目录取包。普通分包配置不会自动改变 Bob 的归档方式。参见 [example](../example/api/README.md)。
 
 ## 4. 导出产物
 主包 game.js 静态导入 js/boot_config.js、js/defold_engine.js 和 js/bootstrap.js。默认 engine 分包容纳 WASM 和归档。微信 main 布局改用主包 boot/。
@@ -137,7 +137,7 @@ end
 
 纯 Lua + JS 模式下，在游戏已有的窗口回调中调用 `sdk.on_window_event(self, event)`，成对转发失焦和恢复焦点事件。失焦时暂停轮询，恢复后在首次可用更新检查待处理任务。未接入这个可选回调时，Lua 仍可能跨桥，JS 会在宿主隐藏期间保留队列，等恢复可见后再投递。
 
-Defold 只有一个窗口监听器。没有监听器的游戏可参考[统一示例](../example/apitest.script)，在常驻脚本中注册 `window.set_listener(sdk.on_window_event)` 并在退出时清理。业务仍订阅 `lifecycle.changed` 获取前后台事件。
+Defold 只有一个窗口监听器。没有监听器的游戏可参考[统一示例](../example/api/apitest.script)，在常驻脚本中注册 `window.set_listener(sdk.on_window_event)` 并在退出时清理。业务仍订阅 `lifecycle.changed` 获取前后台事件。
 
 检查 CLI 的 --json 报告、启动阶段和错误码。ABI_MISMATCH 需要重新构建配套的库和整包。HOST_ERROR 表示宿主失败，不能视为登录、广告奖励或支付成功。
 
@@ -237,7 +237,7 @@ end)
 
 ### 纯 2D 游戏引擎裁剪参考（`.appmanifest`）
 
-导出器不将 `.appmanifest` 裁剪硬编码进 CLI，因为它依赖 Defold Extender 云端构建，且强依赖业务实际使用的子系统。对于无物理、无 3D 模型、无瓦片地图、无录屏、无 WAV 音频、未开启 BasisU 纹理压缩且不使用动态内容归档的纯 2D 休闲小游戏，可在 `game.project` 的 `native_extension.app_manifest` 中引用参考模板 [`example/casual_2d.appmanifest`](../example/casual_2d.appmanifest)。
+导出器不将 `.appmanifest` 裁剪硬编码进 CLI，因为它依赖 Defold Extender 云端构建，且强依赖业务实际使用的子系统。对于无物理、无 3D 模型、无瓦片地图、无录屏、无 WAV 音频、未开启 BasisU 纹理压缩且不使用动态内容归档的纯 2D 休闲小游戏，可在 `game.project` 的 `native_extension.app_manifest` 中引用参考模板 [`example/api/casual_2d.appmanifest`](../example/api/casual_2d.appmanifest)。
 
 - 使用 `sdk.load_content(self, name, callback)` / Defold 内容归档时**不得**裁剪 `liveupdate`；启用纹理压缩时**不得**裁剪 `basis_transcoder` / `graphics_transcoder_basisu`；音频解码器按实际素材保留（`.ogg` 依赖 `tremolo`/`decoder_ogg`，`.wav` 依赖 `decoder_wav`）。
 - 启用 `.appmanifest` 会在构建期访问 Defold Extender 云端服务，跨引擎版本升级时可能需要通过官方 App Manifest Generator 同步符号名。

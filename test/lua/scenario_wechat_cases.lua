@@ -9,11 +9,11 @@ return function()
     local sdk = require "minigame.sdk"
     sdk._attach()
     local owner = {}
-    local config = require "example.test_config"
+    local config = require "example.api.test_config"
     config.wechat_api_arguments = {}
     local cases = {}
     current = "owner"
-    for _, section in ipairs(require "example.cases") do
+    for _, section in ipairs(require "example.api.cases") do
         for _, entry in ipairs(section.tests) do
             if entry.id:match("^wx%.") then cases[#cases + 1] = entry end
         end
@@ -77,7 +77,7 @@ return function()
     check("reports bridge stop failure", status == "fail" and detail == "HOST_ERROR", detail)
     check("discarded subscription is no longer offered for stop", not owner.wechat_subscriptions.onMemoryWarning)
     run(memory)
-    assert(require("example.wechat_checks").stop_all(owner))
+    assert(require("example.api.wechat_checks").stop_all(owner))
     update()
     check("Run all drops manual listeners and queued events", calls == 1 and not next(owner.wechat_subscriptions))
     sleep(-3)

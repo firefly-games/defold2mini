@@ -27,7 +27,7 @@ Node 25.2.1、LuaJIT 及原生 Lua 5.1 语法检查下，319 项框架、42 项�
 
 原生契约收敛后的最终本地检查：Node 22.14.0 / 24.24.0 各通过 362 项主测试、42 项网站测试及 657 项 demo 检查，零跳过，包含原生 Lua 5.1 语法检查与 Lua→实际导出 JS 联测；独立 npm 消费及三平台模拟整包回退通过。证据为 `build/wechat-converge-check-node22.log`、`build/wechat-converge-check-node24.log`、`build/wechat-converge-consumer.log` 和 `build/wechat-converge-rollback.log`。运行时生成 JS 为 49,533 字节，包含从全部官方成员生成的原生绑定名，并去掉可推导的重复 service 字段。四项回归覆盖跨平台拒绝、系统订阅动态结果、Promise/Error 有界投影及字典结果元数据过滤；另覆盖非微信 off 方法不能撤销业务订阅、GO/GUI 投递检查迁移及旧服务入口缺失。统一 example 不再维护旧名称到微信名称的映射表。业务样例见 [WECHAT_BUSINESS_EXAMPLES_zh.md](WECHAT_BUSINESS_EXAMPLES_zh.md)。本轮未运行 Bob 或新一轮工具/真机验收，提交范围限 rebuild，不合主干、不发布。
 
-首批 17 个包装的历史基线为 Node 22/24 严格检查各 351 项主测试、42 项网站测试和 657 项 demo 检查，零跳过；独立 npm 消费与三平台模拟整包回退通过。当前扩展另加紧凑产物、全量声明清单、单一注册、位置参数和能力列表分页回归；本地 Lua 联测通过受控宿主调用首批包装及新增登录/会话入口，不代表所有声明已逐个实测。新增人工接口需先配置 example/test_config.lua，未配置跳过。本轮未重跑 Bob 或设备验收。
+首批 17 个包装的历史基线为 Node 22/24 严格检查各 351 项主测试、42 项网站测试和 657 项 demo 检查，零跳过；独立 npm 消费与三平台模拟整包回退通过。当前扩展另加紧凑产物、全量声明清单、单一注册、位置参数和能力列表分页回归；本地 Lua 联测通过受控宿主调用首批包装及新增登录/会话入口，不代表所有声明已逐个实测。新增人工接口需先配置 example/api/test_config.lua，未配置跳过。本轮未重跑 Bob 或设备验收。
 
 收敛前的全量声明与紧凑输出基线为：Node 22.14.0 / 24.24.0 严格检查各通过 358 项主测试、42 项网站测试和 657 项 demo 检查，零跳过，包含原生 Lua 5.1 语法检查及 Lua 联测；独立 npm 消费和三平台模拟整包回退通过。日志为 `build/wechat-full-check-node22.log`、`build/wechat-full-check-node24.log`、`build/wechat-full-consumer.log` 和 `build/wechat-full-rollback.log`。该历史基线的运行时生成 JS 为 46,705 字节，同一份共享类型数据展开排版为 74,011 字节，紧凑输出约减少 37%。本轮保持未合主干、未发布，新增原生能力仍待工具及真机验收。
 

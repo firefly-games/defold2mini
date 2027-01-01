@@ -276,7 +276,7 @@ test("the home pages show the demo game: a video that plays without sound, and w
     assert.match(attributes, /preload="metadata"/, "the page does not download the whole video before anyone asks for it");
     assert.match(attributes, /aria-label="[^"]{12,}"/, "the video says what it shows");
     assert.match(attributes, /width="\d+" height="\d+"/, "the video has a size before it loads");
-    assert.ok(demo.includes(`href="${loadSite().repository}/tree/main/demo/island"`), `${route}: no link to the demo's source`);
+    assert.ok(demo.includes(`href="${loadSite().repository}/tree/main/example/island"`), `${route}: no link to the demo's source`);
     assert.ok(home[lang].demoPoints.length >= 3);
     for (const point of home[lang].demoPoints) assert.ok(demo.includes(point.split("{")[0].slice(0, 12)), `${route}: ${point}`);
   }

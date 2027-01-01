@@ -73,7 +73,7 @@ if (compiler) {
   step("Defold Lua 5.1 syntax");
   const version = execaSync(compiler, ["-v"], { env, all: true }).all;
   if (!/^Lua 5\.1\./.test(version)) throw new Error(`Expected Lua 5.1, got ${version}`);
-  for (const root of ["minigame", "example", "demo"]) {
+  for (const root of ["minigame", "example"]) {
     for (const file of listFiles(join(REPO_ROOT, root))) {
       if (/(^|\/)(build|\.internal|dist|node_modules)\//.test(file)) continue;
       if (/\.(lua|script|gui_script|render_script|editor_script)$/.test(file)) run(compiler, ["-p", join(root, file)]);
@@ -100,7 +100,7 @@ run(process.execPath, ["--test", ...testFiles("website/tests")]);
 
 if (lua) {
   step("Demo game");
-  run(lua, ["test/run.lua"], { cwd: join(REPO_ROOT, "demo", "island") });
+  run(lua, ["test/run.lua"], { cwd: join(REPO_ROOT, "example", "island") });
 }
 
 logger.log("");

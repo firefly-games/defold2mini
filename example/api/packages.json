@@ -2,6 +2,6 @@
   "main": [{ "from": "assets/tone.wav", "to": "assets/tone.wav" }],
   "subpackages": {
     "extras": { "from": "extras", "texts": ["note"], "prefetch": "after-first-playable" },
-    "next": { "archive": "../build/packages/next.zip" }
+    "next": { "archive": "../../build/packages/next.zip" }
   }
 }

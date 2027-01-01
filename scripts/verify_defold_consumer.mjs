@@ -29,7 +29,7 @@ async function verify({ bob, java, ref }) {
     await execa("git", ["archive", "--format=zip", "--prefix=defold2mini/", "--output=" + zipPath, source], {
       cwd: REPO_ROOT, stdio: "inherit",
     });
-    await execa("git", ["archive", "--format=tar", "--output=" + consumerArchive, source, "game.project", "example", "input"], {
+    await execa("git", ["archive", "--format=tar", "--output=" + consumerArchive, source, "game.project", "example/api"], {
       cwd: REPO_ROOT, stdio: "inherit",
     });
     await execa("tar", ["-xf", consumerArchive], { cwd: root, stdio: "inherit" });

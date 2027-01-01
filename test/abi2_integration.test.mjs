@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 
-const root = new URL("../example/", import.meta.url);
+const root = new URL("../example/api/", import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), "utf8");
 
 test("the SDK shares one delivery module and only the transport crosses the JSON bridge", () => {
@@ -16,7 +16,7 @@ test("the SDK shares one delivery module and only the transport crosses the JSON
     "internal/transport": [],
   };
   for (const [file, dependencies] of Object.entries(graph)) {
-    const source = read("../minigame/" + file + ".lua");
+    const source = read("../../minigame/" + file + ".lua");
     const imports = [...source.matchAll(/require "minigame\.([^"]+)"/g)].map((match) => match[1]);
     assert.deepEqual(imports.sort(), dependencies.map((name) => "internal." + name), file);
     if (file !== "internal/transport") assert.doesNotMatch(source, /html5\.run|json\.(encode|decode)/, file);
@@ -41,7 +41,7 @@ test("Integrated: example scripts declare one pump and wire message forwarding",
   const controller = read("apitest.script");
   assert.match(controller, /window\.set_listener\(sdk\.on_window_event\)/);
   assert.match(controller, /window\.set_listener\(nil\)/);
-  assert.doesNotMatch(read("../minigame/pump.script"), /window\.set_listener/);
+  assert.doesNotMatch(read("../../minigame/pump.script"), /window\.set_listener/);
   assert.throws(() => check("", scripts), /exactly one pump/);
   assert.throws(() => check(collection + collection, scripts), /exactly one pump/);
   const broken = read("pause/observer.script").replace("sdk.on_message", "missing");

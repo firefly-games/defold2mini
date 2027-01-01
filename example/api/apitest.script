@@ -1,5 +1,5 @@
 local sdk = require "minigame.sdk"
-local checks = require "example.apitest"
+local checks = require "example.api.apitest"
 
 function init(self)
     window.set_listener(sdk.on_window_event)

@@ -11,14 +11,14 @@ return function()
     local sdk = require "minigame.sdk"
     sdk._attach()
     current = "gui"
-    local config = require "example.test_config"
+    local config = require "example.api.test_config"
     config.openlink = "test-link"
     for _, kind in ipairs({ "banner", "custom", "splash", "interstitial", "rewarded" }) do
         config.units[kind] = "test"
     end
     local tests = {}
     local events = {}
-    for _, section in ipairs(require "example.cases") do
+    for _, section in ipairs(require "example.api.cases") do
         for _, entry in ipairs(section.tests) do
             assert(not tests[entry.id], entry.id)
             if entry.auto then

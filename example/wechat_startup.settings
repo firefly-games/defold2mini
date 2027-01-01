@@ -1,5 +1,0 @@
-[archive]
-manifest = /example/content.archivemanifest
-
-[liveupdate]
-enabled = 1

@@ -1,6 +1,6 @@
 # 0.4.0 能力复核与统一验收
 
-基线为 `f1942c5:minigame/minigame.lua` 的 54 个模块函数、5 个 Object 方法、专用对象方法与 `example/` 的实际调用。按[最终架构](FRAMEWORK_zh.md)和[ABI 2](BRIDGE_ABI_2_zh.md)映射。接口是否保留取决于对外行为、平台约束和数据所有权。仓库内调用次数不能说明外部使用情况。
+基线为 `f1942c5:minigame/minigame.lua` 的 54 个模块函数、5 个 Object 方法、专用对象方法与 `example/api/` 的实际调用。按[最终架构](FRAMEWORK_zh.md)和[ABI 2](BRIDGE_ABI_2_zh.md)映射。接口是否保留取决于对外行为、平台约束和数据所有权。仓库内调用次数不能说明外部使用情况。
 
 | 0.4.0 | 当前入口与约束 |
 |---|---|
@@ -22,11 +22,11 @@
 
 ## 统一工程
 
-只维护根目录 [game.project](../game.project) 这一套桥接验收工程。[操作与构建](../example/README.md)。普通分包、暂停代理和 ZIP 场景都在 example 内。无 SDK 对照只更换 bootstrap collection。原有三组 smoke 场景和 startup 独立工程已移除。独立岛屿游戏用于实际游戏集成与玩法回归。旧报告中的场景名只对应各自提交。
+只维护根目录 [game.project](../game.project) 这一套桥接验收工程。[操作与构建](../example/api/README.md)。普通分包、暂停代理和 ZIP 场景都在 `example/api/` 内。原有三组 smoke 场景和 startup 独立工程已移除。[独立岛屿游戏](../example/island/README.md)用于实际游戏集成与玩法回归。旧报告中的场景名只对应各自提交。
 
 - 微信开发者工具导入本地 `build/wechat`，点 **Run all**，滚动查看分组结果。紫色为手动操作。先看 GO、GUI 与暂停代理，再核对 KV、SAVE，进入后台后返回，再关闭重开。会话错误可以用于验证投递，不能证明登录成功。
 - 完整工具回放使用 [collect --verify-example](RELEASING.md)。未跑完、出现错项、未激活或未释放 ZIP、重复 main 均拒绝通过。上一轮 11 帧样本的降帧根因未确定，保留现场，不将采集结束视为业务完成。另检查可见截图。
-- 同一工程配置 `example/plain.settings` 即可进行无 SDK 对照。抖音和 TikTok 使用 `example/packages_portable.json`。包内文字能力在抖音可单独声明，通用配置不含微信专属配置和文本键。
+- 抖音和 TikTok 使用 `example/api/packages_portable.json`。包内文字能力在抖音可单独声明，通用配置不含微信专属配置和文本键。
 - 仍待测试账号、广告测试位、沙箱订单、真机和设备基线。无事件编号时无法可靠区分宿主投递给新监听的历史关闭事件。按[统一清单](ACCEPTANCE_zh.md)执行，不将模拟测试提升为实机支持。回退必须恢复匹配的 SDK、CLI 与完整游戏资源。
 
 ## 框架重构验证（基于 b737167）

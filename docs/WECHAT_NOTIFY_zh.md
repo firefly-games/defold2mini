@@ -6,7 +6,7 @@
 
 1. 在 Defold 选择 **Project → Bundle → Mini Game — WeChat…**，通过 **Message delivery** 切换。**Save** 只保存配置，**Save and Export** 使用编辑器内置 Bob 重新构建并导出。切换后重新打开或重新编译微信工程，运行中的会话不热切换。
 2. 游戏工程引入同版 `minigame` 库和 Node CLI。可在项目内安装 npm 包，或在对话框指定本机 CLI 路径。库 ZIP 的 `include_dirs` 只包含 `minigame`。原生扩展模板随 CLI 分发，使用者无需手动复制或移动源码。如果曾手动安装旧版 `minigame_notify/ext.manifest`，请先移出这份旧扩展，保留 CLI 自带的 `ext.manifest.in` 模板。
-3. 在 `game.project` 的 `[script]` 段启用 `shared_state = 1`。在常驻启动集合放一个 `/minigame/pump.go`，参照主工程 `example/main.collection`。切换子场景时保留它。GO 和 GUI 共享这个 pump。
+3. 在 `game.project` 的 `[script]` 段启用 `shared_state = 1`。在常驻启动集合放一个 `/minigame/pump.go`，参照主工程 `example/api/main.collection`。切换子场景时保留它。GO 和 GUI 共享这个 pump。
 4. 业务脚本转发 `on_message`，在 `final` 释放实例。下面的代码可放在 GO 或 GUI 脚本中，合入已有生命周期函数即可。
 
 ```lua

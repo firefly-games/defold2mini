@@ -8,5 +8,5 @@
   Add it to your initial collection.
 --]]
 
-local debugger = require('example.debugger.debugger')
+local debugger = require('example.api.debugger.debugger')
 debugger.start()

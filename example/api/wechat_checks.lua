@@ -1,5 +1,5 @@
 local sdk = require "minigame.sdk"
-local config = require "example.test_config"
+local config = require "example.api.test_config"
 local M = {}
 
 -- Check one useful field per automatic read. Zero and false are valid host values.

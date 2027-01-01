@@ -1,9 +1,9 @@
 local sdk = require "minigame.sdk"
-local checks = require "example.apitest"
+local checks = require "example.api.apitest"
 
 -- Only supply platform test placements in local test builds.
-local config = require "example.test_config"
-local resources = require "example.resource_cases"
+local config = require "example.api.test_config"
+local resources = require "example.api.resource_cases"
 local units = config.units
 local info = sdk.query("runtime.info", {})
 local is_wechat = info and info.platform == "wechat"
@@ -279,9 +279,9 @@ action("system.exit", "Exit")
 end
 
 if is_wechat then
-    local wechat = require "example.wechat_checks"
+    local wechat = require "example.api.wechat_checks"
     section("WeChat generated APIs", "Configure manual cases locally. Values are not logged.")
-    for _, entry in ipairs(require "example.wechat_cases") do
+    for _, entry in ipairs(require "example.api.wechat_cases") do
         add("wx." .. entry.name, entry.name, entry.auto, function(done, owner)
             wechat.run(entry, done, owner)
         end, 35)

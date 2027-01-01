@@ -1,4 +1,4 @@
-local status = require "example.apitest"
+local status = require "example.api.apitest"
 local sdk = require "minigame.sdk"
 
 function init(self)

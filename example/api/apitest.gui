@@ -1,7 +1,7 @@
-script: "/example/apitest.gui_script"
+script: "/example/api/apitest.gui_script"
 fonts {
   name: "apitest"
-  font: "/example/apitest.font"
+  font: "/example/api/apitest.font"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

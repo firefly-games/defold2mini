@@ -237,7 +237,7 @@ export function renderWechatFiles() {
   return new Map([
     ["runtime/js/wechat_generated.js", renderRuntime(entries, banner, license)],
     ["minigame/wechat.lua", renderLua(entries, banner, sha256)],
-    ["example/wechat_cases.lua", renderExamples(entries, banner)],
+    ["example/api/wechat_cases.lua", renderExamples(entries, banner)],
     ["docs/WECHAT_API.md", renderDocumentation({ entries, inventory, officialApiCount, version: pkg.version, hash: sha256, banner })],
     ["docs/WECHAT_API_COVERAGE.json", JSON.stringify({ version: pkg.version, declarationSha256: sha256,
       officialApiCount, members: inventory }, null, 2) + "\n"],

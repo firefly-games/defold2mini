@@ -1,5 +1,5 @@
 local sdk = require "minigame.sdk"
-local config = require "example.test_config"
+local config = require "example.api.test_config"
 
 -- The GUI and paused proxy already use four of the eight subscriptions.
 -- Own one manual object and at most four event handlers at any time.

@@ -18,7 +18,7 @@
 | `platform_runtime.js`、`adapter.js`、`bootstrap.js`、`loader.js` | 重写装配和启动时序，取消全局探针依赖 | 错平台零分配，唯一画布，main 最多一次 |
 | `env/`、`idb_store.js`、`packages.js` | 保留有证据的浏览器适配、存档格式、分包逻辑。修复读取错误和数据边界 | 故障注入后旧档可恢复，预取失败仍能按需加载 |
 | `bridge.js`、`minigame.lua`、`minigame.go`、`minigame.script` | 重写为 ABI 2 方法表、共享 SDK 和唯一 pump | 原组件回调，资源可清理，无旧协议回退 |
-| `example/`、`demo/`、`scripts/`、文档及发布文件 | 迁移接入、API 提取、诊断、支持记录和消费说明 | 从公开交付物可以重新构建并验证 |
+| `example/`、`scripts/`、文档及发布文件 | 迁移接入、API 提取、诊断、支持记录和消费说明 | 从公开交付物可以重新构建并验证 |
 
 ## 2. 顺序与退出条件
 

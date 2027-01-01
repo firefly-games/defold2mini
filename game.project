@@ -3,10 +3,10 @@ title = Defold Mini Game API Tests
 version = 0.5.0
 
 [bootstrap]
-main_collection = /example/main.collectionc
+main_collection = /example/api/main.collectionc
 
 [input]
-game_binding = /input/game.input_bindingc
+game_binding = /example/api/input/game.input_bindingc
 
 [display]
 width = 720

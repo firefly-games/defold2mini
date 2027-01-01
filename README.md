@@ -4,7 +4,7 @@
 
 ABI 2 · Experimental support. Export single-threaded Defold 1.14.2 HTML5 bundles as mini games. The optional SDK calls statically registered services.
 
-[English](README.md) · [中文](README_zh.md) · [Quick start](docs/QUICK_START.md) · [Usage](docs/USAGE.md) · [Lua API](docs/API.md) · [Acceptance](docs/ACCEPTANCE_zh.md) · [Branches and releases](docs/RELEASING.md)
+[English](README.md) · [中文](README_zh.md) · [Quick start](docs/QUICK_START.md) · [Usage](docs/USAGE.md) · [Examples](example/README.md) · [Lua API](docs/API.md) · [Acceptance](docs/ACCEPTANCE_zh.md) · [Branches and releases](docs/RELEASING.md)
 
 ## Run from a release checkout
 

@@ -1,9 +1,9 @@
 -- The application owns all UI and test state. Only the resident pump polls.
 local sdk = require "minigame.sdk"
-local checks = require "example.apitest"
-local sections = require "example.cases"
-local resources = require "example.resource_cases"
-local wechat = require "example.wechat_checks"
+local checks = require "example.api.apitest"
+local sections = require "example.api.cases"
+local resources = require "example.api.resource_cases"
+local wechat = require "example.api.wechat_checks"
 
 local WIDTH, HEIGHT = 720, 1280
 local MARGIN = 24

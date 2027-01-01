@@ -4,7 +4,7 @@
 
 ABI 2，实验性支持。将 Defold 1.14.2 单线程 HTML5 包转换为小游戏工程。SDK 可选，运行时只接收已登记的服务。
 
-[English](README.md) · [中文](README_zh.md) · [快速开始](docs/QUICK_START_zh.md) · [使用指南](docs/USAGE_zh.md) · [Lua API](docs/API_zh.md) · [统一验收](docs/ACCEPTANCE_zh.md) · [分支与版本管理](docs/VERSIONING_zh.md)
+[English](README.md) · [中文](README_zh.md) · [快速开始](docs/QUICK_START_zh.md) · [使用指南](docs/USAGE_zh.md) · [示例](example/README.md) · [Lua API](docs/API_zh.md) · [统一验收](docs/ACCEPTANCE_zh.md) · [分支与版本管理](docs/VERSIONING_zh.md)
 
 ## 从版本标签对应的源码运行
 

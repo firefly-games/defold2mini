@@ -1,0 +1,5 @@
+[archive]
+manifest = /example/api/content.archivemanifest
+
+[liveupdate]
+enabled = 1
