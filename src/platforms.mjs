@@ -22,6 +22,11 @@ const LOCALISED_TEXT = {
   tiktok: { loadingText: "Loading", failureTitle: "Startup failed" },
 };
 
+/**
+ * @param {string} value Target name or CLI alias.
+ * @returns {string} Canonical platform key.
+ * @throws {ExportError} Unknown target.
+ */
 export function normalisePlatform(value) {
   const key = String(value || "").toLowerCase();
   const name = Object.hasOwn(ALIASES, key) ? ALIASES[key] : null;
@@ -34,6 +39,10 @@ export function normalisePlatform(value) {
   return name;
 }
 
+/**
+ * @param {string} value Target name or alias.
+ * @returns {object} Package limits, loader defaults and tool metadata for the target.
+ */
 export function getPlatform(value) {
   const name = normalisePlatform(value);
   const contract = loadSupportMatrix().platformContracts[name];

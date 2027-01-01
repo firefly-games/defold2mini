@@ -14,6 +14,10 @@ const BASE64_LOOKUP = (() => {
   return table;
 })();
 
+/**
+ * @param {string} tag Subsystem label printed on every line.
+ * @returns {object} Synchronous console writer.
+ */
 export function createLogger(tag) {
   const prefix = `[DefoldMiniGame][${tag}]`;
   return {
@@ -23,12 +27,20 @@ export function createLogger(tag) {
   };
 }
 
+/**
+ * @param {*} value Host setting to coerce.
+ * @param {number} fallback Default for non-positive or non-finite values.
+ * @returns {number} Usable setting or fallback.
+ */
 export function positiveNumber(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : fallback;
 }
 
 // Local DOM listeners only. No application events or cross-session routing.
+/**
+ * @param {string} [tag] Identifies the local event target in listener errors.
+ */
 export class DomListeners {
   constructor(tag = "runtime") {
     this._tag = tag;

@@ -114,7 +114,8 @@ add("storage.migrate", "Migrate test KV", false, function(done)
 end)
 add("health", "Save health", true, function(done)
     local storage = assert(sdk.query("runtime.info", {})).storage
-    local healthy = storage.durable and not storage.isolated and storage.write ~= "failed"
+    local healthy = storage.durable and not storage.isolated and storage.write == "ok"
+        and (storage.read == "ok" or storage.read == "missing")
     done(healthy and "pass" or "fail", storage.backend .. " " .. storage.read .. "/" .. storage.write)
 end)
 
@@ -278,13 +279,13 @@ action("system.exit", "Exit")
 end
 
 if is_wechat then
-section("WeChat generated APIs", "Permissions and cloud writes are manual; values are not logged")
-for _, entry in ipairs(require "example.wechat_cases") do
-    entry.timeout = 35
-    local tests = sections[#sections].tests
-    tests[#tests + 1] = entry
-end
-
+    local wechat = require "example.wechat_checks"
+    section("WeChat generated APIs", "Configure manual cases locally. Values are not logged.")
+    for _, entry in ipairs(require "example.wechat_cases") do
+        add("wx." .. entry.name, entry.name, entry.auto, function(done, owner)
+            wechat.run(entry, done, owner)
+        end, 35)
+    end
 end
 
 return sections

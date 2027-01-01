@@ -11,6 +11,10 @@ function formatArgs(args) {
   return args.map((item) => (typeof item === "string" ? item : String(item))).join(" ");
 }
 
+/**
+ * @param {object} [streams] Optional stdout and stderr overrides.
+ * @returns {object} Reporter that keeps warnings and errors off stdout.
+ */
 export function createPlainReporter({
   stdout = process.stdout,
   stderr = process.stderr,
@@ -27,6 +31,10 @@ export function createPlainReporter({
   };
 }
 
+/**
+ * @param {object} [options] Reporter stream overrides.
+ * @returns {object} Plain CLI logger.
+ */
 export function createLogger(options = {}) {
   const { reporters, stdout, stderr, level = 3 } = options;
   return createConsola({

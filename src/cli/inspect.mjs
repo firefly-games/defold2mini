@@ -3,7 +3,11 @@ import { formatBytes } from "../core/meta.mjs";
 import { FEATURE_LABELS } from "../engine/wasm_scanner.mjs";
 import { inspectBundle } from "../exporter/exporter.mjs";
 
-/** Configure read-only bundle diagnostics, including a failure code for a blocked build. */
+/**
+ * Configure read-only bundle diagnostics, including a failure code for a blocked build.
+ * @param {object} options Report logger and exit code sink.
+ * @returns {Command} Inspection action.
+ */
 export function createInspectCommand({ logger, finish }) {
   return new Command("inspect")
     .description("Check a Defold HTML5 bundle without writing files")

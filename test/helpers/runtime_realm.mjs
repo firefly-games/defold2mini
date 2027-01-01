@@ -33,7 +33,7 @@ export function runtimeRealm(t, platform, options = {}) {
     wasm: { size: 1, packagedSize: 1, candidates: ["engine/dmengine.wasm.br"] },
     archive: [{ name: "data", size: 1, pieces: [{ path: "engine/archive/data.bin", size: 1, offset: 0 }] }],
     startTimeoutMs: 100, subpackages: [], contentArchives: [], prefetchSubpackages: [],
-  }, host.global, () => {});
+  }, host.global, () => {}, host.require(platform === "wechat" ? "js/wechat.js" : "js/tt.js"));
   host.environment = () => new (host.require("js/environment.js").BrowserEnvironment)(host.runtime()).toAdapter();
   host.root = root;
   host.userDataDir = userDataDir;

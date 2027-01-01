@@ -4,12 +4,16 @@ const stages = new Set([
   "main_start", "main_return", "first_frame_callback", "first_playable", "engine_running", "startup_failed",
 ]);
 
-/** Create bounded session diagnostics. Times are wall-clock milliseconds, not engine dt. */
-export function createDiagnostics(now = Date.now) {
+/**
+ * Create bounded diagnostics on the same millisecond clock as the engine.
+ * @param {function(): number} now Clock sampled immediately and on each timing update.
+ * @returns {object} Session counters and immutable snapshots. Unknown startup stages are ignored.
+ */
+export function createDiagnostics(now) {
   const started = now();
   const startup = {};
   const frames = { count: 0, lastGapMs: 0, maxGapMs: 0, maxPolls: 0 };
-  const objects = { current: 0, peak: 0 };
+  const objects = { current: 0, peak: 0, releasing: 0, failed: 0 };
   const sessionFailures = { fail: 0, reject: 0, exception: 0, projection: 0 };
   let engine;
   let previousFrame;
@@ -36,9 +40,11 @@ export function createDiagnostics(now = Date.now) {
       framePolls++;
       frames.maxPolls = Math.max(frames.maxPolls, framePolls);
     },
-    objects(count) {
+    objects(count, releasing, failed) {
       objects.current = count;
       objects.peak = Math.max(objects.peak, count);
+      objects.releasing = releasing;
+      objects.failed = failed;
     },
     checkSessionFailed(stage) {
       sessionFailures[stage]++;

@@ -22,23 +22,31 @@ wx.check_session(self, {}, function(owner, result, err)
 end)
 ```
 
-Lua 使用 snake_case，参数和结果字段保留官方拼写。普通查询的有参形式是具名表，例如 wx.some_query({ key = value })；异步接口使用 (self, args, callback)。事件使用 (self, callback)，对应 off_xxx(self, id) 只停止该组件持有的句柄。组件仍转发 sdk.on_message 并在 final 调用 sdk.detach；一个 VM 只放一个 pump。
+Lua 使用 snake_case，参数和结果字段保留官方拼写。普通查询的有参形式是具名表，例如 wx.some_query({ key = value })。异步接口使用 (self, args, callback)。事件使用 (self, callback)，对应 off_xxx(self, id) 仅停止当前组件通过配对 on_xxx 获得的订阅。传入其他活动请求或事件的编号会被拒绝。重复停止安全。组件仍转发 sdk.on_message 并在 final 调用 sdk.detach，一个 VM 只放一个 pump。
 
 ## 只保留一份处理器
 
 所有可跨 JSON bridge 的微信原生接口统一注册为 wx.*，Lua 包装只调用生成服务。微信不再注册 account.login/check_session、ui.*、system.info/safe_area/menu_rect/exit/restart 或 club.data 的旧转发服务；抖音和 TikTok 保留自身实现。注册表拒绝同名覆盖，不提供旧名称兼容别名。
 
-login 采用官方 {timeout?} 参数并返回 {code}，不再接受 mode 或添加 loggedIn。check_session 成功返回空对象，不再添加 valid，失败按 err 处理。微信宿主绑定名称也从全部官方成员生成。业务层仅保留 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重/核实、广告结算与受组件所有权约束的 SDK Object，以及 lifecycle.* 和 diagnostics.*；这些能力不生成伪原生 wx 别名。空的 registerProject 已移除，project.js 只保留 legacyKeys 迁移配置。
+login 采用官方 {timeout?} 参数并返回 {code}，缺少 code、类型错误或仅有空白时回调收到 HOST_ERROR。check_session 成功返回空对象，失败按 err 处理。
+
+构建工具保留全部官方声明的覆盖清单。首次使用 SDK 时，运行时只为已生成的 wx.* 方法及其配对退订方法绑定宿主函数。可选方法不可读或缺少配对退订时，该服务不可用。
+
+业务层单独管理 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重与核实、广告结算、组件持有的 SDK Object、lifecycle.* 和 diagnostics.*。这些能力不生成 wx 别名。project.js 只保留 legacyKeys 迁移配置。
 
 ## 声明边界与人工验证
 
+生成包装不会切换微信执行域。仅限开放数据域的接口（如 getUserCloudStorage、getGroupInfo、shareMessageToFriend）不能据此认定主域可用。getRelationFriendList 需要 scope.interactedUserInfo。调用前检查实际能力、用户授权与启动场景。
+
+清单中的 generated 和 stop-alias 表示已生成声明与包装（Declared）。统一示例已接入（Integrated）。模拟宿主联测（Simulated）验证桥接和回调，不能证明权限或业务结果。平台验收（Verified）必须逐项标明开发者工具或真机、版本及实际观察。详见[工程规范](ENGINEERING_zh.md)。
+
 文件系统、Task、二进制、同步返回值回调、无类型 any、空值及递归形状不能直接成为 JSON 透传。需要专门适配的接口全部列在下表，并非遗漏。getSetting/openSetting 的 SubscriptionsSetting.itemSettings 仍是 IAnyObject，本轮只省略该字段而不自动放宽类型。输入检查必填和已声明字段；结果只复制实际存在的已声明 JSON 字段，不转发 errMsg/errno 或未知字段。
 
-两条显式上游声明修正：requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban；onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果也显式剔除 errMsg/errno。这些修正由 JS 和真实 Lua bridge 回归覆盖。
+requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值限定 accept/reject/ban。onUnhandledRejection 不传 Promise，只投影最多 512 个字符的 reason，兼容 Error.message 和基础类型。字典结果显式剔除 errMsg/errno。微信开发者工具在基础库 3.18.1 下返回数字型 getDeviceInfo.memorySize，桥接层仅将该字段的有限数字转换为声明约定的字符串。
 
 保持 ABI 2 的 4096-byte 单项结果限制，超限返回 TOO_LARGE，不截断。stop/detach 只停止业务投递，不等于取消原生副作用。云端写入/删除及其他无法确定结果的动作不自动重试；云写失败或超时返回 OUTCOME_UNKNOWN，应先查状态。
 
-除首批已配置的读取检查外，新增接口默认为人工测试。需要在 example/test_config.lua 的 wechat_api_arguments[原生名称] 配置测试参数后才允许点击执行，未配置只显示 skip。不要填生产支付、广告位、联系人或真实消息参数。权限、分享、云端数据、系统 UI 与真机结果仍待验。所有模拟测试均不调用真实平台。
+系统、网络和电量的七项只读检查自动执行。其余微信生成用例均需在 example/test_config.lua 的 wechat_api_arguments[原生名称] 配置测试参数，空参数填 {}。未配置时点击只显示 skip。命令返回受理状态，事件需收到回调才记为通过。不要填生产支付、广告位、联系人或真实消息参数。权限、分享、云端数据、系统 UI 与真机结果仍待验。所有模拟测试均不调用真实平台。
 
 ## 生成与检查
 

@@ -33,11 +33,15 @@ const EXPECTED_FILES = [
   "js/diagnostics.js",
   "js/env/audio.js",
   "js/env/canvas.js",
+  "js/env/clock.js",
   "js/env/dom.js",
   "js/env/input.js",
   "js/env/network.js",
   "js/environment.js",
   "js/idb_store.js",
+  "js/persistence/backends.js",
+  "js/persistence/records.js",
+  "js/persistence/transaction.js",
   "js/packages.js",
   "js/arguments.js",
   "js/business.js",
@@ -51,11 +55,27 @@ const EXPECTED_FILES = [
   "js/services.js",
   "js/transactions.js",
   "js/transport.js",
-  "js/wechat.js",
-  "js/wechat_generated.js",
   "js/primitives.js",
   "project.config.json",
 ].sort();
+
+test("re-exporting a TT package removes previously managed WeChat modules but preserves user files", (t) => {
+  const ws = makeWorkspace(t);
+  const output = ws.outputDir("douyin");
+  ws.export("douyin");
+  const manifest = JSON.parse(readFileSync(join(output, MANIFEST_NAME), "utf8"));
+  const data = "previously bundled on every platform";
+  for (const path of ["js/wechat.js", "js/wechat_generated.js"]) {
+    writeFileSync(join(output, path), data);
+    manifest.artifacts.push({ path, sha256: sha256(data), size: Buffer.byteLength(data) });
+  }
+  writeFileSync(join(output, MANIFEST_NAME), JSON.stringify(manifest));
+  writeFileSync(join(output, "user.js"), "custom");
+  ws.export("douyin");
+  assert.ok(!existsSync(join(output, "js/wechat.js")));
+  assert.ok(!existsSync(join(output, "js/wechat_generated.js")));
+  assert.equal(readFileSync(join(output, "user.js"), "utf8"), "custom");
+});
 
 test("WeChat layouts use the same boot files and the same configured content packages", (t) => {
   const workspace = makeWorkspace(t);
@@ -125,7 +145,9 @@ for (const platform of PLATFORMS) {
     const result = workspace.export(platform);
     const output = workspace.outputDir(platform);
 
-    const expected = platform === "wechat" ? [...EXPECTED_FILES, "project.private.config.json"].sort() : EXPECTED_FILES;
+    const platformFiles = platform === "wechat"
+      ? ["js/wechat.js", "js/wechat_generated.js", "project.private.config.json"] : ["js/tt.js"];
+    const expected = [...EXPECTED_FILES, ...platformFiles].sort();
     assert.deepEqual(listFiles(output), expected);
     assert.equal(result.platform, platform);
     assert.equal(result.warnings.length, 1);
@@ -145,7 +167,7 @@ for (const platform of PLATFORMS) {
     assert.equal(project.compileType, "game");
 
     const entry = readFileSync(join(output, "game.js"), "utf8");
-    assert.ok(entry.includes(`start("${platform}", config, globalThis, boot)`));
+    assert.ok(entry.includes(`start("${platform}", config, globalThis, boot, platformServices)`));
     assert.doesNotMatch(entry, /__defoldMiniGame|adapter\b/);
     assert.match(entry, /export default ready/);
 

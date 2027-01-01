@@ -30,12 +30,27 @@ return function()
     check("stop", audio:stop(owner))
     local hits = 0
     assert(audio:on_ended(owner, function() hits = hits + 1 end))
+    local requests = {}
+    for i = 1, 32 do
+        requests[i] = assert(sdk.request(owner, "wx.checkSession", {}, function() hits = hits + 100 end))
+    end
+    local function rejected()
+        local accepted, err = audio:destroy(owner, function() hits = hits + 100 end)
+        check("refused release returns BUSY", not accepted and err.code == "BUSY")
+        check("refused release leaves actions live", audio:play(owner))
+        check_equal("refused release leaves queries live", audio:get_volume(owner), 0.5)
+    end
+    rejected()
+    for _, id in ipairs(requests) do assert(sdk.stop(owner, id)) end
+    rejected()
     sleep(-1)
     update()
     check_equal("queued ticket", #messages, 1)
     local released, issue = audio:destroy(owner)
     check("failed destroy is reported", not released and issue.code == "OUTCOME_UNKNOWN")
     check("failed release blocks actions", not audio:play(owner))
+    local volume, err = audio:get_volume(owner)
+    check("unknown outcome blocks queries", volume == nil and err.code == "RELEASED")
     assert(audio:destroy(owner))
     check("idempotent", audio:destroy(owner))
     check("released", not audio:play(owner))

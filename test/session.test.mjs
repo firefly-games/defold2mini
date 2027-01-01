@@ -57,6 +57,56 @@ for (const [platform, bootLayout] of [...PLATFORMS.map((p) => [p, "engine-subpac
   });
 }
 
+test("plain main leaves unused and service-only WeChat properties alone until first bridge use", async (t) => {
+  const reads = [];
+  const host = candidate(t, "wechat", { bootLayout: "main" }).host({ extendApi(api) {
+    for (const name of ["loadSubpackage", "createCamera", "login", "createCustomAd", "createSplashAd"]) {
+      Object.defineProperty(api, name, { get() { reads.push(name); throw new Error("unavailable"); } });
+    }
+  } });
+  const engine = await launch(host);
+  assert.deepEqual(reads, []);
+  engine.luaRun('"defold-minigame:probe"');
+  const call = (op, method) => JSON.parse(engine.luaRun(JSON.stringify({
+    v: 2, op, method, args: {}, ...(op === "request" ? { id: 1 } : {}),
+  })));
+  assert.ok(call("query", "runtime.info").ok);
+  assert.equal(call("request", "wx.login").error.code, "UNSUPPORTED");
+  assert.equal(call("command", "ads.custom.create").error.code, "UNSUPPORTED");
+  assert.deepEqual(reads.sort(), ["createCustomAd", "login"]);
+});
+
+test("an inaccessible user data path uses volatile storage without breaking startup", async (t) => {
+  const host = candidate(t, "wechat", { persistence: "fs" }).host({ extendApi(api) {
+    api.env = { get USER_DATA_PATH() { throw new Error("private user data path"); } };
+  } });
+  await launch(host);
+  assert.equal(host.info().storage.durable, false);
+  assert.doesNotMatch(JSON.stringify(host.logs), /private user data path/);
+});
+
+test("a required host getter is read once and bound to its owner", async (t) => {
+  let reads = 0;
+  const instance = candidate(t, "wechat").host({ extendApi(api) {
+    const create = api.createCanvas;
+    Object.defineProperty(api, "createCanvas", { get() {
+      if (++reads > 1) throw new Error("second read");
+      return function() { assert.equal(this, api); return create.call(this); };
+    } });
+  } });
+  await launch(instance);
+  assert.equal(reads, 1);
+});
+
+test("startup logging never forwards the native error text", async (t) => {
+  const instance = candidate(t, "wechat").host({ extendApi(api) {
+    api.createCanvas = () => { throw new Error("private-canvas-data"); };
+  } });
+  await assert.rejects(instance.require("game.js").default);
+  assert.doesNotMatch(instance.errors().join(" "), /private-canvas-data/);
+  assert.match(instance.errors().join(" "), /STARTUP_FAILED/);
+});
+
 test("session: reject incompatible loader", (t) => {
   assert.throws(() => candidate(t, "wechat", {}, { defoldVersion: "1.14.0" }), /1.14.2/);
 });
@@ -127,7 +177,7 @@ test("session: late package success cannot start an expired session", async (t) 
   const host = candidate(t, "wechat", { startTimeoutMs: 40 }).host({
     extendApi(api) { api.loadSubpackage = ({ success }) => { complete = success; }; },
   });
-  await assert.rejects(host.require("game.js").default, /timed out/);
+  await assert.rejects(host.require("game.js").default, /TIMEOUT/);
   complete();
   await host.settle();
   assert.equal(host.count("wasm.instantiate"), 0);
@@ -222,6 +272,47 @@ test("session: v0.4.0 storage fixture survives upgrade and a second launch", asy
   assert.equal((await launch(host({ storage }))).loadedSave, "new");
 });
 
+for (const persistence of ["storage", "fs"]) {
+  test(`invalid IDBFS metadata isolates WeChat ${persistence} before reconciliation`, async (t) => {
+    const { host } = candidate(t, "wechat", { persistence });
+    const initial = host({});
+    (await launch(initial)).save("save.txt", "old");
+    await initial.settle(15);
+    const { storage } = initial;
+    for (const damage of [{ t: undefined }, { t: "1000" }, { t: 9e15 }, { m: undefined }, { m: 16895 },
+      { m: 0 }, { b: null, n: 0 }, { v: "inline" }]) {
+      const corrupt = (text) => {
+        const index = JSON.parse(text);
+        Object.assign(index.stores.FILE_DATA.entries["/data/save.txt"], damage);
+        return JSON.stringify(index);
+      };
+      const client = host({ storage, extendApi(api) {
+        if (persistence === "fs") {
+          const fs = api.getFileSystemManager();
+          const read = fs.readFileSync;
+          fs.readFileSync = function (path, ...args) {
+            const data = read.call(this, path, ...args);
+            return path.endsWith("/index.json") ? corrupt(data) : data;
+          };
+        } else {
+          const read = api.getStorageSync;
+          api.getStorageSync = function (key) {
+            const data = read.call(this, key);
+            return key.endsWith(":index") ? corrupt(data) : data;
+          };
+        }
+      } });
+      const engine = await launch(client);
+      assert.equal(client.info().storage.read, "failed");
+      assert.equal(client.info().storage.isolated, true);
+      assert.equal(client.info().storage.durable, false);
+      engine.save("save.txt", "discard");
+      await client.settle(12);
+      assert.equal((await launch(host({ storage }))).loadedSave, "old");
+    }
+  });
+}
+
 test("session: damaged storage is protected from writes", async (t) => {
   const { host } = candidate(t, "tiktok");
   const old = JSON.parse(readFileSync(new URL("./fixtures/session_save_v040.json", import.meta.url)));
@@ -287,11 +378,64 @@ test("session: Promise-only engine subpackage completion starts main once", asyn
   assert.equal(engine.mainCalled, 1);
 });
 
+test("session: inaccessible optional WASM constructors do not prevent startup", async (t) => {
+  const instance = candidate(t, "wechat").host();
+  Object.defineProperty(instance.global.WXWebAssembly, "Tag", { get() { throw new Error("unsupported"); } });
+  await launch(instance);
+});
+
+test("session: WASM instantiation uses the exact method checked before allocation", async (t) => {
+  const instance = candidate(t, "wechat").host();
+  const native = instance.global.WXWebAssembly;
+  const load = native.instantiate;
+  let reads = 0;
+  Object.defineProperty(native, "instantiate", { get() {
+    if (++reads > 1) throw new Error("second read of instantiate");
+    return function (...args) {
+      assert.equal(this, native);
+      return load.apply(this, args);
+    };
+  } });
+  await launch(instance);
+  assert.equal(reads, 1);
+});
+
+test("session: a WASM rejection with no reason never reports a running engine", async (t) => {
+  const instance = candidate(t, "wechat").host();
+  instance.global.WXWebAssembly.instantiate = () => Promise.reject();
+  const ready = instance.require("game.js").default;
+  await assert.rejects(ready);
+  assert.equal(instance.gameGlobal.__sessionFixture.mainCalled, 0);
+  assert.doesNotMatch(JSON.stringify(instance.logs), /engine_running/);
+  assert.equal(instance.state.loading.at(-1).shown, false);
+});
+
+test("session: a falsy exception from main fails startup and releases the mixer", async (t) => {
+  const glue = readFakeGlue().replace("fakeEngineMain(args);", "fakeEngineMain(args); throw 0;");
+  const instance = candidate(t, "wechat", {}, { glue }).host();
+  await assert.rejects(instance.require("game.js").default);
+  assert.equal(instance.state.audioContexts[0].onstatechange, null);
+  assert.doesNotMatch(JSON.stringify(instance.logs), /engine_running|main_return/);
+});
+
+test("a failed main cannot reactivate the SDK through a retained engine binding", async (t) => {
+  const glue = readFakeGlue().replace("fakeEngineMain(args);", 'fakeEngineMain(args); throw new Error("abort");');
+  const instance = candidate(t, "wechat", {}, { glue }).host();
+  await assert.rejects(instance.require("game.js").default, /abort/);
+  const engine = instance.gameGlobal.__sessionFixture;
+  engine.luaRun('"defold-minigame:probe"');
+  assert.equal(engine.lastRunSuccess, 0);
+  engine.luaRun(JSON.stringify({ v: 2, op: "query", method: "runtime.info", args: {} }));
+  assert.equal(engine.lastRunSuccess, 0);
+});
+
 test("failed main releases already opened audio contexts", async (t) => {
   const glue = readFakeGlue().replace("fakeEngineMain(args);", 'fakeEngineMain(args); throw new Error("after audio");');
   const instance = candidate(t, "wechat", {}, { glue }).host();
   await assert.rejects(instance.require("game.js").default, /after audio/);
   assert.equal(instance.state.audioContexts[0].onstatechange, null);
+  assert.throws(() => new instance.adapter.window.AudioContext(), /disposed/);
+  assert.equal(instance.state.audioContexts.length, 1);
 });
 
 
@@ -313,6 +457,7 @@ test("startup failure cancels XHR and ignores synchronous and late callbacks", a
     };
   } });
   await assert.rejects(instance.require("game.js").default, /stop during main/);
+  assert.doesNotMatch(JSON.stringify(instance.logs), /main_return|engine_running/);
   callbacks.success({ statusCode: 200, data: "late" });
   assert.equal(aborts, 1);
   assert.equal(instance.adapter.window.lateNetwork, undefined);

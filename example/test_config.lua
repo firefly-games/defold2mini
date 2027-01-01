@@ -2,6 +2,6 @@
 return {
     units = {},
     openlink = nil,
-    -- New generated API tests stay disabled until their per-API argument table is explicitly supplied.
+    -- Enable a manual case by native name. Use an empty table for a listener, e.g. onMemoryWarning = {}.
     wechat_api_arguments = {},
 }

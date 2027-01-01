@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import test from "node:test";
 
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
+import { collectWechatApi } from "../scripts/generate_wechat_api.mjs";
+import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { findLua } from "../scripts/lib/lua_tools.mjs";
 import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { exportBundle } from "../src/exporter/exporter.mjs";
@@ -66,11 +68,94 @@ function assertAllPassed(results, minimum) {
   assert.ok(results.length >= minimum, `expected at least ${minimum} checks, ran ${results.length}`);
 }
 
+// Exercise routing for every declaration. Handwritten cases below check real field names and projections.
+function sampleValue(type) {
+  if (typeof type === "string") return { string: "sample", number: 1, boolean: false }[type];
+  if (Object.hasOwn(type, "literal")) return type.literal;
+  if (type.union) return sampleValue(type.union[0]);
+  if (type.array) return [sampleValue(type.array)];
+  return Object.fromEntries(Object.entries(type.fields).filter(([, field]) => !field.optional)
+    .map(([key, field]) => [key, sampleValue(field.type)]));
+}
+
+test("Simulated: every WeChat example handles success, rejection and paired event removal", { skip }, async (t) => {
+  const { entries } = collectWechatApi();
+  const api = {}, cases = {}, calls = [], removed = [];
+  const received = {}, expected = {};
+  const listeners = new Map();
+  let reject = false, loseStop = false, empty = false;
+  for (const entry of entries) {
+    const { name, op, off } = entry;
+    const args = sampleValue(entry.args);
+    if (entry.form === "positional") expected[name] = entry.parameters.map((key) => args[key]);
+    if (entry.form === "options") expected[name] = args;
+    const failure = op === "request" || op === "command" ? entry.failure || "HOST_ERROR" : "HOST_ERROR";
+    cases[name] = { args, op, failure };
+    api[name] = (...params) => {
+      const [options] = params;
+      if (entry.form === "positional") received[name] = params;
+      if (entry.form === "options") {
+        const { success, fail, ...input } = options;
+        received[name] = input;
+      }
+      calls.push(name);
+      if (off) listeners.set(name, options);
+      if (reject) {
+        if (entry.form === "options") return options.fail({});
+        throw new Error("simulated host failure");
+      }
+      const data = empty ? {} : sampleValue(entry.result);
+      if (op === "query") return data;
+      if (op === "command") return;
+      if (entry.form === "options") options.success(data);
+      else options(data);
+    };
+    if (off) api[off] = (listener) => {
+      if (listeners.get(name) === listener) {
+        removed.push(off);
+        listeners.delete(name);
+      }
+    };
+  }
+  const methods = new Map([["runtime.info", { op: "query", call: () => ({ platform: "wechat" }) }]]);
+  runtimeRealm(t, "wechat").require("js/wechat.js").registerWechat(methods, { api, platform: "wechat" });
+  const bridge = createTransport(methods);
+  t.after(() => bridge.close());
+  const { results } = await runLua({
+    mode: "bridge", scenario: "scenario_wechat_cases.lua",
+    answer(text) {
+      const reply = bridge.run(text);
+      if (!loseStop || JSON.parse(text).op !== "stop") return reply;
+      loseStop = false;
+      return JSON.stringify({ ok: false, error: { code: "HOST_ERROR", message: "stop failed" } });
+    },
+    env: { WX_CASES: JSON.stringify(cases) },
+    onSignal(signal) {
+      if (signal === -2) loseStop = true;
+      else if (signal === -3) empty = true;
+      else reject = true;
+    },
+  });
+  const names = entries.map((entry) => entry.name);
+  const offs = entries.map((entry) => entry.off).filter(Boolean);
+  // Preserve omitted positional arguments. A thrown host assertion would become an ABI error.
+  assert.deepEqual(structuredClone(received), expected);
+  assertAllPassed(results, names.length * 2 + offs.length * 3 + 2);
+  const reads = entries.filter((entry) => !entry.manual).map((entry) => entry.name);
+  assert.deepEqual(reads, ["getAppBaseInfo", "getBatteryInfoSync", "getDeviceInfo", "getSystemSetting",
+    "getWindowInfo", "getBatteryInfo", "getNetworkType"]);
+  assert.deepEqual(calls, [...names, "onMemoryWarning", "onMemoryWarning", ...reads, ...names]);
+  assert.deepEqual(removed, [...offs, "offMemoryWarning", "offMemoryWarning", ...offs]);
+  assert.equal(listeners.size, 0);
+  t.diagnostic(names.length + " WeChat services, " + offs.length + " paired removals");
+});
+
 test("generated WeChat Lua entrypoints preserve native contracts and platform isolation", { skip }, async (t) => {
   for (const platform of ["wechat", "douyin", "tiktok"]) {
     const ws = makeWorkspace(t);
     ws.export(platform);
     let rejection, loginCalls = 0, removed = 0;
+    let checkingOff = false;
     const host = ws.host(platform, { extendApi(api) {
       api.login = ({ success, timeout }) => { loginCalls++; assert.equal(timeout, 8000); success({ code: "official-code" }); };
       api.checkSession = ({ success }) => success({});
@@ -82,7 +167,12 @@ test("generated WeChat Lua entrypoints preserve native contracts and platform is
     } });
     await host.require("game.js").default;
     const { results } = await runLua({ mode: "bridge", scenario: "scenario_wechat.lua",
-      answer: (text) => host.gameGlobal.__sessionFixture.luaRun(text),
+      answer(text) {
+        const { method } = JSON.parse(text);
+        if (method === "lifecycle.changed") checkingOff = true;
+        if (checkingOff) assert.notEqual(method, "runtime.info", "off must validate the subscription locally");
+        return host.gameGlobal.__sessionFixture.luaRun(text);
+      },
       onSignal() {
         if (platform === "wechat") rejection({ reason: new Error("native error"), promise: Promise.resolve() });
         else { host.hide(); host.show(); }
@@ -91,6 +181,34 @@ test("generated WeChat Lua entrypoints preserve native contracts and platform is
     assertAllPassed(results, 7);
     assert.equal(loginCalls, platform === "wechat" ? 1 : 0);
     assert.equal(removed, platform === "wechat" ? 1 : 0);
+  }
+});
+
+test("Lua handles expose only their own methods and preserve native call forms", { skip }, async (t) => {
+  for (const platform of ["wechat", "douyin"]) {
+    const ws = makeWorkspace(t);
+    const loads = [];
+    let released = 0;
+    const host = await ws.run(platform, { hostOptions: { extendApi(api) {
+      for (const factory of ["createInnerAudioContext", "createBannerAd", "createCustomAd", "createInterstitialAd",
+        "createGameClubButton", "createPageManager", "createSplashAd"]) {
+        api[factory] = () => ({
+          destroy() { released++; },
+          show() {},
+          hide() {},
+          load(options) { loads.push([factory, options && { ...options }]); },
+        });
+      }
+    } } });
+    const { results } = await runLua({
+      mode: "bridge", scenario: "scenario_object_types.lua",
+      answer: code => host.gameGlobal.__sessionFixture.luaRun(code),
+    });
+    assertAllPassed(results, platform === "wechat" ? 150 : 25);
+    assert.deepEqual(loads, platform === "wechat"
+      ? [["createInterstitialAd", undefined], ["createPageManager", { openlink: "club-link" }]]
+      : [["createSplashAd", undefined]]);
+    assert.equal(released, platform === "wechat" ? 6 : 1);
   }
 });
 
@@ -123,7 +241,7 @@ test("ABI 2 polls on a shared deadline and drains saturated batches on the next 
         }
       },
     });
-    assertAllPassed(results, 42);
+    assertAllPassed(results, 61);
   } finally {
     bridge.close();
   }
@@ -220,9 +338,14 @@ test("ABI 2 Lua resource owners release listeners, queued tickets and pending ac
       if (value === -3) host.state.lastGameClubButton._tap();
       else listener();
     },
-    answer: (text) => host.gameGlobal.__sessionFixture.luaRun(text),
+    answer(text) {
+      if (JSON.parse(text).method === "audio.release_result") {
+        return '{"ok":false,"error":{"code":"BUSY","message":"BUSY"}}';
+      }
+      return host.gameGlobal.__sessionFixture.luaRun(text);
+    },
   });
-  assertAllPassed(results, 17);
+  assertAllPassed(results, 24);
   assert.equal(removed, 1);
   assert.equal(destroyed, 2);
   assert.equal(host.state.lastGameClubButton.destroyed, true);
@@ -287,7 +410,7 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
     },
     answer: (text) => engine.luaRun(text),
   });
-  assertAllPassed(results, 20);
+  assertAllPassed(results, 24);
   assert.ok(retained);
   assert.ok(retainedDuringShutdown);
   assert.ok(lateReadDiscarded);
@@ -296,7 +419,7 @@ test("M4 Lua pump owns staging, shared mounts, timeout and separate cleanup retr
   assert.equal(immediate, 2);
   assert.throws(() => files.readFile(path));
   assert.equal(host.count("loadSubpackage"), 1);
-  assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 12);
+  assert.equal(host.logs.filter(({ line }) => line.includes("content_archive_released")).length, 13);
 });
 
 test("unified example exercises advertised host operations including live object methods", { skip }, async (t) => {
@@ -349,13 +472,13 @@ test("unified example exercises advertised host operations including live object
   const session = await host.require("game.js").default;
   const engine = host.gameGlobal.__sessionFixture;
   const methods = new Set();
-  const called = new Set();
+  const accepted = new Set();
   const { results } = await runLua({
     mode: "bridge", scenario: "scenario_example.lua",
     answer(text) {
       const reply = engine.luaRun(text);
       const { method } = JSON.parse(text);
-      if (method) called.add(method);
+      if (method && JSON.parse(reply).ok) accepted.add(method);
       if (method === "runtime.info" || (method && method.endsWith(".create"))) {
         let offset = 0;
         while (offset !== false) {
@@ -363,7 +486,6 @@ test("unified example exercises advertised host operations including live object
           for (const name of info.data.names) methods.add(name);
           offset = info.data.nextOffset;
         }
-        called.add("runtime.capabilities");
       }
       return reply;
     },
@@ -376,25 +498,28 @@ test("unified example exercises advertised host operations including live object
   assert.ok(session.diagnostics.sdkObjects.peak > 0);
   assert.ok(session.diagnostics.transport.polls > 0);
   const { methods: handles } = readLuaApi();
-  const actions = new Set([...called].filter((name) => /^(audio|club|ads)\./.test(name) && !name.startsWith("ads.rewarded."))
+  const actions = new Set([...accepted].filter((name) => /^(audio|club|ads)\./.test(name) && !name.startsWith("ads.rewarded."))
     .map((name) => name.split(".").at(-1)));
   for (const { name } of handles) {
     assert.ok(actions.has(name === "destroy" ? "release" : name), "Missing example object action " + name);
   }
-  t.diagnostic(methods.size + " simulated capabilities, " + handles.length + " public object methods");
+  t.diagnostic(accepted.size + " accepted services, one rejected order, " + handles.length + " object methods");
   assert.ok(methods.size > 70);
-  assert.deepEqual([...methods].filter((method) => !called.has(method)), []);
+  assert.deepEqual([...methods].filter((method) => !accepted.has(method)), ["payment.request"]);
 });
 
 test("async destruction completes independently of its observers and scene lifetime", { skip }, async (t) => {
   const ws = makeWorkspace(t);
   let jobs = [];
   let attempts = 0;
+  const byPhase = {};
   const host = await ws.run("wechat", { hostOptions: { extendApi(api) {
     api.createCustomAd = options => ({
       destroy() {
         attempts++;
-        if (options.adUnitId === "throw") throw new Error("native cleanup refused");
+        const phase = options.adUnitId;
+        byPhase[phase] = (byPhase[phase] || 0) + 1;
+        if (phase === "throw" || phase === "unknown") throw new Error("native cleanup refused");
         return new Promise((resolve, reject) => jobs.push({ resolve, reject }));
       },
     });
@@ -412,6 +537,7 @@ test("async destruction completes independently of its observers and scene lifet
     },
   });
   assertAllPassed(results, 10);
-  assert.equal(attempts, 25);
+  assert.deepEqual(byPhase, { test: 24, throw: 2, queued: 2, posted: 2, delivered: 2, unknown: 1 });
+  assert.equal(attempts, 33);
   assert.equal(jobs.length, 0);
 });

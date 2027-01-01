@@ -13,6 +13,12 @@ function pickCoordinate(...values) {
   return 0;
 }
 
+/**
+ * @param {string} type DOM input event name.
+ * @param {object} canvas Target shared by input listeners.
+ * @param {object} performance Millisecond clock.
+ * @returns {object} Cancelable event for synchronous dispatch.
+ */
 function createBaseEvent(type, canvas, performance) {
   return {
     type,
@@ -29,6 +35,9 @@ function createBaseEvent(type, canvas, performance) {
   };
 }
 
+/**
+ * @param {object} options Host, canvas, events and clock. Attach once for the canvas lifetime.
+ */
 class TouchInputBridge {
   constructor({ api, canvas, events, performance }) {
     this._api = api;
@@ -155,6 +164,9 @@ class TouchInputBridge {
   }
 }
 
+/**
+ * @param {object} options Host and canvas bindings used to forward virtual keyboard input.
+ */
 class KeyboardBridge {
   constructor({ api, canvasHost, events, performance, logger }) {
     this._api = api;
@@ -188,8 +200,8 @@ class KeyboardBridge {
       } else {
         this._api.hideKeyboard({});
       }
-    } catch (error) {
-      this._logger.warn("the host keyboard call failed:", error && error.message);
+    } catch (_) {
+      this._logger.warn("the host keyboard call failed: HOST_ERROR");
     }
   }
 

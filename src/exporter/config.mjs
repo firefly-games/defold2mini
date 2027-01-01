@@ -129,13 +129,23 @@ function normaliseSubpackages(requested, outputDir) {
   return subpackages;
 }
 
+/**
+ * @param {string} orientation Explicit orientation or auto.
+ * @param {object} dmloader Embedded display dimensions.
+ * @returns {string} Defaults to portrait if auto lacks dimensions.
+ */
 export function resolveOrientation(orientation, dmloader) {
   if (orientation !== "auto") return orientation;
   const { displayWidth, displayHeight } = dmloader;
   return displayWidth && displayHeight && displayWidth > displayHeight ? "landscape" : "portrait";
 }
 
-/** Validate package options before build or export. The bundle directory is bound later. */
+/**
+ * Validate package options before build or export. The bundle directory is bound later.
+ * @param {object} options CLI or programmatic input.
+ * @returns {object} Frozen settings for the selected target.
+ * @throws {ExportError} Invalid export options.
+ */
 export function prepareExportConfig(options) {
   if (!options || typeof options !== "object") throw new ExportError("export options are required");
   const platform = getPlatform(options.platform);
@@ -278,7 +288,12 @@ export function prepareExportConfig(options) {
   });
 }
 
-/** Bind the HTML5 bundle after checking that its directory and the destination are disjoint. */
+/**
+ * Bind the HTML5 bundle after checking that its directory and the destination are disjoint.
+ * @param {object} config Validated export settings.
+ * @param {string} bundleDir Bundle or containing directory.
+ * @returns {object} Frozen settings with the located bundle root.
+ */
 export function bindBundle(config, bundleDir) {
   if (!bundleDir) throw new ExportError("the HTML5 bundle directory is required (--bundle)");
   bundleDir = resolve(String(bundleDir));

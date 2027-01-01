@@ -7,7 +7,7 @@ import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 
 test("Wasm capacity follows the current heap view and preserves earlier snapshots", () => {
-  const diagnostics = createDiagnostics();
+  const diagnostics = createDiagnostics(() => 0);
   assert.equal(diagnostics.snapshot().wasmMemoryBytes, null);
   const engine = {};
   diagnostics.attachEngine(engine);

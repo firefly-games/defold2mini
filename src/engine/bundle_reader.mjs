@@ -43,7 +43,11 @@ function matchValue(text, pattern) {
   return match ? match[1] : null;
 }
 
-/** Extracts the values bob.jar rendered into dmloader.js. */
+/**
+ * Extracts the values bob.jar rendered into dmloader.js.
+ * @param {string} text Loader source read without execution.
+ * @returns {object} Embedded engine settings and display hints.
+ */
 export function parseDmloader(text) {
   if (/\{\{\s*[#^/]?\s*[A-Za-z_.\-]+\s*\}\}/.test(text)) {
     throw new ExportError(
@@ -85,7 +89,11 @@ export function parseDmloader(text) {
   };
 }
 
-/** @param {string} directory path of the HTML5 bundle */
+/**
+ * @param {string} directory Located HTML5 bundle root.
+ * @returns {object} Validated loader, engine binaries and archive pieces.
+ * @throws {ExportError} Missing or inconsistent bundle inputs.
+ */
 export function readBundle(directory) {
   if (!isDirectory(directory)) throw new ExportError(`the bundle directory does not exist: ${directory}`);
   const dmloaderPath = join(directory, "dmloader.js");

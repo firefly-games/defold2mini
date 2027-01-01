@@ -7,6 +7,11 @@ import { ExportError } from "../core/errors.mjs";
 import { formatBytes } from "../core/meta.mjs";
 import { ENGINE_SUBPACKAGE } from "./package_layout.mjs";
 
+/**
+ * @param {object} tree Assembled package with compressed payloads.
+ * @param {object} context Engine, source bundle and resolved platform configuration.
+ * @returns {object} Byte counts before retained project files are added.
+ */
 export function measurePackage(tree, { config, bundle, engineModule }) {
   let mainBytes = 0;
   let engineBytes = 0;
@@ -38,6 +43,13 @@ export function measurePackage(tree, { config, bundle, engineModule }) {
   };
 }
 
+/**
+ * @param {object} sizes Measured package bytes.
+ * @param {object} config Effective platform limits.
+ * @param {number} [sidecarBytes] Retained files counted toward both budgets.
+ * @returns {void}
+ * @throws {ExportError} Main or total size exceeds its budget.
+ */
 export function enforcePackageLimits(sizes, config, sidecarBytes = 0) {
   const { platform } = config;
   const sidecarHint = sidecarBytes > 0

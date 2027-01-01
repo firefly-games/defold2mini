@@ -25,6 +25,16 @@ test("the engine mixer gets a Web Audio context on WeChat and Douyin", async (t)
   }
 });
 
+test("WeChat Web Audio fallback capability uses the same bound factory as the mixer", async (t) => {
+  const host = await makeWorkspace(t).run("wechat", { hostOptions: { extendApi(api) {
+    api.getAudioContext = api.createWebAudioContext;
+    delete api.createWebAudioContext;
+  } } });
+  assert.equal(host.adapter.engineAudio, true);
+  assert.equal(host.engine.audio.available, true);
+  assert.equal(host.state.audioContexts.length, 1);
+});
+
 test("the engine mixer is suspended in the background and resumed in the foreground", async (t) => {
   const workspace = makeWorkspace(t);
   const host = await workspace.run("wechat");
@@ -38,6 +48,127 @@ test("the engine mixer is suspended in the background and resumed in the foregro
   await host.settle(1);
   assert.equal(audio.state, "running");
   assert.deepEqual(plain(host.engine.audio.changes), ["running", "suspended", "running"], "the engine is told about each change");
+});
+
+test("engine retries and late contexts cannot restart the mixer while the host has paused it", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  await context.resume();
+  host.hide();
+  await context.resume();
+  assert.equal(context.state, "suspended");
+  const late = new host.adapter.AudioContext();
+  await late.resume();
+  assert.equal(late.state, "suspended");
+  host.show();
+  await host.settle(1);
+  assert.deepEqual([context.state, late.state], ["running", "running"]);
+  host.audioInterruptBegin();
+  await context.resume();
+  assert.equal(context.state, "suspended");
+  host.audioInterruptEnd();
+  await host.settle(1);
+  assert.equal(context.state, "running");
+});
+
+test("late audio completion cannot reverse a more recent hide or show", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  let finish;
+  function delayNext(method) {
+    const invoke = native[method].bind(native);
+    native[method] = () => new Promise((resolve) => {
+      native[method] = invoke;
+      finish = () => resolve(invoke());
+    });
+  }
+  delayNext("resume");
+  const pending = context.resume();
+  host.hide();
+  finish();
+  await pending;
+  assert.equal(context.state, "suspended");
+  host.show();
+  await host.settle(1);
+  delayNext("suspend");
+  host.hide();
+  host.show();
+  finish();
+  await host.settle(1);
+  assert.equal(context.state, "running");
+});
+
+test("a late resume does not issue a second suspend while the first one is pending", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  const resume = native.resume.bind(native);
+  const suspend = native.suspend.bind(native);
+  let finishResume, finishSuspend, suspends = 0;
+  native.resume = () => new Promise((resolve) => { finishResume = () => resolve(resume()); });
+  native.suspend = () => {
+    suspends++;
+    return new Promise((resolve) => { finishSuspend = () => resolve(suspend()); });
+  };
+  const first = context.resume();
+  host.hide();
+  finishResume();
+  await host.settle(1);
+  assert.equal(suspends, 1);
+  finishSuspend();
+  await first;
+  assert.equal(context.state, "suspended");
+  native.suspend = suspend;
+  native.resume = resume;
+  host.show();
+  await host.settle(1);
+  assert.equal(context.state, "running");
+});
+
+test("a pending suspend can change state before a late resume and acknowledge it afterwards", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  const resume = native.resume.bind(native);
+  const suspend = native.suspend.bind(native);
+  let finishResume, acknowledge;
+  native.resume = () => new Promise((resolve) => { finishResume = () => resolve(resume()); });
+  native.suspend = () => {
+    suspend();
+    native.suspend = suspend;
+    return new Promise((resolve) => { acknowledge = resolve; });
+  };
+  const first = context.resume();
+  host.hide();
+  finishResume();
+  await first;
+  acknowledge();
+  await host.settle(1);
+  assert.equal(context.state, "suspended");
+});
+
+test("a rejected resume allows retry and a late success after close cannot restart the mixer", async (t) => {
+  const host = await makeWorkspace(t).run("wechat");
+  const context = host.engine.audioContext;
+  const native = host.state.audioContexts[0];
+  const resume = native.resume.bind(native);
+  native.resume = () => Promise.reject(new Error("blocked"));
+  await assert.rejects(context.resume(), /blocked/);
+  native.resume = resume;
+  await context.resume();
+  assert.equal(context.state, "running");
+  let finishResume;
+  native.resume = () => new Promise((resolve) => { finishResume = () => resolve(resume()); });
+  const pending = context.resume();
+  host.hide();
+  await context.close();
+  let calls = 0;
+  native.suspend = () => { calls++; };
+  finishResume();
+  await pending;
+  assert.equal(calls, 0);
+  assert.equal(context.state, "closed");
 });
 
 test("audio interruption suspends the engine mixer without latching against missed end events", async (t) => {
@@ -338,6 +469,166 @@ test("XHR abort, duplicate delivery and reentrant open cannot change the next re
   assert.deepEqual(events, ["load", "loadend"]);
 });
 
+test("a duplicate XHR send cannot replace the task owned by environment teardown", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let started = 0;
+  let aborted = 0;
+  host.api.request = () => { started++; return { abort() { aborted++; } }; };
+  const env = host.environment();
+  const xhr = new env.XMLHttpRequest();
+  xhr.open("POST", "https://example.test");
+  xhr.send();
+  assert.throws(() => xhr.send(), /InvalidStateError/);
+  env.dispose();
+  assert.equal(started, 1);
+  assert.equal(aborted, 1);
+});
+
+test("a rejected socket close reports one error and allows explicit retry", async (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let opened, closed;
+  let calls = 0;
+  host.api.connectSocket = () => ({
+    onOpen(fn) { opened = fn; }, onMessage() {}, onError() {}, onClose(fn) { closed = fn; },
+    close() {
+      if (++calls === 1) return Promise.reject(new Error("private-error"));
+      closed({ code: 1000 });
+    },
+  });
+  const env = host.environment();
+  const socket = new env.WebSocket("wss://example.test");
+  opened();
+  const errors = [];
+  socket.onerror = event => errors.push(event.message);
+  socket.close();
+  await host.settle();
+  assert.deepEqual(errors, ["HOST_ERROR"]);
+  assert.equal(socket.readyState, env.WebSocket.OPEN);
+  socket.close();
+  assert.equal(socket.readyState, env.WebSocket.CLOSED);
+  env.dispose();
+  assert.equal(calls, 2);
+});
+
+test("socket open during a refused close restores the actual connection state", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let open, close;
+  host.api.connectSocket = () => ({
+    onOpen(fn) { open = fn; }, onMessage() {}, onError() {}, onClose() {},
+    close(options) { close = options; },
+  });
+  const env = host.environment();
+  const ws = new env.WebSocket("wss://example.test");
+  const events = [];
+  ws.onopen = () => events.push("open");
+  ws.onerror = () => events.push("error");
+  ws.close();
+  open();
+  assert.deepEqual(events, []);
+  close.fail();
+  assert.equal(ws.readyState, env.WebSocket.OPEN);
+  assert.deepEqual(events, ["open", "error"]);
+  ws.close();
+  close.success();
+  close.fail();
+  assert.equal(ws.readyState, env.WebSocket.CLOSING);
+  env.dispose();
+});
+
+test("a refused in-flight close after teardown gets one silent cleanup attempt", async (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let reject, calls = 0, errors = 0;
+  host.api.connectSocket = () => ({
+    onOpen() {}, onMessage() {}, onError() {}, onClose() {},
+    close() {
+      if (++calls === 1) return new Promise((_, fail) => { reject = fail; });
+      return Promise.reject(new Error("cleanup failed"));
+    },
+  });
+  const env = host.environment();
+  const ws = new env.WebSocket("wss://example.test");
+  ws.onerror = () => { errors++; };
+  ws.close();
+  env.dispose();
+  assert.equal(calls, 1);
+  reject(new Error("refused"));
+  await host.settle();
+  assert.equal(calls, 2);
+  assert.equal(errors, 0);
+  assert.equal(ws.readyState, env.WebSocket.CLOSED);
+});
+
+test("native close before teardown makes a late close failure inert", (t) => {
+  const host = runtimeRealm(t, "wechat");
+  let closed, fail, calls = 0;
+  host.api.connectSocket = () => ({
+    onOpen() {}, onMessage() {}, onError() {}, onClose(fn) { closed = fn; },
+    close(options) { calls++; fail = options.fail; },
+  });
+  const env = host.environment();
+  const ws = new env.WebSocket("wss://example.test");
+  ws.close();
+  closed({ code: 1000 });
+  env.dispose();
+  fail();
+  assert.equal(calls, 1);
+});
+
+test("partial socket setup detaches even the listener that threw, then closes only once", (t) => {
+  const realm = runtimeRealm(t, "wechat");
+  const live = new Map();
+  let closed = 0;
+  const task = { close() { closed++; } };
+  for (const event of ["Open", "Message", "Error", "Close"]) {
+    task["on" + event] = fn => {
+      live.set(event, fn);
+      if (event === "Error") throw new Error("registration failed");
+    };
+    task["off" + event] = fn => {
+      if (live.get(event) === fn) live.delete(event);
+      if (event === "Message") throw new Error("late off failure");
+    };
+  }
+  realm.api.connectSocket = () => task;
+  const env = realm.environment();
+  assert.throws(() => new env.WebSocket("wss://example.test"), /registration failed/);
+  assert.equal(closed, 1);
+  assert.equal(live.size, 0);
+  env.dispose();
+  assert.equal(closed, 1);
+});
+
+test("socket close preserves abnormal outcomes and unbinds exactly the installed listeners", (t) => {
+  const realm = runtimeRealm(t, "wechat");
+  const live = new Map();
+  realm.api.connectSocket = () => {
+    const task = { close() {} };
+    for (const event of ["Open", "Message", "Error", "Close"]) {
+      task["on" + event] = fn => live.set(event, fn);
+      task["off" + event] = fn => { if (live.get(event) === fn) live.delete(event); };
+    }
+    return task;
+  };
+  const env = realm.environment();
+  for (const [native, code, clean, error] of [
+    [{}, 1006, false], [{ code: 1006, wasClean: true }, 1006, false],
+    [{ code: 1000, wasClean: false }, 1000, false], [{ code: 1000 }, 1000, true],
+    [{ code: 1000 }, 1000, false, true], [{ code: 4001, reason: "end", wasClean: true }, 4001, true],
+  ]) {
+    const ws = new env.WebSocket("wss://example.test");
+    const events = [];
+    ws.onclose = event => events.push([event.code, event.wasClean, event.reason]);
+    live.get("Open")();
+    if (error) live.get("Error")({});
+    const finish = live.get("Close");
+    finish(native);
+    finish({ code: 1000 });
+    assert.deepEqual(events, [[code, clean, native.reason || ""]]);
+    assert.equal(live.size, 0);
+  }
+  env.dispose();
+});
+
 test("a closed socket ignores queued host callbacks and repeated close", (t) => {
   const realm = runtimeRealm(t, "wechat");
   const pending = {};
@@ -382,6 +673,26 @@ test("DOM dispatch snapshots additions but respects removal before delivery", (t
   assert.deepEqual(events, ["first"]);
   window.dispatchEvent({ type: "resize" });
   assert.deepEqual(events, ["first", "first", "later"]);
+});
+
+test("a blocked GameGlobal scheduler falls back to a single bound pair from the entry scope", (t) => {
+  const host = runtimeRealm(t, "tiktok");
+  Object.defineProperty(host.gameGlobal, "requestAnimationFrame", { get() { throw new Error("blocked"); } });
+  let reads = 0;
+  const calls = [];
+  for (const name of ["requestAnimationFrame", "cancelAnimationFrame"]) {
+    Object.defineProperty(host.global, name, { get() {
+      reads++;
+      return function (value) {
+        calls.push([this.GameGlobal === host.gameGlobal, name, typeof value === "function" ? "callback" : value]);
+        return 42;
+      };
+    } });
+  }
+  const adapter = host.environment();
+  adapter.cancelAnimationFrame(adapter.requestAnimationFrame(() => {}));
+  assert.deepEqual(calls, [[true, "requestAnimationFrame", "callback"], [true, "cancelAnimationFrame", 42]]);
+  assert.equal(reads, 2);
 });
 
 test("canvas frame ids are cancelled by the canvas even if the host has a cancellation method", (t) => {

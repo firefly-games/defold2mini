@@ -1,10 +1,10 @@
 /**
- * Extracts the public API of minigame/sdk.lua from its doc comments.
+ * Reads SDK functions and handle methods from their Lua doc comments.
  * The README, the generated reference, and the website all read this, so the
  * Lua source stays the single place where a function is described.
  */
 
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { readText } from "../../src/core/fs.mjs";
 import { REPO_ROOT } from "../../src/core/meta.mjs";
@@ -16,6 +16,10 @@ const SECTION_RULE = /^-- -{20,}$/;
  */
 export function readLuaApi(path = join(REPO_ROOT, "minigame", "sdk.lua")) {
   const lines = readText(path).split("\n");
+  const entryLines = lines.length;
+  if (basename(path) === "sdk.lua") {
+    lines.push(...readText(join(dirname(path), "internal", "objects.lua")).split("\n"));
+  }
   const groups = [{ title: "Setup", functions: [] }];
   const methods = [];
   let comment = [];
@@ -36,10 +40,12 @@ export function readLuaApi(path = join(REPO_ROOT, "minigame", "sdk.lua")) {
       comment.push(line.replace(/^--\s?/, ""));
       continue;
     }
-    const publicFunction = /^function M\.([a-z_]+)\((.*)\)$/.exec(line);
-    const method = /^function Object:([a-z_]+)\((.*)\)$/.exec(line);
-    if (publicFunction || method) {
-      const [, name, parameters] = publicFunction || method;
+    const publicFunction = index < entryLines;
+    const declaration = publicFunction
+      ? /^function (M)\.([a-z_]+)\((.*)\)$/.exec(line)
+      : /^function ([A-Z][a-zA-Z]*):([a-z_]+)\((.*)\)$/.exec(line);
+    if (declaration) {
+      const [, type, name, parameters] = declaration;
       if (name.startsWith("_")) continue;
       const description = [];
       const tags = [];
@@ -47,9 +53,11 @@ export function readLuaApi(path = join(REPO_ROOT, "minigame", "sdk.lua")) {
         if (entry.startsWith("@")) tags.push(entry);
         else description.push(entry);
       }
+      const receiver = type === "Shared" ? "object" : type.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
       const record = {
         name,
-        signature: publicFunction ? `sdk.${name}(${parameters})` : `object:${name}(${parameters})`,
+        key: publicFunction ? name : `${receiver}.${name}`,
+        signature: publicFunction ? `sdk.${name}(${parameters})` : `${receiver}:${name}(${parameters})`,
         description: description.join(" ").trim(),
         tags,
       };

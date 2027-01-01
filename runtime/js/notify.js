@@ -1,4 +1,10 @@
 // One wake per nonempty queue. Only the Lua pump reads data, on an engine update.
+/**
+ * @param {object} module Emscripten Module for this engine.
+ * @param {object} lifecycle Current visibility and change hook.
+ * @param {function(): boolean} hasItems True while the ABI queue holds work.
+ * @returns {object} Notification, binding and cleanup hooks.
+ */
 export function attachPump(module, lifecycle, hasItems) {
   let epoch = 0;
   let generation = 0;

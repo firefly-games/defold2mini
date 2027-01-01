@@ -3,6 +3,7 @@ local sdk = require "minigame.sdk"
 local checks = require "example.apitest"
 local sections = require "example.cases"
 local resources = require "example.resource_cases"
+local wechat = require "example.wechat_checks"
 
 local WIDTH, HEIGHT = 720, 1280
 local MARGIN = 24
@@ -163,6 +164,7 @@ local function run_all(self)
         return
     end
     local ok, err = resources.release(self)
+    if ok then ok, err = wechat.stop_all(self) end
     if not ok then
         log(self, "Release failed " .. err.code)
         return

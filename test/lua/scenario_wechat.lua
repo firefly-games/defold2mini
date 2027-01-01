@@ -30,7 +30,7 @@ return function()
             check("native login result", self == owner and not issue and result.code == "official-code" and result.loggedIn == nil)
             received = received + 1
         end))
-        assert(wx.check_session(owner, {}, function(self, result, issue)
+        local session = assert(wx.check_session(owner, {}, function(self, result, issue)
             check("native session success has no invented valid flag", self == owner and not issue and next(result) == nil)
             received = received + 1
         end))
@@ -47,9 +47,16 @@ return function()
             check("native Error reaches Lua as a safe reason", not issue and result.reason == "native error" and result.promise == nil)
             received = received + 1
         end))
+        local business = assert(sdk.subscribe(owner, "lifecycle.changed", {}, function() end))
+        check("off cannot cancel a request", not wx.off_memory_warning(owner, session))
+        check("off cannot cancel a business subscription", not wx.off_memory_warning(owner, business))
+        check("off cannot cancel another native event", not wx.off_memory_warning(owner, sub))
+        check("off checks instance", not wx.off_unhandled_rejection({}, sub))
+        assert(sdk.stop(owner, business))
         sleep(-1)
         update()
         check_equal("all native results delivered", received, 5)
+        assert(wx.off_unhandled_rejection(owner, sub))
         assert(wx.off_unhandled_rejection(owner, sub))
     else
         for _, api in ipairs({ wx.login, wx.check_session, wx.show_toast }) do

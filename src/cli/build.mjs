@@ -8,7 +8,11 @@ import { prepareExportConfig } from "../exporter/config.mjs";
 import { exportPreparedBundle } from "../exporter/exporter.mjs";
 import { toExportOptions, withExportOptions, writeExportResult } from "./export.mjs";
 
-/** Configure Bob build and export. The build action owns the temporary bundle. */
+/**
+ * Configure Bob build and export. The build action owns the temporary bundle.
+ * @param {object} options Logger and synchronous process runner.
+ * @returns {Command} Build action that cleans up its temporary directory on failure.
+ */
 export function createBuildCommand({ logger, spawn }) {
   return withExportOptions(new Command("build")
     .description("Build with Bob and export the resulting bundle")

@@ -1,8 +1,4 @@
 import { matches, INVALID } from "./arguments";
-import { registerBusiness } from "./business";
-import { registerTransactions } from "./transactions";
-import { registerObjects } from "./objects";
-import { registerWechat } from "./wechat";
 import { utf8Bytes } from "./transport";
 
 // The session has one handler per service, including content registrations added later.
@@ -42,6 +38,7 @@ function options(source) {
  * @returns {Map<string, import("./transport").SessionService>} Named services with their validation and cleanup.
  */
 export function sessionMethods(runtime, adapter, database, markPlayable, config, diagnostics) {
+  runtime.bindServices();
   const { api, lifecycle } = runtime;
   const listeners = new Set();
   const current = () => ({
@@ -101,27 +98,6 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config,
     } }],
   ]);
 
-  if (runtime.platform !== "wechat" && api.checkSession) {
-    methods.set("account.check_session", { op: "request", call(_, send) {
-      const timer = setTimeout(() => send(null, "TIMEOUT"), 10000);
-      const success = () => send({ valid: true });
-      const fail = (reason) => {
-        const message = String(reason && (reason.errMsg || reason.message) || "");
-        if (/expired|invalid session|session invalid/i.test(message)) send({ valid: false });
-        else send(null, "HOST_ERROR");
-      };
-      try {
-        const task = api.checkSession({ success, fail });
-        if (task && typeof task.then === "function") task.then(success, fail);
-      } catch (_) { send(null, "HOST_ERROR"); }
-      return () => clearTimeout(timer);
-    } });
-  }
-
-  // Domain policies retain ownership; plain WeChat native services are generated only below.
-  registerBusiness(methods, runtime);
-  registerTransactions(methods, runtime);
-  registerObjects(methods, runtime, diagnostics);
-  registerWechat(methods, runtime, diagnostics);
+  runtime.platformServices.registerServices(methods, runtime, diagnostics);
   return methods;
 }

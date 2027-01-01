@@ -115,6 +115,24 @@ test("a probed export boots, and leaves a console log, frames, touches, and a su
   assert.deepEqual(host.errors(), []);
 });
 
+test("probe storage failure is visible once and cannot pass as a clean run", async (t) => {
+  const workspace = makeWorkspace(t);
+  workspace.export("wechat");
+  inject({ project: workspace.outputDir("wechat"), label: "quota", captures: [], finishAt: 60 });
+  const host = workspace.host("wechat");
+  const fs = host.api.getFileSystemManager();
+  fs.appendFileSync = () => { throw new Error("private path with no space"); };
+  await host.start();
+  await runUntilFinished(host, workspace.userDataDir, "quota");
+  const result = collect({ storage: workspace.userDataDir, out: join(workspace.root, "quota"), label: "quota" });
+  assert.equal(result.summary.errors, 1);
+  assert.deepEqual(result.summary.notes, ["Cannot write probe evidence. Check simulator storage."]);
+  const logs = JSON.stringify(host.logs);
+  assert.equal(logs.split("Cannot write probe evidence").length, 2);
+  assert.doesNotMatch(logs, /private path/);
+  assert.equal(host.engine.mainCalled, 1);
+});
+
 test("removing the probe leaves the project exactly as it was exported", (t) => {
   const workspace = makeWorkspace(t);
   workspace.export("wechat");
@@ -245,18 +263,44 @@ test("edited probe remains intact on reinjection or removal", (t) => {
 });
 
 test("example collection rejects timer-only completion, incomplete ZIP and failed tests", () => {
-  const result = { summary: { finished: true, errors: 0 }, frames: [{ colours: 120 }],
+  const result = { summary: { finished: true, errors: 0, captures: [{ file: "frame-1.rgba" }] }, frames: [{ colours: 120 }],
     log: ['"stage":"main_return"', '"stage":"engine_running"'].join("\n") };
   assert.throws(() => verifyExample(result), /ZIP/);
-  result.log += '"stage":"content_archive_staged" "stage":"content_archive_released"';
-  assert.throws(() => verifyExample(result), /automatic/);
-  result.log += "[apitest] start tests=5 platform=wechat\n";
-  for (const id of ["delivery", "package.load", "subpackage_read", "load_content", "unload_content"]) {
-    result.log += "[apitest] pass " + id + " ok\n";
+  const staged = '"stage":"content_archive_staged"';
+  const released = '"stage":"content_archive_released"';
+  assert.throws(() => verifyExample({ ...result, log: result.log + staged + released }), /automatic/);
+  const reads = ["getAppBaseInfo", "getBatteryInfoSync", "getDeviceInfo", "getSystemSetting", "getWindowInfo",
+    "getBatteryInfo", "getNetworkType"];
+  const checks = [
+    "runtime.capabilities 209 services", "runtime.info main / 150 services", "delivery OK / CHECKED + OK / CHECKED",
+    "subscribe stop accepted", "unknown UNSUPPORTED", "log sent", "first_playable idempotent",
+    "save SAVE 1", "kv typed values + remove", "health fs missing/ok", "package.list extras, next",
+    "package.status not loaded", "package.prefetch completed", "package.load active", "subpackage_read declared text verified",
+    "load_content LEVEL 2 / ZIP OK", "unload_content RELEASE OK", "lifecycle.current version 3", "window 780 x 1688",
+    "audio gain 0 + destroy completed", "club.page created and released", ...reads.map((name) => "wx." + name + " response checked"),
+  ];
+  result.log += "[apitest] start tests=28 platform=wechat\n";
+  for (const line of checks) {
+    if (line.startsWith("load_content ")) result.log += staged + "\n";
+    if (line.startsWith("unload_content ")) result.log += released + "\n";
+    result.log += "[apitest] pass " + line + "\n";
   }
-  result.log += "[apitest] done pass=5 fail=0 skip=0 info=0 total=10";
-  verifyExample(result);
-  assert.throws(() => verifyExample({ ...result, log: result.log.replaceAll("=5 ", "=6 ") }), /automatic/);
+  result.log += "[apitest] done pass=28 fail=0 skip=0 info=0 total=235";
+  assert.equal(verifyExample(result).sessionChecked, true);
+  // A smaller queue can report matching totals and still miss a required scenario.
+  for (const line of checks) {
+    const log = result.log.replace("[apitest] pass " + line + "\n", "").replaceAll("=28 ", "=27 ");
+    assert.throws(() => verifyExample({ ...result, log }), /evidence/, line);
+  }
+  assert.throws(() => verifyExample({ ...result, summary: { ...result.summary,
+    captures: [{ file: "frame-1.rgba" }, { error: "capture failed" }] } }), /capture/);
+  assert.throws(() => verifyExample({ ...result, log: result.log.replace("total=235", "total=2") }), /automatic/);
+  assert.throws(() => verifyExample({ ...result, log: result.log.replace(released, "") + released }), /out of order/);
+  assert.equal(verifyExample({ ...result, log: result.log.replace("CHECKED", "HOST_ERROR") }).sessionChecked, false);
+  for (const detail of ["destroy completed", "LEVEL 2 / ZIP OK", "RELEASE OK", "missing/ok", "CHECKED", "response checked"]) {
+    assert.throws(() => verifyExample({ ...result, log: result.log.replace(detail, "unknown") }), /evidence/);
+  }
+  assert.throws(() => verifyExample({ ...result, log: result.log.replaceAll("=28 ", "=29 ") }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log + "\n[apitest] pass extra ok" }), /automatic/);
   assert.throws(() => verifyExample({ ...result, log: result.log.replace("fail=0", "fail=1") }));
   assert.throws(() => verifyExample({ ...result, log: result.log + result.log }));

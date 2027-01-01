@@ -101,6 +101,10 @@ const SCOPED_BINDINGS = [
 
 const IMPLICIT_GLOBALS = ["i", "total", "downloaded"];
 
+/**
+ * @param {string} dmloaderText Original loader source.
+ * @returns {?string} Generation used to select the startup path, or null for an unrecognized loader.
+ */
 export function detectLoaderGeneration(dmloaderText) {
   if (LOADER_GENERATIONS.session.marker.test(dmloaderText)) return "session";
   if (LOADER_GENERATIONS.legacy.marker.test(dmloaderText)) return "legacy";
@@ -130,6 +134,10 @@ function assertCompiles(text, label) {
   }
 }
 
+/**
+ * @param {object} input Loader and engine sources for one bundle.
+ * @returns {object} Module text and a report of source rewrites.
+ */
 export function composeEngineModule(input) {
   const { dmloaderText, glueText } = input;
   for (const [label, text] of [["dmloader.js", dmloaderText], ["the engine glue", glueText]]) {

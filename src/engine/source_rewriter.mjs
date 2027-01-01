@@ -33,6 +33,10 @@ function walkAst(node, visit) {
 
 // Defold's release glue exposes stable Module names over minified Wasm exports.
 // Match the actual assignment, ignoring comments, strings and feature checks.
+/**
+ * @param {string} source Emscripten engine glue.
+ * @returns {string|null} Export alias when all pump hooks are referenced.
+ */
 export function notifyExportName(source) {
   if (!source.includes("_NotifyPumpReady")) return null;
   const required = new Set(["mgBindPump", "mgUnbindPump", "mgPumpReady"]);
@@ -66,6 +70,10 @@ function parseScript(source, label) {
 /**
  * Rewrites direct `eval(...)` calls (never `obj.eval(...)` or non-code text)
  * to `replacementIdentifier(...)`.
+ * @param {string} source JavaScript to parse as a script.
+ * @param {string} replacementIdentifier Binding supplied by the adapter.
+ * @param {string} [label] Source name for parse errors.
+ * @returns {object} Edited text and number of replacements.
  */
 export function rewriteDirectEvalCalls(source, replacementIdentifier, label = "the engine glue") {
   const ast = parseScript(source, label);
@@ -87,6 +95,9 @@ export function rewriteDirectEvalCalls(source, replacementIdentifier, label = "t
 /**
  * Renames duplicate parameter names (e.g. `function(_, _)` -> `function(_, _unused)`)
  * so sloppy-mode scripts also parse cleanly in strict mode.
+ * @param {string} source Loader text before strict-mode wrapping.
+ * @param {string} [label] Source name for parse errors.
+ * @returns {object} Edited text and number of renamed parameters.
  */
 export function rewriteDuplicateParameters(source, label = "dmloader.js") {
   const ast = parseScript(source, label);

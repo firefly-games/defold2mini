@@ -174,8 +174,10 @@ function formatParserError(error) {
 
 /**
  * Decodes a WebAssembly module far enough to report every proposal it needs.
- * @param {Uint8Array} bytes
- * @param {string|null} requiredUnaryI32 Optional name of a defined (i32) -> i32 export to check.
+ * @param {Uint8Array} bytes Uncompressed module including the WASM header.
+ * @param {string|null} [requiredUnaryI32] Optional name of a defined (i32) -> i32 export to check.
+ * @returns {object} Detected features and decoding diagnostics.
+ * @throws {Error} Missing or invalid module header.
  */
 export function scanWasm(bytes, requiredUnaryI32 = null) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("scanWasm expects a Uint8Array");
@@ -493,6 +495,10 @@ function classifyOperator(operator, features, opcodes, functionSignatures) {
   }
 }
 
+/**
+ * @param {object} scan Feature report for one engine.
+ * @returns {object} Blocking errors and non-blocking warnings under the current runtime policy.
+ */
 export function evaluateWasm(scan) {
   const errors = [];
   const warnings = [];

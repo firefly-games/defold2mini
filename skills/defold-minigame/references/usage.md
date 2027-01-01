@@ -133,6 +133,8 @@ function final(self)
 end
 ```
 
+To check pending work on the first available update after focus returns, call `sdk.on_window_event(self, event)` inside your existing window listener. Defold has one listener slot. If your game has no listener, a persistent script can register `window.set_listener(sdk.on_window_event)` and clear it on shutdown, as in the [example](https://github.com/firefly-games/defold2mini/blob/main/example/apitest.script). This hook is optional. Keep using `lifecycle.changed` for the actual hide and show events.
+
 Inspect the CLI --json report, startup stages and error codes. For ABI_MISMATCH rebuild the matching library and full package. HOST_ERROR indicates host failure. Never infer login, ad rewards or payment success from delivery.
 
 [Lua API](api.md) · [ABI 2](https://github.com/firefly-games/defold2mini/blob/main/docs/BRIDGE_ABI_2_zh.md)

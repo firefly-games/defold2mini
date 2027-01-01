@@ -16,6 +16,8 @@ ready.then((session) => {
 
 每次读取 `session.diagnostics` 都返回新的冻结快照，包含冻结的子对象；历史快照不会随运行改变。不添加全局入口、Lua 服务或定时日志。未接 SDK 时读取摘要不会创建 bridge、订阅或轮询。启动进入会话后失败的异常也可读取 `error.diagnostics`；进入会话前的配置或宿主预检失败沿用原异常。
 
+入口只记录 `STARTUP_FAILED`。排查时先看最后成功的启动阶段和分包记录。引擎分包、业务加载和预下载失败记录 `HOST_ERROR` 或 `TIMEOUT`，保留声明的包名和耗时。启动 Promise 仍会拒绝，业务日志不要直接输出异常对象、宿主错误文本或登录结果。
+
 | 字段 | 含义 |
 |---|---|
 | `notifyBound` | 当前会话的微信原生通知是否已绑定常驻 pump。构建报告 `notifyAvailable` 只检查静态导出。参见[微信按需通知](WECHAT_NOTIFY_zh.md) |
@@ -28,10 +30,10 @@ ready.then((session) => {
 | `transport` 队列 | 当前及峰值队列条数/字节、当前及峰值终态条数、当前请求和订阅数、峰值在途数 |
 | `transport` 等待 | `oldestQueuedMs` 为当前最老结果的排队时间，`maxQueueWaitMs` 为已 poll 结果的最长排队时间；合并进度从最新样本入队计时 |
 | `transport` 拒绝 | `coalesced` 为替换的快照数，`dropped` 为背压下丢弃的进度数，`rejected` 为同步拒绝次数，`failedResults` 为异步错误结果数。`lastError` 仅保留固定错误码白名单，其他值归为 OTHER |
-| `sdkObjects` | 专用 SDK 对象注册表的当前及峰值数量，创建失败回收、显式 release 和关闭 bridge 时同步更新 |
+| `sdkObjects` | 独立资源的登记总数 current 和峰值 peak。releasing 为等待原生销毁的数量，failed 为失败后保留的数量，两者都计入 current，正常可用数量为 current 减去这两项 |
 
 线性内存中既有已分配的区域，也有可复用的空间。容量保持不变时，分配器的占用仍可能上升。需要评估场景卸载后的占用趋势时，可运行[前台压力测试](../test/notify/README.md)，对照原生分配器、Lua 和 JS 的采样值。这些计数可能重叠，不能直接相加。
 
-所有时间基于 JS wall clock，负时间差按零处理。摘要仅保留固定数量的累计值，不保存事件历史、报文、订单、凭证、宿主错误文本或业务内容。每帧及报文上的额外采样仅在开启时执行。
+启动耗时、帧间隔和排队时间使用引擎适配层的会话时钟，单位为毫秒。系统时间只用于启动标识、平台时钟单位校准和无可靠时钟时的降级。摘要仅保留固定数量的累计值，不保存事件历史、报文、订单、凭证、宿主错误文本或业务内容。每帧及报文上的额外诊断采样仅在开启时执行。
 
 `first_frame_callback` 不能证明首屏可见；`first_playable` 仍由游戏主动上报。帧指标是引擎回调，不是 GPU 呈现 FPS。队列等待止于 JS poll，不包含 Lua 票据投递及业务回调耗时。`sdkObjects` 不代表整个进程的资源、内存或广告服务单例。真实可见画面、Lua 投递、内存及后台恢复继续按[性能验收方案](WECHAT_PERFORMANCE_zh.md)采集。

@@ -18,7 +18,6 @@ import {
   createDocumentShim,
   createLocationShim,
   createNavigatorShim,
-  createPerformanceShim,
 } from "./env/dom";
 
 export class BrowserEnvironment {
@@ -48,7 +47,7 @@ export class BrowserEnvironment {
       events: this.events,
       logger,
     });
-    this.performance = createPerformanceShim({ api: this._api, globalObject: this._global });
+    this.performance = runtime.performance;
 
     const { document, createElement } = createDocumentShim({
       api: this._api,
@@ -95,14 +94,9 @@ export class BrowserEnvironment {
       : null;
     this.canvasHost.setKeyboard(this.keyboard);
 
-    const canvas = this.canvasHost.nativeCanvas;
-    const animationHost = runtime.animationHost || (
-      typeof canvas.requestAnimationFrame === "function" && typeof canvas.cancelAnimationFrame === "function" ? canvas : null
-    );
-    this._requestFrame = animationHost
-      ? animationHost.requestAnimationFrame.bind(animationHost)
-      : (tick) => setTimeout(() => tick(this.performance.now()), 16);
-    this.cancelAnimationFrame = animationHost ? animationHost.cancelAnimationFrame.bind(animationHost) : clearTimeout;
+    const scheduler = runtime.frameScheduler(this.canvasHost.nativeCanvas);
+    this._requestFrame = scheduler.request;
+    this.cancelAnimationFrame = scheduler.cancel;
     this.requestAnimationFrame = (callback) => this._requestAnimationFrame(callback);
 
     const canvasHost = this.canvasHost;
@@ -120,10 +114,10 @@ export class BrowserEnvironment {
   }
 
   _requestAnimationFrame(callback) {
-    return this._requestFrame((time) => {
+    return this._requestFrame(() => {
       if (this._disposed) return;
       try {
-        return callback(time);
+        return callback(this.performance.now());
       } finally {
         if (!this._disposed && this._frameEndTimer === null && this.touchInput.hasPendingFrameWork()) {
           this._frameEndTimer = setTimeout(() => {
@@ -140,7 +134,7 @@ export class BrowserEnvironment {
     this._disposed = true;
     if (this._frameEndTimer !== null) clearTimeout(this._frameEndTimer);
     this._disposeNetwork();
-    this.audio.closeAll();
+    this.audio.dispose();
   }
 
   _createWindow(indexedDB) {

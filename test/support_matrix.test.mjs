@@ -51,7 +51,8 @@ test("both sides of the Lua bridge speak the ABI in the matrix", () => {
   assert.ok(Number.isInteger(matrix.bridgeAbi) && matrix.bridgeAbi >= 1);
   assert.ok(platformRuntime.includes(`config.bridgeAbi !== ${matrix.bridgeAbi}`));
   assert.ok(read("runtime/js/transport.js").includes(`"abi":${matrix.bridgeAbi}}`));
-  assert.ok(lua.includes(`ABI = ${matrix.bridgeAbi} }`));
+  assert.ok(lua.includes("ABI = transport.ABI"));
+  assert.ok(read("minigame/internal/transport.lua").includes(`ABI = ${matrix.bridgeAbi},`));
 });
 
 test("the runtime and manifest schemas match the matrix", () => {
@@ -237,7 +238,13 @@ test("the API reference is generated from the Lua module and is current", () => 
   const zh = JSON.parse(read("scripts/lib/api_zh.json"));
   const names = api.groups.flatMap((group) => group.functions.map((record) => record.name));
   assert.deepEqual(Object.keys(zh.functions).sort(), [...names].sort(), "scripts/lib/api_zh.json: one description per function");
-  assert.deepEqual(Object.keys(zh.methods).sort(), api.methods.map((record) => record.name).sort());
+  assert.deepEqual(Object.keys(zh.methods).sort(), api.methods.map((record) => record.key).sort());
+  for (const language of ["en", "zh"]) {
+    const destroy = renderApi(language).split("object:destroy(owner, callback)")[1]?.split("###")[0];
+    for (const term of ["accepted", "callback(owner, data, err)", "BUSY", "HOST_ERROR", "OUTCOME_UNKNOWN", "detach", "Promise"]) {
+      assert.ok(destroy?.includes(term), language + " destroy contract missing " + term);
+    }
+  }
   for (const group of api.groups) assert.ok(zh.groups[group.title], `scripts/lib/api_zh.json: no translation for the group "${group.title}"`);
   for (const record of [...api.groups.flatMap((group) => group.functions), ...api.methods]) {
     assert.ok(record.description.length > 0, `${record.signature} has no doc comment`);

@@ -1,7 +1,7 @@
 // Install outside the checkout so undeclared dependencies cannot resolve via the repo.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -32,7 +32,9 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
   assert.doesNotMatch(native, /Soak|mallinfo/);
   assert.ok(sdk.includes(matrix.toolVersion));
   assert.deepEqual(readdirSync(join(directory, "minigame")).sort(),
-    ["content_mount.lua", "editor", "pump.go", "pump.script", "sdk.lua", "wechat.lua"]);
+    ["editor", "internal", "pump.go", "pump.script", "sdk.lua", "wechat.lua"]);
+  assert.deepEqual(readdirSync(join(directory, "minigame", "internal")).sort(),
+    ["content_mount.lua", "delivery.lua", "objects.lua", "transport.lua"]);
   assert.deepEqual(readdirSync(join(directory, "minigame", "editor")).sort(),
     ["build.lua", "export.editor_script"]);
   makeBundle({ directory: join(root, "input") });
@@ -45,6 +47,10 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
       assert.equal(result.report.bridgeAbi, 2);
       assert.equal(result.report.runtimeSchema, 2);
       const output = join(root, outputName);
+      assert.ok(existsSync(join(output, "js/env/clock.js")));
+      assert.equal(existsSync(join(output, "js/wechat.js")), platform === "wechat");
+      assert.equal(existsSync(join(output, "js/wechat_generated.js")), platform === "wechat");
+      assert.equal(existsSync(join(output, "js/tt.js")), platform !== "wechat");
       const bootConfig = readFileSync(join(output, "js/boot_config.js"), "utf8");
       assert.match(bootConfig, new RegExp('"diagnostics": ' + diagnostics));
       assert.ok(readFileSync(join(output, "js/diagnostics.js"), "utf8").includes("createDiagnostics"));

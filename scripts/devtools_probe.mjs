@@ -195,7 +195,9 @@ export function collect({ storage, out, label = "run" }) {
 
 // The capture timer can expire while a throttled simulator is still on the first scene.
 export function verifyExample({ summary, frames, log }) {
-  if (!summary?.finished || summary.errors !== 0 || !frames.some((frame) => frame.colours > 1)) {
+  if (!summary?.finished || summary.errors !== 0 || !frames.some((frame) => frame.colours > 1) ||
+      !Array.isArray(summary.captures) || summary.captures.length !== frames.length ||
+      summary.captures.some((frame) => frame.error || !frame.file)) {
     throw new Error("Incomplete example capture or simulator errors");
   }
   const once = (marker) => log.split(marker).length === 2;
@@ -204,15 +206,56 @@ export function verifyExample({ summary, frames, log }) {
     throw new Error("Expected one main, ZIP activation and final release");
   }
   const planned = log.match(/\[apitest\] start tests=(\d+) platform=wechat/);
-  const done = log.match(/\[apitest\] done pass=(\d+) fail=0 skip=0 info=0 /);
-  const passes = Array.from(log.matchAll(/\[apitest\] pass (\S+) /g), (match) => match[1]);
+  const done = log.match(/\[apitest\] done pass=(\d+) fail=0 skip=0 info=0 total=(\d+)\b/);
+  const passes = [...log.matchAll(/\[apitest\] pass (\S+) ([^\r\n]+)/g)];
+  const details = new Map(passes.map(([, id, detail]) => [id, detail.trim()]));
   if (!planned || !done || !once("[apitest] start ") || planned.index >= done.index ||
-      passes.length !== Number(planned[1]) || new Set(passes).size !== passes.length || planned[1] !== done[1] || !once("[apitest] done ") ||
-      log.includes("[apitest] fail ") ||
-      !["delivery", "package.load", "subpackage_read", "load_content", "unload_content"]
-        .every((id) => once("[apitest] pass " + id + " "))) {
+      passes.length !== Number(planned[1]) || details.size !== passes.length || planned[1] !== done[1] ||
+      passes.length > Number(done[2]) ||
+      passes.some(({ index }) => index <= planned.index || index >= done.index) ||
+      !once("[apitest] done ") || /\[apitest\] (fail|skip|info) /.test(log)) {
     throw new Error("WeChat example did not finish all automatic checks");
   }
+  // A missing case shrinks both the planned and completed counts. Check the release checklist independently.
+  const evidence = {
+    "runtime.capabilities": /^[1-9]\d* services$/,
+    "runtime.info": /^(main|engine-subpackage) \/ [1-9]\d* services$/,
+    delivery: /^OK \/ (CHECKED|HOST_ERROR) \+ OK \/ (CHECKED|HOST_ERROR)$/,
+    subscribe: /^stop accepted$/,
+    unknown: /^UNSUPPORTED$/,
+    log: /^sent$/,
+    first_playable: /^idempotent$/,
+    save: /^SAVE [1-9]\d*$/,
+    kv: /^typed values \+ remove$/,
+    health: /^(fs|storage) (missing|ok)\/ok$/,
+    "package.list": /^(extras, next|next, extras)$/,
+    "package.status": /^(active|downloaded|not loaded)$/,
+    "package.prefetch": /^completed$/,
+    "package.load": /^active$/,
+    subpackage_read: /^declared text verified$/,
+    load_content: /^LEVEL 2 \/ ZIP OK$/,
+    unload_content: /^RELEASE OK$/,
+    "lifecycle.current": /^version \d+$/,
+    window: /^[1-9]\d* x [1-9]\d*$/,
+    audio: /^gain 0 \+ destroy completed$/,
+    "club.page": /^created and released$/,
+  };
+  for (const name of ["getAppBaseInfo", "getBatteryInfoSync", "getDeviceInfo", "getSystemSetting",
+    "getWindowInfo", "getBatteryInfo", "getNetworkType"]) {
+    evidence["wx." + name] = /^response checked$/;
+  }
+  for (const [id, expected] of Object.entries(evidence)) {
+    if (!expected.test(details.get(id))) throw new Error("Missing example evidence for " + id);
+  }
+  if (details.size !== Object.keys(evidence).length) throw new Error("Unexpected automatic example case");
+  const staged = log.indexOf('"stage":"content_archive_staged"');
+  const loaded = log.indexOf("[apitest] pass load_content ");
+  const released = log.indexOf('"stage":"content_archive_released"');
+  const unloaded = log.indexOf("[apitest] pass unload_content ");
+  if (!(planned.index < staged && staged < loaded && loaded < released && released < unloaded)) {
+    throw new Error("ZIP activation and release are out of order");
+  }
+  return { sessionChecked: !details.get("delivery").includes("HOST_ERROR") };
 }
 
 // ── command line ─────────────────────────────────────────────────────────────
@@ -283,7 +326,10 @@ function main(argv) {
       }
       if (result.summary) logger.log(`summary: ${JSON.stringify(result.summary)}`);
       if (options.verifyExample) {
-        try { verifyExample(result); } catch (error) { exitCode = fail(error.message); }
+        try {
+          const { sessionChecked } = verifyExample(result);
+          if (!sessionChecked) logger.warn("Both components received callbacks. WeChat session validity is unconfirmed.");
+        } catch (error) { exitCode = fail(error.message); }
       }
     });
 

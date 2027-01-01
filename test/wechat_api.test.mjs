@@ -4,11 +4,12 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { collectWechatApi, renderWechatFiles } from "../scripts/generate_wechat_api.mjs";
+import { descriptions } from "../scripts/lib/wechat_descriptions.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 import { installWechatFixture } from "./helpers/wechat_fixture.mjs";
 import { runtimeRealm } from "./helpers/runtime_realm.mjs";
 import { createTransport } from "../runtime/js/transport.js";
-import { WECHAT_APIS, WECHAT_TYPES, WECHAT_NATIVE_METHODS } from "../runtime/js/wechat_generated.js";
+import { WECHAT_APIS, WECHAT_TYPES } from "../runtime/js/wechat_generated.js";
 
 async function client(t, { platform = "wechat", extend } = {}) {
   const ws = makeWorkspace(t);
@@ -33,9 +34,31 @@ test("WeChat generation is current, pins the official source, and refuses unknow
   for (const [file, content] of renderWechatFiles()) {
     assert.equal(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), content, file);
   }
-  const { entries, inventory, nativeNames, officialApiCount } = collectWechatApi();
+  const { entries, inventory, officialApiCount } = collectWechatApi();
+  assert.deepEqual(Object.keys(descriptions).sort(), entries.map(({ name }) => name).sort());
+  const rawLua = readFileSync(new URL("../minigame/wechat.lua", import.meta.url), "utf8");
+  for (const line of rawLua.split(/\r?\n/)) {
+    if (line.startsWith("--")) assert.equal(line.split('"').length % 2, 1, "split a literal in " + line);
+  }
+  const lua = rawLua.replace(/\r?\n-- /g, " ");
+  assert.doesNotMatch(lua, /; generated;/);
+  const byMethod = new Map([...lua.matchAll(/^--- (.+)\r?\nfunction M\.(\w+)\(/gm)]
+    .map(([, docs, method]) => [method, docs]));
+  for (const { name, lua: method, op, off } of entries) {
+    const docs = byMethod.get(method);
+    assert.ok(docs.startsWith(descriptions[name] + " (wx." + name + ")"), name);
+    if (off) assert.ok(docs.includes("until off_") && docs.includes("or detach"), name);
+    if (op === "command") assert.match(docs, /accepted, err immediately/);
+    if (op === "request") assert.match(docs, /callback\(self, data, err\) at most once/);
+  }
+  assert.match(lua, /wx\.login\) args \{timeout\?: number\} Returns id, err.*callback\(self, data, err\).*data \{code: string\}/);
+  const memory = byMethod.get("on_memory_warning");
+  assert.match(memory, /off_memory_warning\(self, id\).*level: 5\|10\|15/);
+  assert.doesNotMatch(memory, /OUTCOME_UNKNOWN/);
+  assert.match(lua, /wx\.setUserCloudStorage\).*KVDataList: array<\{key: string, value: string\}>.*OUTCOME_UNKNOWN/);
+  assert.match(lua, /open data context\. \(wx\.getUserCloudStorage\)/);
+  assert.match(lua, /scope\.interactedUserInfo\. \(wx\.getRelationFriendList\)/);
   assert.equal(officialApiCount, 387);
-  assert.equal(nativeNames.length, officialApiCount);
   assert.ok(entries.every((entry) => entry.provider === "generated" && entry.service === "wx." + entry.name));
   assert.equal(inventory.length, officialApiCount);
   assert.equal(new Set(inventory.map((entry) => entry.name)).size, officialApiCount);
@@ -65,9 +88,21 @@ test("WeChat codegen fails closed when official signatures become unsupported", 
   }
 });
 
+test("event generation requires a single listener argument and no return value for removal", (t) => {
+  const file = join(makeWorkspace(t).root, "wx.d.ts");
+  for (const off of ["(key: string): void", "(listener: (data: number) => void): number"]) {
+    writeFileSync(file, `declare namespace WechatMinigame { interface Wx {
+      onSample(listener: (data: number) => void): void
+      offSample${off}
+    } }`);
+    assert.throws(() => collectWechatApi(file, [{ name: "onSample" }]), /matching event cleanup/);
+  }
+});
+
 test("generated runtime data is compact and excludes documentation metadata", () => {
   const source = readFileSync(new URL("../runtime/js/wechat_generated.js", import.meta.url), "utf8");
-  const pretty = JSON.stringify(WECHAT_NATIVE_METHODS, null, 2) + JSON.stringify(WECHAT_TYPES, null, 2) + JSON.stringify(WECHAT_APIS, null, 2);
+  const pretty = JSON.stringify(WECHAT_TYPES, null, 2) + JSON.stringify(WECHAT_APIS, null, 2);
+  assert.doesNotMatch(source, /WECHAT_NATIVE_METHODS|createCamera/);
   assert.ok(Buffer.byteLength(source) < Buffer.byteLength(pretty) * 0.65);
   assert.ok(WECHAT_TYPES.length > 0);
   for (const entry of WECHAT_APIS) {
@@ -141,6 +176,21 @@ test("login uses the generated official options and code result without legacy m
   assert.equal(c.call("request", "wx.login", { mode: "silent" }).error.code, "INVALID_ARGUMENT");
 });
 
+test("login requires a nonblank code on callback and Promise success", async (t) => {
+  let result;
+  const c = await client(t, { extend(api) {
+    api.login = ({ success }) => {
+      if (!result) success({});
+      return Promise.resolve(result);
+    };
+  } });
+  for (result of [null, {}, { code: "" }, { code: "   " }, { code: 42 }]) {
+    assert.ok(c.call("request", "wx.login").ok);
+    await c.host.settle();
+    assert.deepEqual(c.poll().map(item => item.error?.code), ["HOST_ERROR"]);
+  }
+});
+
 test("WeChat generation keeps domain ownership boundaries and forbids service aliases", () => {
   for (const name of ["getStorageSync", "createRewardedVideoAd", "requestMidasPayment", "onShow", "onTouchStart"]) {
     assert.throws(() => collectWechatApi(undefined, [{ name, group: "fixture" }]), /requires|require|owned|ownership|Payments|storage/);
@@ -186,6 +236,26 @@ test("WeChat queries preserve false/zero and strip undeclared host data without 
   assert.equal(c.call("query", "wx.getDeviceInfo", { unexpected: true }).error.code, "INVALID_ARGUMENT");
   assert.equal(c.call("query", "wx.getStorageSync", { key: "any" }).error.code, "UNSUPPORTED");
   assert.equal(c.call("query", "wx.getFileSystemManager").error.code, "UNSUPPORTED");
+});
+
+test("WeChat DevTools numeric memorySize follows the string contract only for getDeviceInfo", async (t) => {
+  const c = await client(t);
+  const device = c.fixture.responses.getDeviceInfo;
+  Object.defineProperty(device, "private", { enumerable: true, get() { throw new Error("private"); } });
+  for (const value of [0, 4096, "8192"]) {
+    device.memorySize = value;
+    assert.deepEqual(c.call("query", "wx.getDeviceInfo").data, {
+      benchmarkLevel: 0, model: "fixture", platform: "devtools", memorySize: String(value),
+    });
+    assert.equal(device.memorySize, value);
+  }
+  for (const value of [false, {}, Infinity]) {
+    device.memorySize = value;
+    assert.equal(c.call("query", "wx.getDeviceInfo").error.code, "HOST_ERROR");
+  }
+  device.memorySize = 4096;
+  device.model = 1;
+  assert.equal(c.call("query", "wx.getDeviceInfo").error.code, "HOST_ERROR");
 });
 
 test("WeChat requests validate official fields before side effects and settle callback/Promise exactly once", async (t) => {

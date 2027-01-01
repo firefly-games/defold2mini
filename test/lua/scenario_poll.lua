@@ -2,17 +2,24 @@ return function()
     hash = function(name) return name end
     local current = "pump"
     local messages, events = {}, {}
-    local wall_time = 86400
-    socket = { gettime = function() return wall_time end }
+    local wall_time, clock_reads = 86400, 0
+    local function read_clock()
+        clock_reads = clock_reads + 1
+        return wall_time
+    end
+    socket = { gettime = read_clock }
+    os.clock = read_clock
+    window = { WINDOW_EVENT_FOCUS_GAINED = 1, WINDOW_EVENT_FOCUS_LOST = 2 }
     msg = {
         url = function() return current end,
         post = function(url, name, data) messages[#messages + 1] = { url, name, data, current } end,
     }
 
     local sdk = require "minigame.sdk"
-    local polls, owner = 0, {}
+    local calls, polls, owner = 0, 0, {}
     local run = html5.run
     html5.run = function(text)
+        calls = calls + 1
         if text:find('"op":"poll"', 1, true) then polls = polls + 1 end
         return run(text)
     end
@@ -37,7 +44,9 @@ return function()
     end
 
     sdk._attach()
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
     frame(0.016)
+    check_equal("focus cannot start an idle bridge", calls, 0)
     check_equal("idle skips polling", polls, 0)
     local id = assert(sdk.subscribe(owner, "test.stream", {}, receive))
     frame(0.016)
@@ -93,6 +102,7 @@ return function()
     end
     check_equal("four full batches fill the Lua ticket queue", #messages, 64)
     sleep(-1)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
     frame(0.001, true)
     check_equal("full batches still respect Lua ticket capacity", polls, 11)
     flush()
@@ -106,7 +116,8 @@ return function()
     current = "pump"
     sdk._shutdown()
     sdk._attach()
-    assert(sdk.subscribe(owner, "test.stream", {}, receive))
+    current = "game"
+    id = assert(sdk.subscribe(owner, "test.stream", {}, receive))
     frame(0)
     local start = polls
     -- Defold passes dt as a float, so five 50 Hz steps sum to just under 0.1.
@@ -127,20 +138,84 @@ return function()
     check_equal("resuming after a hitch delivers both lifecycle events once", table.concat(events, ","), "hide,show")
     check_equal("resume only polls once at the deadline", polls, start + 2)
 
-    -- Defold 1.14.2 wasm-web also supplies 33,333 us rounded to float.
+    -- Defold 1.14.2 wasm-web also supplies 33,333 microseconds as a float.
     local wasm_dt = 0.03333299979567528
-    local before_wasm = polls
+    local before = polls
+    events = {}
     for cycle = 1, 2 do
+        sleep(-1)
         frame(wasm_dt)
         frame(wasm_dt)
-        check_equal("two wasm steps still wait " .. cycle, polls, before_wasm + cycle - 1)
+        check_equal("no early poll after resume " .. cycle, polls, before + cycle - 1)
         frame(wasm_dt)
-        check_equal("three wasm steps reach the deadline " .. cycle, polls, before_wasm + cycle)
+        check_equal("three wasm steps per poll " .. cycle, polls, before + cycle)
     end
+    check_equal("both resumes deliver each event once", table.concat(events, ","), "hide,show,hide,show")
     frame(0.099997)
-    check_equal("three microseconds early still waits", polls, before_wasm + 2)
+    check_equal("three microseconds before the deadline still waits", polls, before + 2)
     frame(0.000003)
-    check_equal("the next deadline still polls once", polls, before_wasm + 3)
+    check_equal("the next deadline still polls once", polls, before + 3)
+
+    events = {}
+    sleep(-1)
+    assert(sdk.request(owner, "test.once", {}, receive))
+    local resume_calls = calls
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_LOST)
+    frame(0.001)
+    check_equal("focus loss does not bypass the deadline", calls, resume_calls)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    check_equal("focus callback does not enter JS or deliver events", calls, resume_calls)
+    check_equal("focus callback does not fabricate lifecycle events", #events, 0)
+    frame(wasm_dt)
+    check_equal("one poll on the first resumed update", calls, resume_calls + 1)
+    check_equal("restore keeps subscription and request order", table.concat(events, ","), "hide,show,result")
+    for _ = 1, 5 do frame(1 / 60) end
+    check_equal("no clock queries between polls", calls, resume_calls + 1)
+    frame(1 / 60)
+    check_equal("ordinary cadence restarts after the wake", calls, resume_calls + 2)
+
+    frame(-1)
+    frame(0 / 0)
+    frame(math.huge)
+    frame(0.099)
+    check_equal("invalid steps cannot move the deadline", calls, resume_calls + 2)
+    frame(0.001)
+    check_equal("valid updates still reach the deadline", calls, resume_calls + 3)
+
+    sleep(-2)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    frame(0.001)
+    check_equal("first resumed batch still has a size limit", #events, 19)
+    frame(0.001)
+    check_equal("resumed backlog drains on the next frame", #events, 21)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    assert(sdk.stop(owner, id))
+    local stopped_calls = calls
+    frame(0.001)
+    check_equal("stop before a wake avoids an empty poll", calls, stopped_calls)
+    id = assert(sdk.subscribe(owner, "test.stream", {}, receive))
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    assert(sdk.stop(owner, id))
+    assert(sdk.request(owner, "test.once", {}, receive))
+    local replacement_calls = calls
+    frame(0.001)
+    check_equal("a new request does not inherit a cancelled subscription wake", calls, replacement_calls)
+    frame(0.1)
+    check_equal("the replacement request keeps the normal deadline", calls, replacement_calls + 1)
+
+    id = assert(sdk.subscribe(owner, "test.stream", {}, receive))
+    sleep(-2)
+    frame(0.1)
+    assert(sdk.stop(owner, id))
+    assert(sdk.request(owner, "test.once", {}, receive))
+    local drain_calls = calls
+    frame(0.001)
+    check_equal("a cancelled backlog does not accelerate a later request", calls, drain_calls)
+    frame(0.1)
+    check_equal("the new request is delivered once", calls, drain_calls + 1)
+    check_equal("the old backlog is gone", events[#events], "result")
+    check_equal("the pump never samples socket.gettime or os.clock", clock_reads, 0)
 
     current = "pump"
     sdk._shutdown()

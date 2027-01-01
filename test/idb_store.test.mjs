@@ -11,6 +11,10 @@ const STORE = "FILE_DATA";
 const FILE_MODE = 33206;
 const DIR_MODE = 16895;
 
+function fileRecord(contents) {
+  return { timestamp: new Date(1), mode: FILE_MODE, contents };
+}
+
 /** Promise wrappers around the callback-style IndexedDB API. */
 function request(req) {
   return new Promise((resolve, reject) => {
@@ -305,7 +309,7 @@ test("missing atomic rename keeps existing saves readable and rejects writes bef
   const first = setup(t, "wechat");
   const db = await openLikeIdbfs(first.indexedDB);
   const write = db.transaction([STORE], "readwrite");
-  write.objectStore(STORE).put({ contents: Uint8Array.of(7) }, "/data/save");
+  write.objectStore(STORE).put(fileRecord(Uint8Array.of(7)), "/data/save");
   await completed(write);
   const next = setup(t, "wechat", {
     userDataDir: first.host.userDataDir,
@@ -320,7 +324,7 @@ test("missing atomic rename keeps existing saves readable and rejects writes bef
   const saved = await request(reopened.transaction([STORE], "readonly").objectStore(STORE).get("/data/save"));
   assert.deepEqual([...saved.contents], [7]);
   const update = reopened.transaction([STORE], "readwrite");
-  update.objectStore(STORE).put({ contents: Uint8Array.of(8) }, "/data/save");
+  update.objectStore(STORE).put(fileRecord(Uint8Array.of(8)), "/data/save");
   await assert.rejects(completed(update));
   assert.equal(next.host.count("fs.writeFileSync"), 0);
 });
@@ -336,7 +340,7 @@ test("async file commits yield and keep the write lock until index replacement f
   let finished = false;
   const done = completed(write).then(() => { finished = true; });
   const contents = Uint8Array.of(3, 4);
-  write.objectStore(STORE).put({ contents }, "/data/slot");
+  write.objectStore(STORE).put(fileRecord(contents), "/data/slot");
   const read = db.transaction([STORE], "readonly");
   let readFinished = false;
   const result = request(read.objectStore(STORE).get("/data/slot")).then((value) => {
@@ -357,7 +361,7 @@ test("read-your-writes and abort work before an asynchronous file commit", async
   const db = await openLikeIdbfs(indexedDB);
   const write = db.transaction([STORE], "readwrite");
   const store = write.objectStore(STORE);
-  store.put({ contents: Uint8Array.of(7) }, "/data/slot");
+  store.put(fileRecord(Uint8Array.of(7)), "/data/slot");
   const read = store.get("/data/slot");
   const aborted = new Promise(resolve => { write.onabort = resolve; });
   read.onsuccess = () => {
@@ -374,8 +378,8 @@ test("one transaction commits multiple files with one index replacement", async 
   const before = host.count("fs.renameSync");
   const write = db.transaction([STORE], "readwrite");
   const store = write.objectStore(STORE);
-  store.put({ contents: Uint8Array.of(1) }, "/data/config");
-  store.put({ contents: Uint8Array.of(2) }, "/data/feat");
+  store.put(fileRecord(Uint8Array.of(1)), "/data/config");
+  store.put(fileRecord(Uint8Array.of(2)), "/data/feat");
   await completed(write);
   assert.equal(host.count("fs.renameSync") - before, 1);
 });
@@ -405,7 +409,7 @@ test("file commits use host asynchronous APIs without synchronous writes", async
   calls.length = 0;
   for (const value of [1, 2]) {
     const transaction = db.transaction([STORE], "readwrite");
-    transaction.objectStore(STORE).put({ contents: Uint8Array.of(value) }, "/data/slot");
+    transaction.objectStore(STORE).put(fileRecord(Uint8Array.of(value)), "/data/slot");
     await completed(transaction);
   }
   assert.equal(calls.filter(name => name === "writeFile").length, 4);
@@ -419,9 +423,9 @@ test("overwritten and deleted transaction-local blobs never reach disk", async (
   const before = host.count("fs.writeFileSync");
   const write = db.transaction([STORE], "readwrite");
   const store = write.objectStore(STORE);
-  store.put({ contents: Uint8Array.of(1) }, "/data/slot");
-  store.put({ contents: Uint8Array.of(2) }, "/data/slot");
-  store.put({ contents: Uint8Array.of(3) }, "/data/discard");
+  store.put(fileRecord(Uint8Array.of(1)), "/data/slot");
+  store.put(fileRecord(Uint8Array.of(2)), "/data/slot");
+  store.put(fileRecord(Uint8Array.of(3)), "/data/discard");
   store.delete("/data/discard");
   await completed(write);
   assert.equal(host.count("fs.writeFileSync") - before, 2, "one blob and one index");
@@ -435,7 +439,7 @@ test("asynchronous index failure rolls back before the next transaction", async 
   const db = await openLikeIdbfs(indexedDB);
   const put = (value) => {
     const transaction = db.transaction([STORE], "readwrite");
-    transaction.objectStore(STORE).put({ contents: Uint8Array.of(value) }, "/data/slot");
+    transaction.objectStore(STORE).put(fileRecord(Uint8Array.of(value)), "/data/slot");
     return transaction;
   };
   await completed(put(1));
@@ -475,7 +479,7 @@ test("committing and finished transactions reject abort and new requests", async
   const transaction = db.transaction([STORE], "readwrite");
   const store = transaction.objectStore(STORE);
   const done = completed(transaction);
-  store.put({ contents: Uint8Array.of(1) }, "slot");
+  store.put(fileRecord(Uint8Array.of(1)), "slot");
   await waitForHostOperation(() => resume);
   assert.throws(() => transaction.abort(), /InvalidStateError/);
   assert.throws(() => store.get("slot"), /TransactionInactiveError/);
@@ -496,7 +500,7 @@ test("an aborted queued upgrade cannot alter an earlier file commit", async (t) 
   };
   const write = db.transaction([STORE], "readwrite");
   const done = completed(write);
-  write.objectStore(STORE).put({ contents: Uint8Array.of(9) }, "slot");
+  write.objectStore(STORE).put(fileRecord(Uint8Array.of(9)), "slot");
   await waitForHostOperation(() => resume);
   let upgraded = false;
   const opening = indexedDB.open("/data", 22);
@@ -530,13 +534,13 @@ test("deletion waits for writes and invalidates transactions queued behind it", 
   };
   const write = db.transaction([STORE], "readwrite");
   const written = completed(write);
-  write.objectStore(STORE).put({ contents: Uint8Array.of(1) }, "slot");
+  write.objectStore(STORE).put(fileRecord(Uint8Array.of(1)), "slot");
   await waitForHostOperation(() => resume);
   let deleted = false;
   const deletion = request(indexedDB.deleteDatabase("/data")).then(() => { deleted = true; });
   assert.equal(deleted, false);
   const stale = db.transaction([STORE], "readwrite");
-  const staleRequest = request(stale.objectStore(STORE).put({ contents: Uint8Array.of(2) }, "stale"));
+  const staleRequest = request(stale.objectStore(STORE).put(fileRecord(Uint8Array.of(2)), "stale"));
   const staleDone = completed(stale);
   // Attach rejection handlers before releasing the host operation.
   const failedRequest = assert.rejects(staleRequest, /database was deleted/);
@@ -579,14 +583,14 @@ test("a request callback exception aborts the write before persistence", async (
   const { indexedDB } = setup(t, "wechat");
   const db = await openLikeIdbfs(indexedDB);
   const initial = db.transaction([STORE], "readwrite");
-  initial.objectStore(STORE).put({ contents: Uint8Array.of(1) }, "slot");
+  initial.objectStore(STORE).put(fileRecord(Uint8Array.of(1)), "slot");
   await completed(initial);
   const transaction = db.transaction([STORE], "readwrite");
   const outcome = new Promise(resolve => {
     transaction.onabort = () => resolve("abort");
     transaction.oncomplete = () => resolve("complete");
   });
-  transaction.objectStore(STORE).put({ contents: Uint8Array.of(2) }, "slot").onsuccess = () => {
+  transaction.objectStore(STORE).put(fileRecord(Uint8Array.of(2)), "slot").onsuccess = () => {
     throw new Error("injected request callback exception");
   };
   assert.equal(await outcome, "abort");
@@ -615,13 +619,13 @@ test("requests appended while a queued transaction activates retain issuance ord
   const { indexedDB } = setup(t, "wechat");
   const db = await openLikeIdbfs(indexedDB);
   const first = db.transaction([STORE], "readwrite");
-  first.objectStore(STORE).put({ contents: Uint8Array.of(1) }, "first");
+  first.objectStore(STORE).put(fileRecord(Uint8Array.of(1)), "first");
   const second = db.transaction([STORE], "readwrite");
   const store = second.objectStore(STORE);
   const events = [];
-  store.put({ contents: Uint8Array.of(2) }, "earlier").onsuccess = () => events.push("earlier");
+  store.put(fileRecord(Uint8Array.of(2)), "earlier").onsuccess = () => events.push("earlier");
   first.oncomplete = () => {
-    store.put({ contents: Uint8Array.of(3) }, "later").onsuccess = () => events.push("later");
+    store.put(fileRecord(Uint8Array.of(3)), "later").onsuccess = () => events.push("later");
   };
   await completed(second);
   assert.deepEqual(events, ["earlier", "later"]);
@@ -631,8 +635,8 @@ test("aborting a transaction reports an error to a pending cursor continuation",
   const { indexedDB } = setup(t, "wechat");
   const db = await openLikeIdbfs(indexedDB);
   const initial = db.transaction([STORE], "readwrite");
-  initial.objectStore(STORE).put(1, "a");
-  initial.objectStore(STORE).put(2, "b");
+  initial.objectStore(STORE).put(fileRecord(Uint8Array.of(1)), "a");
+  initial.objectStore(STORE).put(fileRecord(Uint8Array.of(2)), "b");
   await completed(initial);
   const transaction = db.transaction([STORE], "readonly");
   const store = transaction.objectStore(STORE);
@@ -680,10 +684,230 @@ for (const source of ["request", "transaction"]) {
       transaction.abort();
     };
     const next = db.transaction([STORE], "readwrite");
-    next.objectStore(STORE).put(2, "next");
+    next.objectStore(STORE).put(fileRecord(Uint8Array.of(2)), "next");
     await Promise.all([outcome, completed(next)]);
     const saved = await request(db.transaction([STORE], "readonly").objectStore(STORE).get("next"));
-    assert.equal(saved, 2);
+    assert.equal(saved.contents[0], 2);
     assert.deepEqual(events, ["error", "abort"]);
   });
 }
+
+test("queued writes snapshot the view and timestamp at put, and reads cannot mutate staged bytes", async (t) => {
+  const { indexedDB, reopen } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const first = db.transaction(STORE, "readwrite");
+  const write = db.transaction(STORE, "readwrite");
+  const store = write.objectStore(STORE);
+  const bytes = Uint8Array.of(99, 1, 2, 99);
+  const record = fileRecord(bytes.subarray(1, 3));
+  store.put(record, "slot");
+  record.timestamp.setTime(99);
+  record.mode = DIR_MODE;
+  bytes[1] = 8;
+  const staged = store.get("slot");
+  staged.onsuccess = () => { staged.result.contents[1] = 9; };
+  await Promise.all([completed(first), completed(write)]);
+  const fresh = await openLikeIdbfs(reopen());
+  const saved = await request(fresh.transaction(STORE).objectStore(STORE).get("slot"));
+  assert.deepEqual([...saved.contents], [1, 2]);
+  assert.equal(saved.timestamp.getTime(), 1);
+  assert.equal(saved.mode, FILE_MODE);
+});
+
+test("storage deletion errors preserve the database and fail the request", async (t) => {
+  const { indexedDB, runtime, reopen } = setup(t, "tiktok");
+  const db = await openLikeIdbfs(indexedDB);
+  const write = db.transaction(STORE, "readwrite");
+  write.objectStore(STORE).put(fileRecord(Uint8Array.of(7)), "slot");
+  await completed(write);
+  runtime.api.removeStorageSync = () => { throw new Error("storage unavailable"); };
+  await assert.rejects(request(indexedDB.deleteDatabase("/data")), /storage unavailable/);
+  assert.equal(indexedDB.health.write, "failed");
+  const fresh = await openLikeIdbfs(reopen());
+  assert.equal((await request(fresh.transaction(STORE).objectStore(STORE).get("slot"))).contents[0], 7);
+});
+
+test("a storage host that silently keeps the index cannot report a successful deletion", async (t) => {
+  const { indexedDB, runtime, reopen } = setup(t, "tiktok");
+  await openLikeIdbfs(indexedDB);
+  runtime.api.removeStorageSync = () => {};
+  await assert.rejects(request(indexedDB.deleteDatabase("/data")), /index/);
+  assert.equal(indexedDB.health.write, "failed");
+  assert.equal((await request(reopen().open("/data"))).version, 21);
+});
+
+test("add rejects duplicate staged and committed keys without overwriting their blobs", async (t) => {
+  const { indexedDB, reopen } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const first = db.transaction(STORE, "readwrite");
+  const store = first.objectStore(STORE);
+  const done = completed(first);
+  store.add(fileRecord(Uint8Array.of(1)), "slot");
+  const duplicate = request(store.add(fileRecord(Uint8Array.of(2)), "slot"));
+  const next = db.transaction(STORE, "readwrite");
+  const later = request(next.objectStore(STORE).add(fileRecord(Uint8Array.of(3)), "slot"));
+  await Promise.all([done, completed(next), assert.rejects(duplicate, /ConstraintError/), assert.rejects(later, /ConstraintError/)]);
+  const fresh = await openLikeIdbfs(reopen());
+  const saved = await request(fresh.transaction(STORE).objectStore(STORE).get("slot"));
+  assert.deepEqual([...saved.contents], [1]);
+});
+
+test("the IDBFS subset rejects unsupported schema and range options before reading or changing data", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const opening = indexedDB.open("/data", 22);
+  opening.onupgradeneeded = () => {
+    const store = opening.transaction.objectStore(STORE);
+    assert.throws(() => store.createIndex("other", "other"), /NotSupportedError/);
+    assert.throws(() => db.createObjectStore("extra", { autoIncrement: true }), /NotSupportedError/);
+    assert.throws(() => db.createObjectStore(STORE), /ConstraintError/);
+    assert.throws(() => db.deleteObjectStore("missing"), /NotFoundError/);
+  };
+  await request(opening);
+  const tx = db.transaction(STORE);
+  const store = tx.objectStore(STORE);
+  assert.throws(() => store.openCursor(null, "prev"), /NotSupportedError/);
+  assert.throws(() => store.index("timestamp").openKeyCursor("only"), /NotSupportedError/);
+  assert.throws(() => store.getAllKeys(null, 1), /NotSupportedError/);
+  assert.throws(() => store.count("only"), /NotSupportedError/);
+  await completed(tx);
+});
+
+test("full scans keep string keys and cursor values across reopen, and clear removes them", async (t) => {
+  const { indexedDB, reopen } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const write = db.transaction(STORE, "readwrite");
+  const keys = ["__proto__", "constructor", "slot"];
+  for (const key of keys) write.objectStore(STORE).add(fileRecord(Uint8Array.of(8)), key);
+  await completed(write);
+  const fresh = await openLikeIdbfs(reopen());
+  const read = fresh.transaction(STORE);
+  const store = read.objectStore(STORE);
+  const rows = [];
+  const cursor = store.index("timestamp").openCursor();
+  cursor.onsuccess = () => {
+    const row = cursor.result;
+    if (!row) return;
+    rows.push([row.primaryKey, row.value.contents[0]]);
+    row.continue();
+  };
+  await completed(read);
+  assert.deepEqual(rows, keys.map((key) => [key, 8]));
+  const clear = fresh.transaction(STORE, "readwrite");
+  clear.objectStore(STORE).clear();
+  await completed(clear);
+  const empty = await openLikeIdbfs(reopen());
+  assert.equal(await request(empty.transaction(STORE).objectStore(STORE).count()), 0);
+});
+
+test("deleting a store reclaims its published blobs only after a successful upgrade", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const create = indexedDB.open("/data", 22);
+  create.onupgradeneeded = () => {
+    db.createObjectStore("temporary").put(fileRecord(Uint8Array.of(7)), "slot");
+  };
+  await request(create);
+  const blobs = () => listFiles(host.userDataDir).filter((name) => name.endsWith(".bin"));
+  assert.equal(blobs().length, 1);
+  const aborted = indexedDB.open("/data", 23);
+  aborted.onupgradeneeded = () => {
+    db.deleteObjectStore("temporary");
+    aborted.transaction.abort();
+  };
+  await assert.rejects(request(aborted), /AbortError/);
+  assert.equal(blobs().length, 1);
+  const retry = indexedDB.open("/data", 23);
+  retry.onupgradeneeded = () => db.deleteObjectStore("temporary");
+  await request(retry);
+  assert.equal(blobs().length, 0);
+  assert.equal(db.objectStoreNames.contains("temporary"), false);
+});
+
+test("a transaction can access only the stores it requested", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const upgrade = indexedDB.open("/data", 22);
+  upgrade.onupgradeneeded = () => db.createObjectStore("extra");
+  await request(upgrade);
+  const scope = [STORE];
+  const tx = db.transaction(scope, "readwrite");
+  scope.push("extra");
+  assert.throws(() => tx.objectStore("extra"), /NotFoundError/);
+  await completed(tx);
+  assert.throws(() => db.transaction([]), /InvalidAccessError/);
+});
+
+test("a stale store cannot overwrite a same-name replacement during upgrade", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const upgrade = indexedDB.open("/data", 22);
+  upgrade.onupgradeneeded = () => {
+    const stale = db.createObjectStore("extra");
+    db.deleteObjectStore("extra");
+    const current = db.createObjectStore("extra");
+    current.put(42, "slot");
+    assert.throws(() => stale.clear(), /InvalidStateError/);
+    assert.throws(() => stale.createIndex("timestamp"), /InvalidStateError/);
+  };
+  await request(upgrade);
+  assert.equal(await request(db.transaction("extra").objectStore("extra").get("slot")), 42);
+});
+
+test("schema changes require the active upgrade and cannot use stale store handles", async (t) => {
+  const { indexedDB } = setup(t, "wechat");
+  const db = await openLikeIdbfs(indexedDB);
+  const read = db.transaction(STORE);
+  const store = read.objectStore(STORE);
+  assert.throws(() => store.createIndex("bad"), /InvalidStateError/);
+  assert.throws(() => db.createObjectStore("bad"), /InvalidStateError/);
+  assert.throws(() => db.deleteObjectStore(STORE), /InvalidStateError/);
+  await completed(read);
+  const opening = indexedDB.open("/data", 22);
+  opening.onupgradeneeded = () => {
+    assert.throws(() => store.createIndex("bad"), /InvalidStateError/);
+    db.createObjectStore("temporary");
+    db.deleteObjectStore("temporary");
+  };
+  await request(opening);
+  assert.equal(store.indexNames.contains("bad"), false);
+});
+
+for (const abort of [false, true]) {
+  test(`public upgrade handlers cannot suppress open ${abort ? "error" : "success"}`, async (t) => {
+    const { indexedDB } = setup(t, "wechat");
+    const db = await openLikeIdbfs(indexedDB);
+    const events = [];
+    const opening = indexedDB.open("/data", 22);
+    opening.onupgradeneeded = () => {
+      opening.transaction.oncomplete = () => events.push("complete");
+      opening.transaction.onabort = () => events.push("abort");
+      if (abort) opening.transaction.abort();
+    };
+    opening.onsuccess = () => events.push("success");
+    opening.onerror = () => events.push("error");
+    await request(indexedDB.open("/data"));
+    assert.deepEqual(events, abort ? ["abort", "error"] : ["complete", "success"]);
+    assert.equal(opening.transaction, null);
+    assert.equal(db.version, abort ? 21 : 22);
+  });
+}
+
+test("promise-only FS calls settle, including rejection and callback plus promise completion", async (t) => {
+  const { indexedDB, host } = setup(t, "wechat");
+  const fs = host.api.getFileSystemManager();
+  fs.access = async ({ path }) => fs.accessSync(path);
+  fs.mkdir = async ({ dirPath }) => fs.mkdirSync(dirPath, true);
+  fs.writeFile = async ({ filePath, data, encoding }) => fs.writeFileSync(filePath, data, encoding);
+  fs.rename = async ({ oldPath, newPath, success }) => {
+    fs.renameSync(oldPath, newPath);
+    success();
+    throw new Error("late rejection");
+  };
+  const db = await openLikeIdbfs(indexedDB);
+  fs.rename = async () => { throw new Error("rename rejected"); };
+  const write = db.transaction(STORE, "readwrite");
+  write.objectStore(STORE).put(fileRecord(Uint8Array.of(1)), "slot");
+  await assert.rejects(completed(write), /rename rejected/);
+  assert.equal(await request(db.transaction(STORE).objectStore(STORE).count()), 0);
+});

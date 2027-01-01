@@ -55,6 +55,25 @@ return function()
     update(owner)
     check_equal("detach cancels only the notification", count, 3)
 
+    for _, phase in ipairs({ "queued", "posted", "delivered", "unknown" }) do
+        local scene = {}
+        local notified = 0
+        local ad = assert(sdk.create_custom_ad(scene, { adUnitId = phase, style = {} }))
+        assert(ad:destroy(scene, function() notified = notified + 1 end))
+        sleep(-2)
+        if phase == "posted" then
+            current = "pump"
+            sdk._update(0.1)
+            current = "game"
+        elseif phase == "delivered" then
+            update(scene)
+        end
+        sdk.detach(scene)
+        sleep(-1)
+        update(scene)
+        check_equal("delivery at detach: " .. phase, notified, phase == "delivered" and 1 or 0)
+    end
+
     local weak = setmetatable({}, { __mode = "v" })
     for i = 1, 20 do
         local scene = {}
@@ -67,6 +86,13 @@ return function()
         local scene = {}
         local failed = assert(sdk.create_custom_ad(scene, { adUnitId = "throw", style = {} }))
         weak[21] = failed
+        sdk.detach(scene)
+    end
+    do
+        local scene = {}
+        local uncertain = assert(sdk.create_custom_ad(scene, { adUnitId = "throw", style = {} }))
+        local accepted, err = uncertain:destroy(scene)
+        check("unknown native outcome", not accepted and err.code == "OUTCOME_UNKNOWN")
         sdk.detach(scene)
     end
     collectgarbage("collect")
