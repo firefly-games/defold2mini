@@ -16,5 +16,8 @@ high_dpi = 1
 [html5]
 heap_size = 128
 
+[script]
+shared_state = 1
+
 [library]
 include_dirs = minigame

@@ -1,0 +1,125 @@
+local w=require "worker"
+local sdk=require "minigame.sdk"
+local check=w.check
+
+local peers={"root_go","root_gui","one_go","one_gui","two_go","two_gui"}
+local function command(name,self)
+    local ok,err=sdk.command("sc."..name,{seq=self.seq,scene=self.scene})
+    check(ok,name.." "..tostring(err and err.code))
+end
+local function start(self)
+    self.scene=self.seq%2==1 and "a" or "b"
+    self.ready,self.held,self.results,self.waiting={},{},{},{}
+    self.proxy=msg.url("#"..self.scene)
+    msg.post(self.proxy,"load")
+end
+local function begin(self)
+    for _,name in ipairs(peers) do msg.post(self.urls[name],"begin",{seq=self.seq}) end
+end
+local function count(t)
+    local n=0
+    for _ in pairs(t) do n=n+1 end
+    return n
+end
+local function once(t,k)
+    check(not t[k],"duplicate "..k)
+    t[k]=true
+    return count(t)
+end
+function init(self)
+    self.urls,self.checked,self.finished={},{},{}
+    self.seq=1
+    check(minigame_notify and sys.get_config_int("script.shared_state",0)==1,"native setup")
+    self.version=assert(sdk.query("lifecycle.current",{})).version
+    self.visibility=assert(sdk.subscribe(self,"lifecycle.changed",{},function(owner,event,err)
+        check(owner==self and not err and event.version==self.version+1,"lifecycle order")
+        self.version=event.version
+        w.mark("visibility "..event.version.." "..tostring(event.visible))
+    end))
+    start(self)
+end
+function on_message(self,id,m,sender)
+    if sdk.on_message(self,id,m,sender) then return end
+    if id==hash("proxy_loaded") then
+        check(self.proxy==sender,"loaded proxy")
+        msg.post(sender,"init")
+        msg.post(sender,"enable")
+        return
+    elseif id==hash("proxy_unloaded") then
+        check(self.proxy==sender and w.gone==self.seq*4 and count(w.live)==2,"unload "..self.seq.." gone="..w.gone)
+        for i=3,6 do self.urls[peers[i]]=nil end
+        command("after",self)
+        return
+    end
+    local k=m.who
+    check(k and w.live[k]==m.gen,"generation mismatch")
+    if id==hash("born") then
+        local obj,kind=k:match("^(%w+)_(%w+)$")
+        local socket=obj=="root" and "main" or self.scene
+        local expected=msg.url(socket..":/"..obj.."#"..kind)
+        check(not self.urls[k] and sender==expected,"born "..k.." "..tostring(sender))
+        self.urls[k]=sender
+        if count(self.urls)==6 then
+            if self.seq==1 then
+                msg.post(self.urls.one_go,"session")
+                msg.post(self.urls.one_gui,"session")
+            else begin(self) end
+        end
+        return
+    end
+    check(sender==self.urls[k],"sender "..k)
+    if id==hash("checked") then
+        if once(self.checked,k)==2 then begin(self) end
+        return
+    end
+    check(m.seq==self.seq,"old sequence")
+    if id==hash("armed") then
+        if once(self.ready,k)==6 then
+            check(w.replayed==math.max(0,self.seq-2)*4,"replay count")
+            msg.post(self.urls.two_go,"foreign")
+        end
+    elseif id==hash("denied") then
+        check(k=="two_go","wrong caller")
+        command("fire",self)
+    elseif id==hash("received") then
+        if once(self.results,k)==6 then
+            if not self.last then
+                local progress=assert(sdk.query("sc.done",{}))
+                if progress.done then self.last=self.seq+2 end
+                self.sample=progress.sample
+            end
+            if not self.last or self.seq<=self.last-2 then
+                for i=3,6 do msg.post(self.urls[peers[i]],"hold_ticket") end
+            else
+                msg.post(self.proxy,"unload")
+            end
+        end
+    elseif id==hash("trapped") then
+        if once(self.waiting,k)==4 then
+            msg.post(self.proxy,"unload")
+        end
+    elseif id==hash("after") then
+        if once(self.held,k)==2 then
+            if self.seq==1 or self.sample or self.seq==self.last then
+                self.sample=false
+                local before=math.floor(collectgarbage("count"))
+                collectgarbage("collect")
+                w.mark("sample "..self.seq.." gone="..w.gone.." replay="..w.replayed.." beforeKiB="..before.." luaKiB="..math.floor(collectgarbage("count")))
+            end
+            if self.seq==self.last then
+                msg.post(self.urls.root_go,"finish")
+                msg.post(self.urls.root_gui,"finish")
+            else
+                self.seq=self.seq+1
+                start(self)
+            end
+        end
+    elseif id==hash("finished") then
+        if once(self.finished,k)==2 then
+            check(w.serial==2+4*self.seq and w.gone==4*self.seq,"generation totals")
+            check(not next(w.deferred) and w.replayed==(self.seq-2)*4 and w.trapped==w.replayed,"ticket totals")
+            sdk.detach(self)
+            command("end",self)
+        end
+    else check(false,"unexpected director message") end
+end

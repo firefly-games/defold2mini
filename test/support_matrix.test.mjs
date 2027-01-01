@@ -216,6 +216,7 @@ test("the documents point at the repository named in package.json", () => {
     "https://github.com/AnranS/godot_for_minigame",
     "https://github.com/defold/defold",
     "https://github.com/wechat-miniprogram/minigame-api-typings",
+    "https://github.com/wechat-miniprogram/minigame-tuanjie-transform-sdk",
   ]);
   let own = 0;
   for (const file of DOCUMENTS) {
@@ -255,6 +256,12 @@ test("the example project's files point at files that exist", () => {
   const project = read("game.project");
   assert.match(project, /^main_collection = \/example\/main\.collectionc$/m);
   assert.match(project, /^include_dirs = minigame$/m, "the repository is also the library a game depends on");
+  assert.match(project, /^shared_state = 1$/m);
+  assert.equal(JSON.parse(read("minigame.export.json")).wechat.requireNotify, true);
+  assert.match(read("minigame/editor/export.editor_script"), /values\.requireNotify/);
+  assert.ok(!read(".defignore").includes("/minigame_notify"));
+  assert.ok(pkg.files.includes("minigame_notify"));
+  assert.doesNotMatch(read("minigame_notify/src/notify.cpp"), /Soak|mallinfo/);
   for (const [file, pattern] of [
     ["example/main.collection", /prototype: "(\/[^"]+)"/g],
     ["example/apitest.go", /component: "(\/[^"]+)"/g],
@@ -277,7 +284,7 @@ test("no real App ID or client key is written into the repository", () => {
   // their command line, never in a file here: not in the test app, a document,
   // a test, or evidence copied from a developer tool.
   const PLACEHOLDER = "wx0123456789abcdef";
-  const folders = ["bin", "demo", "docs", "example", "input", "minigame", "runtime", "scripts", "skills", "src", "test", "website", ".github", ".claude-plugin"];
+  const folders = ["bin", "demo", "docs", "example", "input", "minigame", "minigame_notify", "runtime", "scripts", "skills", "src", "test", "website", ".github", ".claude-plugin"];
   const files = ["README.md", "README_zh.md", "THIRD_PARTY_NOTICES.md", "game.project", "package.json", "support-matrix.json", ".defignore"];
   const walk = (directory) => readdirSync(join(REPO_ROOT, directory), { withFileTypes: true }).flatMap((entry) => {
     const path = `${directory}/${entry.name}`;

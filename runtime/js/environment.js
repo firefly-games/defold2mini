@@ -216,6 +216,7 @@ export class BrowserEnvironment {
       lifecycle.visible = visible;
       if (visible) lifecycle.latest = options || {};
       lifecycle.version += 1;
+      if (lifecycle.pumpVisibility) lifecycle.pumpVisibility();
       if (lifecycle.notify) lifecycle.notify();
     }
     this._api.onHide(() => {

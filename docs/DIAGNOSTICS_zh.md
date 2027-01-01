@@ -18,14 +18,19 @@ ready.then((session) => {
 
 | 字段 | 含义 |
 |---|---|
+| `notifyBound` | 当前会话的微信原生通知是否已绑定常驻 pump。构建报告 `notifyAvailable` 只检查静态导出。参见[微信按需通知](WECHAT_NOTIFY_zh.md) |
+| `checkSessionFailures` | 微信会话请求以 HOST_ERROR 结束的阶段计数。fail 为宿主失败回调，reject 为 Promise 拒绝，exception 为调用异常，projection 为成功响应转换异常。只计首个终态，不保存错误原文和登录凭据 |
 | `startupMs` | 相对会话开始的首次启动阶段时间，单位 ms。只保存固定阶段名；没有发生的阶段不出现 |
 | `frames` | 引擎 RAF 回调次数、最近及最大回调间隔 ms，以及单个回调窗口内最多 poll 次数 `maxPolls` |
+| `wasmMemoryBytes` | 当前 Wasm 线性内存的容量，单位为字节。每次快照读取引擎最新的 `HEAPU8.buffer.byteLength`。视图未就绪、已分离或不可用时返回 `null` |
 | `lifecycle` | 当前可见状态和生命周期版本，不包含启动参数、路径或分享 query |
 | `transport` | 未创建 bridge 时为 null。创建后给出 poll 总数、空 poll、累计回复字节、最大批次条数及字节 |
 | `transport` 队列 | 当前及峰值队列条数/字节、当前及峰值终态条数、当前请求和订阅数、峰值在途数 |
 | `transport` 等待 | `oldestQueuedMs` 为当前最老结果的排队时间，`maxQueueWaitMs` 为已 poll 结果的最长排队时间；合并进度从最新样本入队计时 |
 | `transport` 拒绝 | `coalesced` 为替换的快照数，`dropped` 为背压下丢弃的进度数，`rejected` 为同步拒绝次数，`failedResults` 为异步错误结果数。`lastError` 仅保留固定错误码白名单，其他值归为 OTHER |
 | `sdkObjects` | 专用 SDK 对象注册表的当前及峰值数量，创建失败回收、显式 release 和关闭 bridge 时同步更新 |
+
+线性内存中既有已分配的区域，也有可复用的空间。容量保持不变时，分配器的占用仍可能上升。需要评估场景卸载后的占用趋势时，可运行[前台压力测试](../test/notify/README.md)，对照原生分配器、Lua 和 JS 的采样值。这些计数可能重叠，不能直接相加。
 
 所有时间基于 JS wall clock，负时间差按零处理。摘要仅保留固定数量的累计值，不保存事件历史、报文、订单、凭证、宿主错误文本或业务内容。每帧及报文上的额外采样仅在开启时执行。
 

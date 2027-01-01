@@ -1,0 +1,10 @@
+local worker=require "worker"
+function init(self)
+    self.node=gui.new_box_node(vmath.vector3(32,32,0),vmath.vector3(12,12,0))
+    worker.init(self,"gui",function(s)
+        gui.set_color(s.node,vmath.vector4(0,1,0,1))
+        assert(gui.get_color(s.node).y==1)
+    end)
+end
+function on_message(self,id,data,sender) worker.route(self,id,data,sender) end
+function final(self) worker.final(self) end

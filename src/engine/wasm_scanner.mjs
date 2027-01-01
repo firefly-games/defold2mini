@@ -60,6 +60,7 @@ export const FEATURE_LABELS = Object.freeze({
   bigIntIntegration: "i64 in imported or exported function signatures",
 });
 
+const TYPE_I32 = -1;
 const TYPE_I64 = -2;
 const TYPE_V128 = -5;
 const TYPE_FUNCREF = -16;
@@ -174,8 +175,9 @@ function formatParserError(error) {
 /**
  * Decodes a WebAssembly module far enough to report every proposal it needs.
  * @param {Uint8Array} bytes
+ * @param {string|null} requiredUnaryI32 Optional name of a defined (i32) -> i32 export to check.
  */
-export function scanWasm(bytes) {
+export function scanWasm(bytes, requiredUnaryI32 = null) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("scanWasm expects a Uint8Array");
 
   if (bytes.length < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
@@ -362,6 +364,12 @@ export function scanWasm(bytes) {
         if (entry.kind === ExternalKind.Function) {
           result.exports.functions += 1;
           exportedFunctionIndices.push(entry.index);
+          if (requiredUnaryI32 && bytesToString(entry.field) === requiredUnaryI32) {
+            const local = entry.index - importedFunctionTypes.length;
+            const signature = functionSignatures[definedFunctionTypes[local]];
+            result.hasUnaryI32Export = signature?.params.length === 1 && signature.params[0].code === TYPE_I32
+              && signature.returns.length === 1 && signature.returns[0].code === TYPE_I32;
+          }
         } else if (entry.kind === ExternalKind.Table) {
           result.exports.tables += 1;
         } else if (entry.kind === ExternalKind.Memory) {

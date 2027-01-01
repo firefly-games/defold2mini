@@ -26,6 +26,7 @@ export function createInspectCommand({ logger, finish }) {
           },
           policy,
           inSupportMatrix: engineRecord !== null,
+          notifyAvailable: inspection.notifyAvailable,
           bridgeAbi: inspection.bridgeAbi, runtimeSchema: inspection.runtimeSchema,
           engineModule: inspection.engineModule,
         }, null, 2));
@@ -44,6 +45,7 @@ function printInspection(inspection, logger) {
   logger.log(`Defold          ${bundle.dmloader.engineVersion || "unknown"} (${bundle.dmloader.engineSdkSha1 || "unknown sdk"})`);
   logger.log(`Bridge          ABI ${inspection.bridgeAbi}, runtime schema ${inspection.runtimeSchema}`);
   logger.log(`Support matrix  ${engineRecord ? "listed" : "not listed"}`);
+  logger.log(`Native notify   ${inspection.notifyAvailable ? "available" : "absent"}`);
   logger.log(`Engine binary   ${formatBytes(bundle.wasm.length)}, ${scan.functions.defined} functions`);
   logger.log(`Engine glue     ${formatBytes(Buffer.byteLength(bundle.glueText, "utf8"))}`);
   logger.log(`Game archive    ${formatBytes(bundle.archive.totalSize)} in ${bundle.archive.files.length} files`);

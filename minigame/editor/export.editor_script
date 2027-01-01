@@ -76,6 +76,13 @@ local function configure(platform)
     }))
     if platform == "wechat" then
         text_field(rows, values, "WeChat base library", "libVersion")
+        add_field(rows, "Native notification", ui.check_box({
+            text = "Require minigame_notify in the engine",
+            value = values.requireNotify == true,
+            on_value_changed = function(value)
+                values.requireNotify = value
+            end,
+        }))
         select_field(rows, values, "Boot layout", "bootLayout", { "engine-subpackage", "main" })
     end
     add_field(rows, "Automatic export", ui.check_box({

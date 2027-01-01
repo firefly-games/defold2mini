@@ -236,6 +236,12 @@ export function prepareExportConfig(options) {
   }
 
   const startTimeoutMs = options.startTimeoutMs === undefined ? 45000 : Number(options.startTimeoutMs);
+  if (options.requireNotify !== undefined && typeof options.requireNotify !== "boolean") {
+    throw new ExportError("requireNotify must be a boolean");
+  }
+  if (options.requireNotify && platform.name !== "wechat") {
+    throw new ExportError("--require-notify is only supported for WeChat");
+  }
   if (options.diagnostics !== undefined && typeof options.diagnostics !== "boolean") {
     throw new ExportError("diagnostics must be a boolean");
   }
@@ -265,6 +271,7 @@ export function prepareExportConfig(options) {
     loadingText: options.loadingText === undefined ? platform.text.loadingText : String(options.loadingText),
     startTimeoutMs,
     diagnostics: options.diagnostics === true,
+    requireNotify: options.requireNotify === true,
     extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
     force: options.force === true,
     engineOverrideRequested: Boolean(options.allowMissingBridge || options.allowWasmFeatures?.length),

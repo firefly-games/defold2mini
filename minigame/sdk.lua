@@ -8,8 +8,8 @@ local MAX_REQUESTS, MAX_SUBSCRIPTIONS = 32, 8
 local BATCH_ITEMS, BATCH_BYTES = 16, 16384
 local RESULT_BYTES = 4096
 local POLL_INTERVAL = 0.1
--- Defold passes dt as a float. Avoid missing a deadline by a rounding error.
-local POLL_TIME_TOLERANCE = 0.000001
+-- Three 33,333 us steps in wasm-web fall just over 1 us short after float rounding.
+local POLL_TIME_TOLERANCE = 0.000002
 -- A nonempty reply uses a 30-byte envelope plus one byte per item. JS budgets 32 instead of 30.
 local POLL_BATCH_OVERHEAD = 32 - #'{"ok":true,"data":{"items":[]}}' + 1
 local DELIVERY_ITEMS, DELIVERY_BYTES, DELIVERY_SECONDS = 64, 65536, 5
@@ -17,6 +17,7 @@ local next_id, next_ticket = 0, 0
 local ticket_count, ticket_bytes = 0, 0
 local pump_time = 0
 local next_poll_time, poll_more
+local pump_epoch, notified
 local message_name = hash("minigame_ready")
 local max_id = 9007199254740991
 
@@ -26,6 +27,7 @@ end
 
 local function probe()
     if ready or failure then return ready, failure end
+
     if html5 and type(html5.run) == "function" then
         local ok, data = pcall(html5.run, '"defold-minigame:probe"')
         if ok and type(data) == "string" then
@@ -35,18 +37,22 @@ local function probe()
             end
         end
     end
+
     if not ready and not failure then failure = sdk_error("UNAVAILABLE") end
     return ready, failure
 end
 
 local function is_bridge_value(value, depth, seen)
     if depth > 12 then return false end
+
     local kind = type(value)
     if kind == "number" then
         return value == value and math.abs(value) < math.huge and (value % 1 ~= 0 or math.abs(value) <= max_id)
     end
+
     if kind ~= "table" then return kind == "boolean" or kind == "string" end
     if seen[value] then return false end
+
     seen[value] = true
     local size, largest = 0, 0
     for key, child in pairs(value) do
@@ -59,9 +65,11 @@ local function is_bridge_value(value, depth, seen)
         if not is_bridge_value(child, depth + 1, seen) then return false end
     end
     seen[value] = nil
+
     if largest == 0 then return true end
     if size ~= largest then return false end
     for i = 1, size do if value[i] == nil then return false end end
+
     return true
 end
 
@@ -88,33 +96,43 @@ end
 local function call_bridge(op, id, method, args)
     local available, err = probe()
     if not available then return nil, err end
+
     if op ~= "poll" and op ~= "stop" then
         if type(method) ~= "string" or type(args) ~= "table" or not is_bridge_value(args, 1, {}) then
             return nil, sdk_error("INVALID_ARGUMENT")
         end
     end
+
     local encoded, text = pcall(json.encode, { v = M.ABI, op = op, id = id, method = method, args = args })
     if not encoded then return nil, sdk_error("INVALID_ARGUMENT") end
     if #text > 4096 then return nil, sdk_error("TOO_LARGE") end
+
+
     local ran, raw = pcall(html5.run, text)
     local limit = op == "poll" and BATCH_BYTES or 4096
     if not ran or type(raw) ~= "string" or #raw > limit then return fail_protocol(op) end
+
+
     local decoded, reply = pcall(json.decode, raw, { decode_null_as_userdata = true })
     if not decoded or type(reply) ~= "table" or not has_field_count(reply, 2) or not is_bridge_value(reply, 0, {}) then
         return fail_protocol(op)
     end
+
     if reply.ok == false and is_error(reply.error) and reply.data == nil then return nil, reply.error end
     if reply.ok ~= true or reply.data == nil or reply.error ~= nil then return fail_protocol(op) end
     if op ~= "query" and op ~= "poll" and (type(reply.data) ~= "table" or next(reply.data)) then
         return fail_protocol(op)
     end
+
     return reply.data, nil, #raw
 end
 
 -- Resource and content methods use dedicated SDK wrappers.
 local function reserved(method)
     if type(method) ~= "string" then return false end
-    return method:match("^content%.") or method:match("^audio%.") or method:match("^club%.button%.") or method:match("^club%.page%.")
+
+    return method:match("^content%.") or method:match("^audio%.")
+        or method:match("^club%.button%.") or method:match("^club%.page%.")
         or (method:match("^ads%.") and method ~= "ads.rewarded.show" and method ~= "ads.rewarded.load")
 end
 
@@ -126,6 +144,7 @@ end
 --- Check err before using the result. A successful query can return false.
 function M.query(method, args)
     if reserved(method) then return nil, sdk_error("FORBIDDEN") end
+
     local data, err = call_bridge("query", nil, method, args)
     return data, err
 end
@@ -589,8 +608,16 @@ end
 
 function M._attach()
     assert(not pump, "Duplicate minigame pump")
+    local key
+    if minigame_notify then pump_epoch, key = minigame_notify.bind() end
     pump = msg.url()
-    next_poll_time, poll_more = pump_time, false
+    next_poll_time, poll_more, notified = pump_time, false, false
+    return pump_epoch, key
+end
+
+function M._wake()
+    assert(pump == msg.url(), "Only the registered pump may receive notifications")
+    notified = true
 end
 
 function M._update(dt)
@@ -606,6 +633,7 @@ function M._update(dt)
 
     content.update(pump_time, request_archive_stage, post_mount_result)
     if ticket_count > DELIVERY_ITEMS - BATCH_ITEMS or ticket_bytes > DELIVERY_BYTES - BATCH_BYTES then return end
+    if pump_epoch and not notified and not poll_more and not failure then return end
 
     local active = false
     for _, entry in pairs(pending) do
@@ -616,13 +644,19 @@ function M._update(dt)
     end
 
     if not active then
-        poll_more = false
+        poll_more, notified = false, false
         return
     end
 
-    if not poll_more and pump_time + POLL_TIME_TOLERANCE < next_poll_time then return end
-    next_poll_time = pump_time + POLL_INTERVAL
-    poll_more = false
+    if pump_epoch then
+        notified, poll_more = false, false
+        -- Hide, detach or cancellation may have overtaken an accepted wake.
+        if not failure and not minigame_notify.more() then return end
+    else
+        if not poll_more and pump_time + POLL_TIME_TOLERANCE < next_poll_time then return end
+        next_poll_time = pump_time + POLL_INTERVAL
+        poll_more = false
+    end
 
     local data, _, bytes = call_bridge("poll")
     local sizes = type(data) == "table" and has_field_count(data, 1) and validate_poll_batch(data.items)
@@ -630,7 +664,10 @@ function M._update(dt)
         fail_protocol("poll")
         -- Leave excess failures pending for the next update.
         for id, entry in pairs(pending) do
-            if ticket_count >= DELIVERY_ITEMS or ticket_bytes + 128 > DELIVERY_BYTES then break end
+            if ticket_count >= DELIVERY_ITEMS or ticket_bytes + 128 > DELIVERY_BYTES then
+                poll_more = true
+                break
+            end
             if not entry.terminal_queued and not entry.content then
                 local code = entry.op == "request" and "OUTCOME_UNKNOWN" or "PROTOCOL_ERROR"
                 route_bridge_item({ kind = "end", id = id, error = sdk_error(code) }, 128)
@@ -647,6 +684,10 @@ end
 
 function M._shutdown()
     if pump ~= msg.url() then return end
+    if pump_epoch then
+        minigame_notify.unbind(pump_epoch)
+        pump_epoch = nil
+    end
     for id in pairs(pending) do stop_delivery(id) end
     for _, object in pairs(resources) do release_resource(object) end
     content.shutdown()

@@ -1,5 +1,6 @@
 import { createContent } from "./content";
 import { createTransport, probe, identity } from "./transport";
+import { attachPump } from "./notify";
 import { sessionMethods } from "./services";
 import { BrowserEnvironment } from "./environment";
 import { StartupPackage } from "./packages";
@@ -40,6 +41,7 @@ async function launch(target, config, scope, boot) {
   const loading = new StartupPackage(runtime, config, trace);
   const content = config.subpackages.length ? createContent(runtime, config, trace) : null;
   let bridge;
+  let pump;
   let adapter;
   try {
     const backend = selectBackend(runtime, config);
@@ -57,6 +59,12 @@ async function launch(target, config, scope, boot) {
       if (content) content.playable();
     }
     let probed = false;
+    const prepareModule = (module) => {
+      if (diagnostics) diagnostics.attachEngine(module);
+      if (target === "wechat") {
+        pump = attachPump(module, runtime.lifecycle, () => bridge && bridge.hasItems());
+      }
+    };
     function runScript(text) {
       if (text === probe) {
         probed = true;
@@ -66,22 +74,23 @@ async function launch(target, config, scope, boot) {
         if (!probed) throw new Error("Expected ABI 2 probe");
         const methods = sessionMethods(runtime, adapter, database, markPlayable, config, diagnostics);
         if (content) content.register(methods);
-        bridge = createTransport(methods, diagnostics);
+        bridge = createTransport(methods, diagnostics, pump && pump.changed);
       }
       return bridge.run(text);
     }
-    await runEngine({ runtime, config, adapter, boot, trace, files, runScript, content, diagnostics });
+    await runEngine({ runtime, config, adapter, boot, trace, files, runScript, content, diagnostics, prepareModule });
     trace("engine_running", { backend: backend.kind, durable: database.durable, ...database.health });
     if (content) content.running();
     console.log("[DefoldMiniGame] 5/5 the engine is running");
     const session = { state: "running", platform: target, get storage() { return database.health; } };
     if (diagnostics) {
       Object.defineProperty(session, "diagnostics", {
-        enumerable: true, get: () => diagnostics.snapshot(bridge, runtime.lifecycle),
+        enumerable: true, get: () => diagnostics.snapshot(bridge, runtime.lifecycle, pump),
       });
     }
     return Object.freeze(session);
   } catch (error) {
+    if (pump) pump.close();
     if (bridge) bridge.close();
     if (adapter) adapter.dispose();
     runtime.dispose();

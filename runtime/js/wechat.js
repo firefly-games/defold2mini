@@ -64,7 +64,7 @@ function typed(schema, value, input = false) {
 }
 
 /** Register the reviewed WeChat declaration subset. Each event owns one exact native listener until stop/detach. */
-export function registerWechat(methods, { platform, api }) {
+export function registerWechat(methods, { platform, api }, diagnostics) {
   if (platform !== "wechat") return;
 
   for (const entry of WECHAT_APIS) {
@@ -88,7 +88,8 @@ export function registerWechat(methods, { platform, api }) {
         }
         if (entry.op === "request") {
           const call = entry.form === "callback" ? (options) => api[entry.name](options.success) : api[entry.name];
-          return invoke(call, input, send, project, entry.failure || "HOST_ERROR");
+          const failed = diagnostics && entry.name === "checkSession" ? diagnostics.checkSessionFailed : undefined;
+          return invoke(call, input, send, project, entry.failure || "HOST_ERROR", undefined, failed);
         }
 
         let live = true;

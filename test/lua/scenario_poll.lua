@@ -126,4 +126,54 @@ return function()
     frame(clamped_dt)
     check_equal("resuming after a hitch delivers both lifecycle events once", table.concat(events, ","), "hide,show")
     check_equal("resume only polls once at the deadline", polls, start + 2)
+
+    -- Defold 1.14.2 wasm-web also supplies 33,333 us rounded to float.
+    local wasm_dt = 0.03333299979567528
+    local before_wasm = polls
+    for cycle = 1, 2 do
+        frame(wasm_dt)
+        frame(wasm_dt)
+        check_equal("two wasm steps still wait " .. cycle, polls, before_wasm + cycle - 1)
+        frame(wasm_dt)
+        check_equal("three wasm steps reach the deadline " .. cycle, polls, before_wasm + cycle)
+    end
+    frame(0.099997)
+    check_equal("three microseconds early still waits", polls, before_wasm + 2)
+    frame(0.000003)
+    check_equal("the next deadline still polls once", polls, before_wasm + 3)
+
+    current = "pump"
+    sdk._shutdown()
+    local available, unbound, probes = false, nil, 0
+    minigame_notify = {
+        bind = function() return 7, "notify_ready_7" end,
+        more = function() probes = probes + 1 return available end,
+        unbind = function(epoch) unbound = epoch end,
+    }
+    local epoch, key = sdk._attach()
+    check_equal("pump receives generation key", key, "notify_ready_7")
+    current = "game"
+    events = {}
+    assert(sdk.subscribe(owner, "test.stream", {}, receive))
+    local baseline = polls
+    frame(1)
+    check_equal("idle subscription has no native calls", probes, 0)
+    current = "pump"
+    sdk._wake()
+    frame(0.1)
+    check_equal("cancelled wake skips empty queue", polls, baseline)
+    sleep(-2)
+    current = "pump"
+    available = true
+    sdk._wake()
+    sdk._wake()
+    frame(0)
+    check_equal("merged notifications drain one batch", #events, 16)
+    frame(0)
+    check_equal("saturated notification continues next frame", #events, 18)
+    frame(1)
+    check_equal("no deadline polls after drain", polls, baseline + 2)
+    current = "pump"
+    sdk._shutdown()
+    check_equal("shutdown releases the matching generation", unbound, epoch)
 end

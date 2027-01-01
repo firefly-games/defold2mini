@@ -23,6 +23,8 @@ local info, err = sdk.query("runtime.info", {})
 
 ## Validation scope
 
+The sample WeChat build uses the [optional native pump extension](docs/WECHAT_NOTIFY_zh.md). The guide covers setup, fallback and device tests. The matrix below covers the standard engine.
+
 Defold 1.14.2 · release · wasm-web · `6e41e89fcfe6b560631b4387edbe3740c398f73c`
 
 | Platform | DevTools | iOS + Android |

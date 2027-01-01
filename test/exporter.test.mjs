@@ -44,6 +44,7 @@ const EXPECTED_FILES = [
   "js/content.js",
   "js/engine.js",
   "js/host.js",
+  "js/notify.js",
   "js/objects.js",
   "js/package_loader.js",
   "js/project.js",

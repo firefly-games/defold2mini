@@ -1,6 +1,7 @@
 {
   "wechat": {
     "appId": "touristappid",
+    "requireNotify": true,
     "outputDir": "build/minigame/wechat"
   },
   "douyin": {

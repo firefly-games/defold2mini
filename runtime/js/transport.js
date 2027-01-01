@@ -71,9 +71,10 @@ function valid(value, depth = 0) {
  * Dispatch ABI 2 messages and hold asynchronous results until Lua polls.
  * @param {Map<string, SessionService>} methods Names and handlers for this session.
  * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [diagnostics] Opt-in aggregate counters.
+ * @param {function(boolean): void} [changed] Queue changed, with true for a batch read.
  * @returns {object} run() dispatches, close() cleans up, snapshot() returns read-only diagnostic aggregates.
  */
-export function createTransport(methods, diagnostics) {
+export function createTransport(methods, diagnostics, changed) {
   const pending = new Map();
   let lastId = 0;
   let queue = [];
@@ -118,6 +119,7 @@ export function createTransport(methods, diagnostics) {
       used -= item.size;
       return false;
     });
+    if (changed) changed(false);
   }
 
   function deliver(id, data, code) {
@@ -168,6 +170,7 @@ export function createTransport(methods, diagnostics) {
     }
     queue.push(item);
     used += size;
+    if (changed) changed(false);
     updatePeaks();
     if (code || !stream) remove(id);
   }
@@ -194,6 +197,7 @@ export function createTransport(methods, diagnostics) {
       stats.maxBatchBytes = Math.max(stats.maxBatchBytes, sizeBytes);
       stats.maxBatchItems = Math.max(stats.maxBatchItems, items.length);
     }
+    if (changed) changed(true);
     return result;
   }
 
@@ -253,6 +257,7 @@ export function createTransport(methods, diagnostics) {
 
   return {
     run,
+    hasItems: () => queue.length > 0,
     snapshot() {
       if (!stats) return null;
       const requests = Array.from(pending.values()).filter((entry) => entry.op === "request").length;

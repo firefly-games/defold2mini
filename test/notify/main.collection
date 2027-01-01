@@ -1,0 +1,4 @@
+name: "main"
+instances { id: "pump" prototype: "/minigame/pump.go" }
+instances { id: "director" prototype: "/director.go" }
+instances { id: "root" prototype: "/worker.go" }

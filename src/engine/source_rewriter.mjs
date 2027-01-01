@@ -31,6 +31,27 @@ function walkAst(node, visit) {
   }
 }
 
+// Defold's release glue exposes stable Module names over minified Wasm exports.
+// Match the actual assignment, ignoring comments, strings and feature checks.
+export function notifyExportName(source) {
+  if (!source.includes("_NotifyPumpReady")) return null;
+  const required = new Set(["mgBindPump", "mgUnbindPump", "mgPumpReady"]);
+  function member(node, object) {
+    if (node.type !== "MemberExpression" || node.object.name !== object) return null;
+    return node.computed ? node.property.value : node.property.name;
+  }
+  let alias = null;
+  walkAst(parseScript(source, "the engine glue"), (node) => {
+    required.delete(member(node, "Module"));
+    if (node.type === "AssignmentExpression" && node.operator === "=" &&
+        member(node.left, "Module") === "_NotifyPumpReady") {
+      const name = member(node.right, "wasmExports");
+      if (typeof name === "string") alias = name;
+    }
+  });
+  return required.size === 0 ? alias : null;
+}
+
 function parseScript(source, label) {
   try {
     return acorn.parse(source, { ecmaVersion: "latest", sourceType: "script" });

@@ -5,6 +5,7 @@ import { formatBytes, loadSupportMatrix, sha256 } from "../core/meta.mjs";
 import { readBundle } from "../engine/bundle_reader.mjs";
 import { composeEngineModule } from "../engine/module_composer.mjs";
 import { scanWasm, evaluateWasm } from "../engine/wasm_scanner.mjs";
+import { notifyExportName } from "../engine/source_rewriter.mjs";
 import { bindBundle, prepareExportConfig, resolveOrientation } from "./config.mjs";
 import { assemblePackage, mergeProjectConfig } from "./contributors.mjs";
 import { PROJECT_FILES } from "./package_layout.mjs";
@@ -27,7 +28,8 @@ function compose(bundle, matrix) {
 
 function analyzeBundle(directory, matrix) {
   const bundle = readBundle(directory);
-  const scan = scanWasm(bundle.wasm);
+  const scan = scanWasm(bundle.wasm, notifyExportName(bundle.glueText));
+  const notifyAvailable = scan.hasUnaryI32Export === true;
   const policy = evaluateWasm(scan);
   const wasmSha256 = sha256(bundle.wasm);
   const glueSha256 = sha256(bundle.glueText);
@@ -36,7 +38,7 @@ function analyzeBundle(directory, matrix) {
     entry.engineSha1 === bundle.dmloader.engineSdkSha1 &&
     entry.architecture === "wasm-web" && entry.variant === "release" &&
     entry.wasmSha256 === wasmSha256 && entry.glueSha256 === glueSha256) || null;
-  return { bundle, scan, policy, engineRecord, wasmSha256, glueSha256 };
+  return { bundle, scan, policy, engineRecord, wasmSha256, glueSha256, notifyAvailable };
 }
 
 /**
@@ -73,9 +75,15 @@ export function exportPreparedBundle(prepared, bundleDir) {
   const warnings = [];
 
   // 1. Bundle
-  const { bundle, scan, policy, engineRecord, wasmSha256, glueSha256 } = analyzeBundle(config.bundleDir, matrix);
+  const { bundle, scan, policy, engineRecord, wasmSha256, glueSha256, notifyAvailable } = analyzeBundle(config.bundleDir, matrix);
   if (bundle.hasThreadedVariant) {
     warnings.push("the bundle also contains a threaded engine; only the single-threaded wasm-web engine is exported");
+  }
+
+  if (config.requireNotify && !notifyAvailable) {
+    throw new ExportError("required WeChat notification extension is missing or incompatible", {
+      hint: "Copy minigame_notify next to game.project and rebuild the single-threaded wasm-web engine.",
+    });
   }
 
   // 2. WebAssembly features
@@ -170,6 +178,7 @@ export function exportPreparedBundle(prepared, bundleDir) {
       engineVersion,
       bootLayout: config.bootLayout,
       engineInSupportMatrix: engineRecord !== null,
+      notifyAvailable,
       engineVariant: engineRecord ? engineRecord.variant : null,
       engineValidation: engineRecord ? engineRecord.validation : null,
       wasmSha256,

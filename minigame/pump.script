@@ -1,8 +1,15 @@
 local sdk = require "minigame.sdk"
 
 function init(self)
-    sdk._attach()
+    local epoch, key = sdk._attach()
+    self.wake = epoch and hash(key)
     self.registered = true
+end
+
+function on_message(self, id, message, sender)
+    if self.registered and self.wake == id and sender == msg.url() then
+        sdk._wake()
+    end
 end
 
 function update(self, dt)

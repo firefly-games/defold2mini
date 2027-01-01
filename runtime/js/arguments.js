@@ -21,9 +21,10 @@ export function matches(args, required, optional = {}) {
  * @param {Function} [project] Select the allowed fields from a successful response.
  * @param {string} [failure] Error code used for a host failure.
  * @param {number} [timeoutMs] Maximum time to wait for delivery, in milliseconds.
+ * @param {Function} [onFailure] Optional diagnostic counter. Receives only a fixed stage name.
  * @returns {function(): void} Stops delivery and clears the timer. Native work may continue.
  */
-export function invoke(call, args, send, project = () => ({}), failure = "HOST_ERROR", timeoutMs = 30000) {
+export function invoke(call, args, send, project = () => ({}), failure = "HOST_ERROR", timeoutMs = 30000, onFailure) {
   let waiting = true;
   const timer = setTimeout(() => finish(null, failure === "OUTCOME_UNKNOWN" ? failure : "TIMEOUT"), timeoutMs);
   function finish(data, code) {
@@ -32,15 +33,18 @@ export function invoke(call, args, send, project = () => ({}), failure = "HOST_E
     clearTimeout(timer);
     send(data, code);
   }
-  const fail = () => finish(null, failure);
+  function failed(stage) {
+    if (waiting && onFailure) onFailure(stage);
+    finish(null, failure);
+  }
   function success(result) {
     if (!waiting) return;
-    try { finish(project(result || {})); } catch (_) { fail(); }
+    try { finish(project(result || {})); } catch (_) { failed("projection"); }
   }
   try {
-    const task = call({ ...args, success, fail });
-    if (task && typeof task.then === "function") task.then(success, fail);
-  } catch (_) { fail(); }
+    const task = call({ ...args, success, fail: () => failed("fail") });
+    if (task && typeof task.then === "function") task.then(success, () => failed("reject"));
+  } catch (_) { failed("exception"); }
   return () => {
     waiting = false;
     clearTimeout(timer);

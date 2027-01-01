@@ -122,6 +122,6 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config,
   registerBusiness(methods, runtime);
   registerTransactions(methods, runtime);
   registerObjects(methods, runtime, diagnostics);
-  registerWechat(methods, runtime);
+  registerWechat(methods, runtime, diagnostics);
   return methods;
 }

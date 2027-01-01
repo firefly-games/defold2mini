@@ -1,0 +1,8 @@
+script: "/device/screen.gui_script"
+fonts {
+  name: "ui"
+  font: "/device/ui.font"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 64

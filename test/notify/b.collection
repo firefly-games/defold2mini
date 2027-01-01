@@ -1,0 +1,3 @@
+name: "b"
+instances { id: "one" prototype: "/worker.go" }
+instances { id: "two" prototype: "/worker.go" }

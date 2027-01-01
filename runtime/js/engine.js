@@ -192,6 +192,7 @@ function configureEngine(dm, { runtime, config, adapter, trace }, state, finish)
  * @param {Function} options.trace Startup logger returning a timestamp and exposing now().
  * @param {{name: string, data: Uint8Array}[]} options.files Archive files in loader order.
  * @param {function(string): string} options.runScript ABI entry used by html5.run.
+ * @param {function(object): void} [options.prepareModule] Install host functions before the engine initializes.
  * @param {?ReturnType<typeof import("./content").createContent>} options.content Optional package services.
  * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [options.diagnostics] Development counters.
  * @returns {Promise<void>} Rejects if boot fails or the engine does not reach main before the timeout.
@@ -253,6 +254,7 @@ export function runEngine(options) {
 
       configure(dm) {
         configureEngine(dm, options, state, finish);
+        if (options.prepareModule) options.prepareModule(dm.Module);
         startSession({ dm, files, config, trace, finish, state });
       },
       onGlueLoaded({ FS }) {

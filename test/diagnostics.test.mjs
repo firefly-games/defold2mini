@@ -3,7 +3,42 @@ import test from "node:test";
 
 import { createDiagnostics } from "../runtime/js/diagnostics.js";
 import { createTransport } from "../runtime/js/transport.js";
+import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
+
+test("Wasm capacity follows the current heap view and preserves earlier snapshots", () => {
+  const diagnostics = createDiagnostics();
+  assert.equal(diagnostics.snapshot().wasmMemoryBytes, null);
+  const engine = {};
+  diagnostics.attachEngine(engine);
+  assert.equal(diagnostics.snapshot().wasmMemoryBytes, null);
+  const memory = new WebAssembly.Memory({ initial: 2, maximum: 4 });
+  engine.HEAPU8 = new Uint8Array(memory.buffer);
+  const before = diagnostics.snapshot();
+  assert.equal(before.wasmMemoryBytes, 131072);
+  memory.grow(1);
+  assert.equal(diagnostics.snapshot().wasmMemoryBytes, null);
+  engine.HEAPU8 = new Uint8Array(memory.buffer);
+  assert.equal(diagnostics.snapshot().wasmMemoryBytes, 196608);
+  assert.equal(before.wasmMemoryBytes, 131072);
+  assert.equal(Object.isFrozen(before), true);
+});
+
+test("the exported engine supplies the live heap even without a Lua bridge", async (t) => {
+  const glue = readFakeGlue() + `
+    Module.HEAPU8 = new Uint8Array(65536);
+    __fake.replaceHeap = function () { Module.HEAPU8 = new Uint8Array(131072); };
+  `;
+  const ws = makeWorkspace(t, { glue });
+  const host = await ws.run("wechat", { exportOptions: { diagnostics: true } });
+  const session = await host.require("game.js").default;
+  const first = session.diagnostics;
+  assert.equal(first.wasmMemoryBytes, 65536);
+  host.engine.replaceHeap();
+  assert.equal(session.diagnostics.wasmMemoryBytes, 131072);
+  assert.equal(session.diagnostics.transport, null);
+  assert.equal(first.wasmMemoryBytes, 65536);
+});
 
 test("diagnostics snapshots aggregate queue pressure, waits and errors without retaining payloads", () => {
   let time = 100;
@@ -136,6 +171,30 @@ test("exported diagnostics are opt-in, stay live and do not create an SDK bridge
   const host = await ws.run("wechat");
   const session = await host.require("game.js").default;
   assert.equal(Object.hasOwn(session, "diagnostics"), false);
+});
+
+test("checkSession counts only the winning failure stage and never retains native data", async (t) => {
+  const ws = makeWorkspace(t);
+  ws.export("wechat", { diagnostics: true });
+  let attempt = 0;
+  const host = ws.host("wechat", { extendApi(api) {
+    api.checkSession = ({ fail }) => {
+      attempt++;
+      if (attempt === 1) fail({ errMsg: "private-host-error" });
+      if (attempt === 2) throw new Error("private-host-error");
+      return Promise.reject(new Error("private-host-error"));
+    };
+  } });
+  const session = await host.require("game.js").default;
+  host.info();
+  for (let id = 1; id <= 3; id++) {
+    assert.ok(host.lua({ v: 2, op: "request", method: "wx.checkSession", args: {}, id }).ok);
+    await Promise.resolve();
+  }
+  const items = host.lua({ v: 2, op: "poll" }).data.items;
+  assert.deepEqual(Array.from(items, item => item.error.code), Array(3).fill("HOST_ERROR"));
+  assert.deepEqual({ ...session.diagnostics.checkSessionFailures }, { fail: 1, reject: 1, exception: 1, projection: 0 });
+  assert.doesNotMatch(JSON.stringify([session.diagnostics, items]), /private-host-error/);
 });
 
 test("startup failure exposes a read-only diagnostic snapshot without the native exception payload", async (t) => {

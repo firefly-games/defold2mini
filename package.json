@@ -19,6 +19,8 @@
     "src",
     "runtime",
     "minigame",
+    "minigame_notify",
+    "docs/WECHAT_NOTIFY_zh.md",
     "support-matrix.json",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",

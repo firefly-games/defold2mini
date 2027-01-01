@@ -106,6 +106,8 @@ TikTok 不是抖音别名：入口、配置与命名空间均不同，且宿主�
 
 ## 6. Lua SDK
 
+微信可按[方案 B 接入指南](WECHAT_NOTIFY_zh.md)启用原生唤醒。`build` 和 `export` 支持 `--require-notify`，对应 `wechat.requireNotify`。主工程示例要求引擎含扩展，使用标准引擎的项目可省略该选项。
+
 候选版本 v0.5.0 尚未发布。使用当前源码执行 npm ci 和 npm pack。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
 
 ```lua

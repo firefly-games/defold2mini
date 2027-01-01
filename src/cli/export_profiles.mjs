@@ -20,7 +20,11 @@ const fields = {
 };
 const profile = z.strictObject(fields);
 const profiles = z.strictObject({
-  wechat: profile.extend({ libVersion: z.string().optional(), bootLayout: z.string().optional() }).optional(),
+  wechat: profile.extend({
+    libVersion: z.string().optional(),
+    bootLayout: z.string().optional(),
+    requireNotify: z.boolean().optional(),
+  }).optional(),
   douyin: profile.optional(),
   tiktok: profile.optional(),
 });

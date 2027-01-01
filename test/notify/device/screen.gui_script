@@ -1,0 +1,63 @@
+local sdk = require "minigame.sdk"
+local ink = vmath.vector4(0.93, 0.97, 1, 1)
+local muted = vmath.vector4(0.62, 0.72, 0.82, 1)
+local teal = vmath.vector4(0.26, 0.91, 0.78, 1)
+local amber = vmath.vector4(1, 0.73, 0.32, 1)
+local labels = {
+    "Session", "Home 1 / resume", "Home 2 / resume", "Scenes / finals",
+    "Reads / empty", "Req / sub / queue", "Reject / drop / err",
+    "Wasm capacity", "Heap range KiB", "Lua after GC"
+}
+
+local function box(y, width, height, color)
+    local node = gui.new_box_node(vmath.vector3(270,y,0), vmath.vector3(width,height,0))
+    gui.set_color(node,color)
+end
+
+local function label(x,y,value,scale,color,pivot)
+    local node = gui.new_text_node(vmath.vector3(x,y,0),value)
+    gui.set_font(node,"ui")
+    gui.set_color(node,color)
+    gui.set_scale(node,vmath.vector3(scale,scale,1))
+    gui.set_pivot(node,pivot or gui.PIVOT_W)
+    return node
+end
+
+local function refresh(self)
+    local state,err = sdk.query("sc.screen",{})
+    if not state then
+        gui.set_text(self.title,"NO DATA")
+        gui.set_text(self.hint,err and err.code or "Bridge unavailable")
+        return
+    end
+    gui.set_text(self.platform,state.platform.."   /   WX "..state.version)
+    gui.set_text(self.run,"D2  #"..state.run)
+    gui.set_text(self.title,state.title)
+    gui.set_color(self.title,(state.title=="FAIL" or state.title=="REVIEW") and amber or teal)
+    gui.set_text(self.hint,state.hint)
+    for i,node in ipairs(self.values) do
+        local value=state.lines[i]
+        gui.set_text(node,value)
+        local scale=math.min(0.78,15/math.max(#value,1))
+        gui.set_scale(node,vmath.vector3(scale,scale,1))
+    end
+    if state.finished and self.timer then timer.cancel(self.timer) end
+end
+
+function init(self)
+    box(480,1200,1800,vmath.vector4(0.035,0.07,0.12,1))
+    self.platform=label(36,865,"WECHAT",0.75,ink)
+    self.run=label(504,865,"D2",0.72,muted,gui.PIVOT_E)
+    box(751,468,154,vmath.vector4(0.07,0.15,0.21,1))
+    self.title=label(270,775,"Starting",1.47,teal,gui.PIVOT_CENTER)
+    self.hint=label(270,720,"Keep WeChat open",0.8,ink,gui.PIVOT_CENTER)
+    self.values={}
+    for i,text in ipairs(labels) do
+        local y=628-(i-1)*51
+        label(38,y,text,0.73,muted)
+        self.values[i]=label(502,y,"-",0.78,ink,gui.PIVOT_E)
+        box(y-25,464,1,vmath.vector4(0.16,0.24,0.32,1))
+    end
+    label(270,86,"DEFOLD   /   DEVICE CHECK",0.65,muted,gui.PIVOT_CENTER)
+    self.timer=timer.delay(0.5,true,refresh)
+end

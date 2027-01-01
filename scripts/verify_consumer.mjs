@@ -24,6 +24,12 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
   const matrix = loadSupportMatrix();
   assert.ok(run(process.execPath, [cli, "--version"]).includes(matrix.toolVersion));
   const sdk = readFileSync(join(directory, "minigame", "sdk.lua"), "utf8");
+  assert.ok(!readdirSync(directory).includes("test"));
+  assert.match(readFileSync(join(directory, "docs", "WECHAT_NOTIFY_zh.md"), "utf8"), /requireNotify/);
+  assert.match(readFileSync(join(directory, "minigame_notify", "ext.manifest"), "utf8"), /MinigameNotify/);
+  const native = readFileSync(join(directory, "minigame_notify", "src", "notify.cpp"), "utf8");
+  assert.match(native, /NotifyPumpReady/);
+  assert.doesNotMatch(native, /Soak|mallinfo/);
   assert.ok(sdk.includes(matrix.toolVersion));
   assert.deepEqual(readdirSync(join(directory, "minigame")).sort(),
     ["content_mount.lua", "editor", "pump.go", "pump.script", "sdk.lua", "wechat.lua"]);
@@ -45,7 +51,7 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
       for (const file of readdirSync(output, { recursive: true }).filter((name) => name.endsWith(".js"))) {
         assert.doesNotMatch(file, /(?:^|[/\\])(?:adapter|loader|bridge|platform_runtime)\.js$/);
         assert.doesNotMatch(readFileSync(join(output, file), "utf8"),
-          /DefoldMiniGameBridge|__defoldMiniGame(?:Loader|Adapter|Config|BootEngine)/);
+          /DefoldMiniGameBridge|__defoldMiniGame(?:Loader|Adapter|Config|BootEngine)|NotifySoak|_Soak|createDeviceCheck/);
       }
     }
   }

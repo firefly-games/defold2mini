@@ -10,10 +10,15 @@ export function createDiagnostics(now = Date.now) {
   const startup = {};
   const frames = { count: 0, lastGapMs: 0, maxGapMs: 0, maxPolls: 0 };
   const objects = { current: 0, peak: 0 };
+  const sessionFailures = { fail: 0, reject: 0, exception: 0, projection: 0 };
+  let engine;
   let previousFrame;
   let framePolls = 0;
   return {
     now,
+    attachEngine(module) {
+      engine = module;
+    },
     stage(name) {
       if (stages.has(name) && startup[name] === undefined) startup[name] = Math.max(0, now() - started);
     },
@@ -35,8 +40,18 @@ export function createDiagnostics(now = Date.now) {
       objects.current = count;
       objects.peak = Math.max(objects.peak, count);
     },
-    snapshot(transport, lifecycle) {
+    checkSessionFailed(stage) {
+      sessionFailures[stage]++;
+    },
+    snapshot(transport, lifecycle, pump) {
+      // Emscripten replaces the heap view on growth. Read the current buffer,
+      // never retain a detached view or confuse capacity with live allocations.
+      const heap = engine && engine.HEAPU8;
+      const capacity = heap && heap.buffer && heap.buffer.byteLength;
       return Object.freeze({
+        notifyBound: Boolean(pump && pump.isBound()),
+        checkSessionFailures: Object.freeze({ ...sessionFailures }),
+        wasmMemoryBytes: Number.isSafeInteger(capacity) && capacity > 0 ? capacity : null,
         startupMs: Object.freeze({ ...startup }),
         frames: Object.freeze({ ...frames }),
         sdkObjects: Object.freeze({ ...objects }),

@@ -1,0 +1,8 @@
+local worker=require "worker"
+function init(self)
+    worker.init(self,"go",function()
+        assert(go.exists(go.get_id()) and go.get_id()==msg.url().path)
+    end)
+end
+function on_message(self,id,data,sender) worker.route(self,id,data,sender) end
+function final(self) worker.final(self) end

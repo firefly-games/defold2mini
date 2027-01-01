@@ -1,0 +1,2 @@
+script: "/worker.gui_script"
+max_nodes: 16

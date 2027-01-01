@@ -1,4 +1,8 @@
 /test
+/build
+/debugger
+/.internal
+/.cache
 /website
 /docs
 /scripts

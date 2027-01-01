@@ -58,6 +58,22 @@ test("prints the version from the support matrix and the help text", () => {
   assert.doesNotMatch(run(["inspect", "--help"]).out, /--bob|--platform|--force/);
 });
 
+test("WeChat notification requirement rejects standard engines before publishing", (t) => {
+  const ws = makeWorkspace(t);
+  const profile = join(ws.root, "export.json");
+  writeFileSync(profile, JSON.stringify({ wechat: { requireNotify: true } }));
+  const args = ["export", "--bundle", ws.bundleDir, "--platform", "wechat", "--appid", APP_ID,
+    "--output", ws.outputDir("wechat")];
+  for (const flags of [["--require-notify"], ["--config", profile]]) {
+    const result = run([...args, ...flags]);
+    assert.notEqual(result.code, 0);
+    assert.match(result.err, /notification extension/);
+    assert.equal(existsSync(ws.outputDir("wechat")), false);
+  }
+  assert.throws(() => ws.export("douyin", { requireNotify: true }), /only supported for WeChat/);
+  assert.throws(() => ws.export("wechat", { requireNotify: "false" }), /must be a boolean/);
+});
+
 test("diagnostics flags override profile defaults and stay disabled by default", (t) => {
   const ws = makeWorkspace(t);
   const profile = join(ws.root, "export.json");
