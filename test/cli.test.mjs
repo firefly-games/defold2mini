@@ -10,7 +10,7 @@ import { REPO_ROOT, loadSupportMatrix } from "../src/core/meta.mjs";
 import { findLua } from "../scripts/lib/lua_tools.mjs";
 import { buildBundle, buildBobArguments } from "../src/engine/bob_builder.mjs";
 import { locateBundle } from "../src/engine/bundle_reader.mjs";
-import { DEFOLD_VERSION, makeBundle } from "./helpers/bundle_fixture.mjs";
+import { DEFOLD_VERSION, makeBundle, readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import { APP_ID, makeWorkspace } from "./helpers/workspace.mjs";
 
 
@@ -64,12 +64,17 @@ test("WeChat notification requirement rejects standard engines before publishing
   writeFileSync(profile, JSON.stringify({ wechat: { requireNotify: true } }));
   const args = ["export", "--bundle", ws.bundleDir, "--platform", "wechat", "--appid", APP_ID,
     "--output", ws.outputDir("wechat")];
-  for (const flags of [["--require-notify"], ["--config", profile]]) {
+  for (const flags of [["--message-delivery", "native"], ["--require-notify"], ["--config", profile]]) {
     const result = run([...args, ...flags]);
     assert.notEqual(result.code, 0);
     assert.match(result.err, /notification extension/);
     assert.equal(existsSync(ws.outputDir("wechat")), false);
   }
+  const polling = run([...args, "--config", profile, "--message-delivery", "polling", "--json"]);
+  assert.equal(polling.code, 0, polling.err);
+  assert.equal(JSON.parse(polling.out).report.messageDelivery, "polling");
+  assert.match(run([...args, "--message-delivery", "auto"]).err, /polling or native/);
+  assert.throws(() => ws.export("douyin", { messageDelivery: "native" }), /only supported for WeChat/);
   assert.throws(() => ws.export("douyin", { requireNotify: true }), /only supported for WeChat/);
   assert.throws(() => ws.export("wechat", { requireNotify: "false" }), /must be a boolean/);
 });
@@ -396,4 +401,47 @@ test("legacy options before a command select the same scoped action", (t) => {
   assert.equal(result.code, 0, result.err);
   const config = JSON.parse(readFileSync(join(ws.outputDir("wechat"), "project.config.json"), "utf8"));
   assert.equal(config.projectname, "inspect");
+});
+
+test("native, polling and failed native builds isolate inputs and keep the last good output", (t) => {
+  const ws = makeWorkspace(t);
+  const project = join(ws.root, "game");
+  const output = ws.outputDir("wechat");
+  const jar = join(ws.root, "bob.jar");
+  mkdirSync(join(project, "other"), { recursive: true });
+  writeFileSync(jar, "");
+  writeFileSync(join(project, "game.project"), "[project]\ntitle = Sample\n");
+  writeFileSync(join(project, "other/ext.manifest"), "name: Other");
+  writeFileSync(join(project, ".defignore"), "/omit\n");
+  writeFileSync(join(project, "omit"), "ignore me");
+  const nativeBundle = makeBundle({ directory: join(ws.root, "native"), glue: readFakeGlue() +
+    "\nModule.mgBindPump; Module.mgUnbindPump; Module.mgPumpReady; Module._NotifyPumpReady=wasmExports.run;" });
+  let staged;
+  let fail = false;
+  const io = { spawn(_, args) {
+    const root = args[args.indexOf("--root") + 1];
+    const native = root !== project;
+    assert.equal(readFileSync(join(root, "other/ext.manifest"), "utf8"), "name: Other");
+    if (native) {
+      staged = root;
+      assert.equal(existsSync(join(root, "omit")), false);
+      assert.match(readFileSync(join(root, "defold2mini_notify/ext.manifest"), "utf8"), /MinigameNotify/);
+      assert.match(readFileSync(join(root, "defold2mini_notify/src/notify.cpp"), "utf8"), /NotifyPumpReady/);
+    }
+    if (fail) return { status: 1 };
+    const out = args[args.indexOf("--bundle-output") + 1];
+    cpSync(native ? nativeBundle.directory : ws.bundleDir, join(out, "App"), { recursive: true });
+    return { status: 0 };
+  } };
+  for (const mode of ["native", "polling", "native"]) {
+    const result = run(["build", "--project", project, "--bob", jar, "--platform", "wechat", "--appid", APP_ID,
+      "--output", output, "--message-delivery", mode, "--json"], io);
+    assert.equal(result.code, fail ? 1 : 0, result.err);
+    if (!fail) assert.equal(JSON.parse(result.out).report.messageDelivery, mode);
+    assert.equal(existsSync(staged), false);
+    assert.equal(existsSync(join(project, "defold2mini_notify")), false);
+    assert.equal(existsSync(join(output, "js/notify.js")), !fail && mode === "native");
+    assert.equal(readFileSync(join(project, ".defignore"), "utf8"), "/omit\n");
+    fail = mode === "polling";
+  }
 });

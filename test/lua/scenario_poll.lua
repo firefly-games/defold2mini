@@ -231,6 +231,7 @@ return function()
     events = {}
     assert(sdk.subscribe(owner, "test.stream", {}, receive))
     local baseline = polls
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
     frame(1)
     check_equal("idle subscription has no native calls", probes, 0)
     current = "pump"

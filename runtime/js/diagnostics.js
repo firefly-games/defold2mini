@@ -56,6 +56,7 @@ export function createDiagnostics(now) {
       const capacity = heap && heap.buffer && heap.buffer.byteLength;
       return Object.freeze({
         notifyBound: Boolean(pump && pump.isBound()),
+        messageDelivery: pump ? (pump.isBound() ? "native" : "unbound") : "polling",
         checkSessionFailures: Object.freeze({ ...sessionFailures }),
         wasmMemoryBytes: Number.isSafeInteger(capacity) && capacity > 0 ? capacity : null,
         startupMs: Object.freeze({ ...startup }),

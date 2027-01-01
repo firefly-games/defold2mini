@@ -79,11 +79,15 @@ class PackageTree {
 
 function addRuntime(tree, { config, engineModule, orientation }) {
   const { platform } = config;
-  for (const file of runtimeFiles(platform.name)) {
+  for (const file of runtimeFiles(platform.name, config.messageDelivery)) {
     tree.files.set(file, readFileSync(join(RUNTIME_ROOT, file)));
   }
   const entry = readFileSync(join(RUNTIME_ROOT, "game.js.template"), "utf8");
-  tree.files.set("game.js", entry.replace("{{PLATFORM}}", platform.name).replace("{{SERVICES}}", PLATFORM_SERVICES[platform.name]));
+  const native = config.messageDelivery === "native";
+  tree.files.set("game.js", entry.replace("{{PLATFORM}}", platform.name)
+    .replace("{{SERVICES}}", PLATFORM_SERVICES[platform.name])
+    .replace("{{NOTIFY_IMPORT}}", native ? 'import { attachPump } from "./js/notify";' : "")
+    .replace("{{NOTIFY_ARGUMENT}}", native ? ", attachPump" : ""));
   tree.files.set("js/defold_engine.js", engineModule.text);
 
   const subpackages = [];

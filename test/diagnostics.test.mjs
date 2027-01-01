@@ -141,6 +141,8 @@ test("exported diagnostics are opt-in, stay live and do not create an SDK bridge
     } });
     const session = await host.require("game.js").default;
     const initial = session.diagnostics;
+    assert.equal(session.messageDelivery, "polling");
+    assert.equal(initial.messageDelivery, "polling");
     assert.equal(initial.transport, null);
     assert.equal(initial.sdkObjects.current, 0);
     assert.ok(initial.startupMs.main_return >= 0);

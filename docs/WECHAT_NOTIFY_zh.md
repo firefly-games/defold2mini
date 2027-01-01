@@ -1,11 +1,11 @@
-# 微信小游戏按需通知接入指南
+# 微信小游戏消息调度与编辑器接入
 
-适用范围为本仓库的 Defold 1.14.2、单线程 `wasm-web`、Bridge ABI 2。主工程已接入方案 B。其他工程可以继续使用标准引擎。通知只改变异步结果的收取时机，业务方法和报文保持不变。无需 WXGameSdk 的预编译静态库。
+适用于 Defold 1.14.2 单线程 `wasm-web`，使用 Bridge ABI 2。两种模式共用业务接口、队列、组件清理和回调分发，均直接通过 JS 调用微信 API。Native Extension 只唤醒消息泵，无需 WXGameSdk 静态库。
 
 ## 1. 工程接入
 
-1. 使用同一版本的 CLI、`minigame/` 和 `minigame_notify/`。本仓库根目录已经具备这三项。外部项目可从 npm 包的根目录复制两个目录到 `game.project` 旁。已经用 Defold 库依赖引入 `minigame` 时，只需另复制 `minigame_notify`。库的 `include_dirs` 仅包含 `minigame`，以保留标准引擎的使用方式。
-2. 确认 `minigame_notify/ext.manifest` 和 `minigame_notify/src/notify.cpp` 对 Bob 可见。若 npm 安装在游戏项目内，用 `.defignore` 排除 `/node_modules`，防止扫描到重复扩展。原生扩展需要 Defold 构建服务或兼容的自建 Extender。只给现成 HTML5 包复制 JS 无法增加 Wasm 导出。
+1. 在 Defold 选择 **Project → Bundle → Mini Game — WeChat…**，通过 **Message delivery** 切换。**Save** 只保存配置，**Save and Export** 使用编辑器内置 Bob 重新构建并导出。切换后重新打开或重新编译微信工程，运行中的会话不热切换。
+2. 游戏工程引入同版 `minigame` 库和 Node CLI。可在项目内安装 npm 包，或在对话框指定本机 CLI 路径。库 ZIP 的 `include_dirs` 只包含 `minigame`。原生扩展模板随 CLI 分发，使用者无需手动复制或移动源码。如果曾手动安装旧版 `minigame_notify/ext.manifest`，请先移出这份旧扩展，保留 CLI 自带的 `ext.manifest.in` 模板。
 3. 在 `game.project` 的 `[script]` 段启用 `shared_state = 1`。在常驻启动集合放一个 `/minigame/pump.go`，参照主工程 `example/main.collection`。切换子场景时保留它。GO 和 GUI 共享这个 pump。
 4. 业务脚本转发 `on_message`，在 `final` 释放实例。下面的代码可放在 GO 或 GUI 脚本中，合入已有生命周期函数即可。
 
@@ -38,23 +38,41 @@ end
 
 ## 2. 构建与检查
 
+| 编辑器选项 | `wechat.messageDelivery` | 构建和验收 |
+|---|---|---|
+| Pure Lua + JS | `polling` | 默认模式。Bob 使用原游戏工程，不编入通知扩展。`report.notifyAvailable=false`，输出中无 `js/notify.js`。其他业务原生扩展仍按原工程配置构建。 |
+| Native Extension | `native` | 微信专用。临时工程加入通知扩展，需可用的 Extender。`report.notifyAvailable=true`，输出中有 `js/notify.js`。 |
+
+在 `minigame.export.json` 中为每个平台保存自己的配置。本仓示例保留 `native`。新工程省略该字段时默认 `polling`，抖音和 TikTok 只使用轮询。CLI 的 `--message-delivery` 覆盖文件配置。旧 `requireNotify: true` 迁移为 `native`，`false` 迁移为 `polling`。旧版 false 下曾隐式使用原生通知的项目需主动选择 native。不要在同一配置重复填写新旧字段。
+
+```json
+{
+  "wechat": {
+    "appId": "touristappid",
+    "outputDir": "build/minigame/wechat",
+    "messageDelivery": "polling"
+  }
+}
+```
+
 仓库根目录运行以下 PowerShell 命令。`JAVA` 指向 JDK 25 的 java，`BOB_JAR` 指向 1.14.2 的 Bob 或编辑器 JAR，`WX_APP_ID` 由本机或 CI 注入。导出目录与真机测试目录分开。
 
 ```powershell
 npm ci
-node bin/defold-minigame.mjs build --project . --java "$env:JAVA" --bob "$env:BOB_JAR" --platform wechat --config minigame.export.json --appid "$env:WX_APP_ID" --output build/notify-production --require-notify --no-diagnostics --json
+node bin/defold-minigame.mjs build --project . --java "$env:JAVA" --bob "$env:BOB_JAR" --platform wechat --config minigame.export.json --appid "$env:WX_APP_ID" --output build/notify-production --message-delivery native --no-diagnostics --json
 ```
 
 已有单线程 HTML5 包可先检查，随后导出。将下面的目录换成包含 `dmloader.js` 的目录。
 
 ```powershell
 node bin/defold-minigame.mjs inspect --bundle build/html5/MyGame --json
-node bin/defold-minigame.mjs export --bundle build/html5/MyGame --platform wechat --appid "$env:WX_APP_ID" --output build/notify-production --require-notify
+node bin/defold-minigame.mjs export --bundle build/html5/MyGame --platform wechat --appid "$env:WX_APP_ID" --output build/notify-production --message-delivery native
 ```
 
-- **项目配置**。`minigame.export.json` 中的 `wechat.requireNotify` 为布尔值。仓库示例设为 `true`，外部项目未配置时默认不强制。CLI 读取配置需指定 `--config`。编辑器使用 `Mini Game — WeChat…` 中的 `Native notification` 复选框，自动导出和手动导出使用同一配置。
-- **构建验收**。`inspect` 查看 `notifyAvailable`，`build` 和 `export` 查看 `report.notifyAvailable`。检查覆盖 JS 的绑定、解绑、就绪钩子和 `Module._NotifyPumpReady` 映射，以及对应的 Wasm 自定义函数签名 `(i32) -> i32`。开启强制检查后，缺失或无法识别会在写入目标包前失败。升级 Emscripten 后映射形式变化也要复核。自定义引擎单独验收，不改标准引擎的支持矩阵。
-- **运行验收**。开发包添加 `--diagnostics`，场景启动后查看 `session.diagnostics.notifyBound`。它应为 `true`。构建检查无法证明场景放置、绑定或回调成功。未放 pump 时请先修复场景。只有同步调用时可以不放。交付构建关闭诊断。
+- **构建输入**。Native 模式将工程输入复制到独立目录，仅在该目录生成 `defold2mini_notify/ext.manifest` 和源文件。默认忽略版本管理、依赖缓存、`build`、`node_modules` 和 `.defignore` 中的项目路径。项目需要额外的临时磁盘空间。符号链接、目录联接等特殊文件须排除或换成实体资源。其他原生扩展照常参与构建。轮询模式和 Native 模式使用独立的 Bob 编译目录。
+- **自动导出**。编辑器普通 HTML5 Release 的完成钩子和 CLI `export` 只能导出已有引擎。切换模式请用 **Save and Export** 或 CLI `build`。多平台自动导出同一 HTML5 包时，微信 Native 需单独构建，其他平台使用不含通知扩展的包。
+- **静态检查**。`inspect --json` 查看 `notifyAvailable`，导出报告查看 `report.messageDelivery` 和 `report.notifyAvailable`。检查 JS 绑定、解绑、就绪钩子、`Module._NotifyPumpReady` 映射和对应 Wasm 函数签名 `(i32) -> i32`。模式不匹配时在写出前拒绝，保留上次成功导出。自定义引擎需单独验收。
+- **实际运行**。读取 `game.js` 启动 Promise 返回的 `session.messageDelivery`。轮询应为 `polling`。Native 包在泵绑定前为 `unbound`，绑定后为 `native`。打开 Runtime diagnostics 可检查 `session.diagnostics.notifyBound` 和 `transport.polls`。场景启动后仍为 `unbound` 时检查泵、Lua 库版本和共享状态，不能将该次测试计为原生模式通过。交付构建关闭诊断。
 
 ## 3. 调度、回退与清理
 
@@ -62,7 +80,7 @@ node bin/defold-minigame.mjs export --bundle build/html5/MyGame --platform wecha
 
 - 活跃订阅空闲时没有定时跨桥读取。通知模式仍依赖引擎帧推进。后台暂停唤醒，回前台重新检查积压，销毁时撤销旧代次。
 - 原生投递失败先在 10 ms、20 ms 后重试。前台有积压且首批未读时只保留一个 3 秒重发计时器，读到首批、清空、隐藏或解绑即取消。重发只通知 pump，不读取数据。
-- 标准引擎、非微信宿主或缺少通知钩子时，已放置的 pump 使用 100 ms 游戏时间轮询，允许 2 微秒浮点误差。回滚需同时取消强制检查、移出扩展并重新构建。只取消强制检查时，包含扩展的微信包仍会优先绑定。
+- 纯模式在有待处理任务时按 100 ms 游戏时间轮询，允许 2 微秒浮点误差。通过已有窗口监听器转发 `sdk.on_window_event(self, event)` 可让恢复焦点前已有的任务提前检查。Native 模式忽略这个轮询唤醒。切回纯模式只需选择 Pure Lua + JS 并重新构建。
 - 正式构建从业务工程执行。`test/notify` 的场景、模拟服务、内存探针和 D 系列测试面板仅用于测试。禁止把测试引擎或测试导出目录作为交付输入。正式包不应含 `_Soak`、`NotifySoak` 或 `createDeviceCheck`。
 
 ## 4. 真机验收记录
@@ -83,6 +101,6 @@ node bin/defold-minigame.mjs export --bundle build/html5/MyGame --platform wecha
 
 **复验标准**
 
-1. 开发构建确认绑定，保持空闲订阅时 `transport.polls` 不增长。并发请求正确送达所属 GO 和 GUI，组件销毁后无旧消息误投。两次切后台均恢复，收尾无挂起、无空读、无丢弃和拒绝。
-2. iOS 用 D2 测试包复测，记录 `checkSessionFailures` 的 `fail`、`reject`、`exception`、`projection` 次数。分别对应宿主失败回调、Promise 拒绝、调用异常、成功返回值转换异常。若为宿主失败回调，先按业务正常流程确认已有有效登录态，再在同一 AppID 和账号下复测。不要凭错误码直接判定过期。
+1. Native 开发构建确认绑定，保持空闲订阅时 `transport.polls` 不增长。并发请求正确送达所属 GO 和 GUI，组件销毁后无旧消息误投。两次切后台均恢复，收尾无挂起、无丢弃和拒绝。零空读仅要求 Native 模式，轮询模式在活跃订阅下允许空读。
+2. iOS 分别用 D3 P 和 D3 N 测试包复测，记录 `checkSessionFailures` 的 `fail`、`reject`、`exception`、`projection` 次数。分别对应宿主失败回调、Promise 拒绝、调用异常、成功返回值转换异常。若为宿主失败回调，先按业务正常流程确认已有有效登录态，再在同一 AppID 和账号下复测。不要凭错误码直接判定过期。
 3. 有效会话下 GO、GUI 均为 OK，错误结果为零才算会话成功路径通过。另测失败路径只回调一次，不能误报成功。最后用关闭诊断的业务包在 Android 和 iOS 分别验收启动、调用、前后台和场景切换，单独记录构建版本。

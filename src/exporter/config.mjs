@@ -249,8 +249,16 @@ export function prepareExportConfig(options) {
   if (options.requireNotify !== undefined && typeof options.requireNotify !== "boolean") {
     throw new ExportError("requireNotify must be a boolean");
   }
-  if (options.requireNotify && platform.name !== "wechat") {
-    throw new ExportError("--require-notify is only supported for WeChat");
+  if (options.requireNotify !== undefined && options.messageDelivery !== undefined) {
+    throw new ExportError("Choose only messageDelivery, without requireNotify");
+  }
+  const messageDelivery = options.messageDelivery === undefined
+    ? (options.requireNotify ? "native" : "polling") : options.messageDelivery;
+  if (messageDelivery !== "polling" && messageDelivery !== "native") {
+    throw new ExportError("messageDelivery must be polling or native");
+  }
+  if (messageDelivery === "native" && platform.name !== "wechat") {
+    throw new ExportError("native message delivery is only supported for WeChat");
   }
   if (options.diagnostics !== undefined && typeof options.diagnostics !== "boolean") {
     throw new ExportError("diagnostics must be a boolean");
@@ -281,7 +289,7 @@ export function prepareExportConfig(options) {
     loadingText: options.loadingText === undefined ? platform.text.loadingText : String(options.loadingText),
     startTimeoutMs,
     diagnostics: options.diagnostics === true,
-    requireNotify: options.requireNotify === true,
+    messageDelivery,
     extraEngineArguments: Array.isArray(options.engineArguments) ? options.engineArguments.map(String) : [],
     force: options.force === true,
     engineOverrideRequested: Boolean(options.allowMissingBridge || options.allowWasmFeatures?.length),

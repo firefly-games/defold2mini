@@ -53,3 +53,71 @@ editor.delete_directory = function(path)
 end
 build.build_and_export("wechat", {})
 assert(#calls == 3 and calls[3] == manual_output)
+
+-- Exercise the real dialog, its saved selection and the hook with an editor stand-in.
+local saved = { wechat = { appId = "touristappid", outputDir = "build/wechat", requireNotify = true, autoExport = true } }
+local switch_to, original, stage, exported, fail_build, removed
+local function identity(value) return value end
+editor.ui = {
+    PADDING = { LARGE = 1 }, label = identity, string_field = identity, select_box = identity,
+    check_box = identity, dialog_button = identity, dialog = identity, grid = identity,
+    show_dialog = function(dialog)
+        for _, row in ipairs(dialog.content.children) do
+            if row[1].text == "Message delivery" then
+                assert(row[2].value == original)
+                row[2].on_value_changed(switch_to)
+                return "export"
+            end
+        end
+        error("Missing delivery selector")
+    end,
+}
+editor.prefs.set = function() end
+build.load_profiles = function() return saved end
+build.save_profiles = function(profiles) saved = profiles end
+editor.execute = function(_, _, action, flag, dir, ...)
+    if action == "stage-native" then
+        assert(flag == "--output" and not stage)
+        stage = dir
+    else
+        assert(action == "export" and flag == "--bundle")
+        assert(not exported, "duplicate export from hook")
+        exported = dir
+    end
+end
+editor.bob = function(opts)
+    assert(saved.wechat.requireNotify == nil)
+    if saved.wechat.messageDelivery == "native" then
+        assert(opts.root == "/project/" .. stage)
+        assert(opts.bundle_output == opts.root .. "/build/default/bundle")
+    else
+        assert(not stage and not opts.root)
+    end
+    if fail_build then error("Injected Bob failure") end
+    run_hook("release", true, opts.bundle_output)
+    assert(not exported)
+end
+editor.delete_directory = function(path) removed = path end
+local commands = dofile("minigame/editor/export.editor_script").get_commands()
+local pure, native = "Pure Lua + JS", "Native Extension"
+original = native
+for _, mode in ipairs({pure, native, pure, native}) do
+    stage, exported, removed, switch_to = nil, nil, nil, mode
+    commands[1].run()
+    assert(saved.wechat.messageDelivery == (mode == native and "native" or "polling"))
+    assert(exported and removed == "/" .. (stage or exported))
+    original = mode
+end
+stage, exported, removed, fail_build = nil, nil, nil, true
+local ok, err = pcall(commands[1].run)
+assert(not ok and err:find("Injected Bob failure") and not exported)
+assert(removed == "/" .. stage)
+fail_build, stage, switch_to = false, nil, pure
+commands[1].run()
+assert(exported and not stage)
+
+-- A failed preparer has not handed over its directory. Never delete a colliding path.
+original, switch_to, removed = pure, native, nil
+editor.execute = function() error("Stage collision") end
+local staged, reason = pcall(commands[1].run)
+assert(not staged and reason:find("Stage collision") and not removed)

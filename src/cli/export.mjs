@@ -38,7 +38,8 @@ export function withExportOptions(command) {
     .option("--brotli-quality <n>", "Brotli compression quality (0–11, default: 11)")
     .option("--start-timeout-ms <ms>", "Startup timeout in milliseconds")
     .option("--diagnostics", "Collect a read-only runtime diagnostic snapshot for development")
-    .option("--require-notify", "Require the native WeChat pump extension in the engine")
+    .option("--message-delivery <mode>", "Message delivery: polling (default) or native (WeChat)")
+    .option("--require-notify", "Deprecated alias for --message-delivery native")
     .option("--no-diagnostics", "Disable runtime diagnostics, including a profile default")
     .option("--no-brotli", "Ship the engine binary uncompressed")
     .option("--force", "Replace exporter-owned files that were edited by hand")
@@ -63,6 +64,7 @@ function parseSubpackageSpecs(values) {
  * @throws {UsageError | ExportError} An option or profile could not be read.
  */
 export function toExportOptions(parsed) {
+  if (parsed.requireNotify && parsed.messageDelivery) throw new UsageError("Choose only --message-delivery");
   const profile = readExportProfile(parsed.config, parsed.platform);
   const flags = {
     platform: parsed.platform,
@@ -87,7 +89,7 @@ export function toExportOptions(parsed) {
     brotliQuality: parsed.brotliQuality,
     startTimeoutMs: parsed.startTimeoutMs,
     diagnostics: parsed.diagnostics,
-    requireNotify: parsed.requireNotify,
+    messageDelivery: parsed.requireNotify ? "native" : parsed.messageDelivery,
     force: parsed.force === true,
   };
   return { ...profile, ...Object.fromEntries(Object.entries(flags).filter(([, value]) => value !== undefined)) };
@@ -129,6 +131,7 @@ function printExportResult(result, logger) {
   const { sizes, report } = result;
   logger.log(`Exported ${report.exeName} (Defold ${report.engineVersion || "unknown"}) for ${platform.displayName}`);
   logger.log(`  output          ${result.outputDir}`);
+  logger.log(`  delivery        ${report.messageDelivery}`);
   if (platform.name === "wechat") logger.log(`  native notify   ${report.notifyAvailable ? "available" : "absent"}`);
   logger.log(`  orientation     ${result.orientation}`);
   logger.log(`  main package    ${formatBytes(sizes.main)} of ${formatBytes(sizes.limits.main)}`);

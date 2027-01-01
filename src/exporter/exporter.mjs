@@ -85,9 +85,14 @@ export function exportPreparedBundle(prepared, bundleDir) {
     warnings.push("the bundle also contains a threaded engine; only the single-threaded wasm-web engine is exported");
   }
 
-  if (config.requireNotify && !notifyAvailable) {
+  if (config.messageDelivery === "polling" && notifyAvailable) {
+    throw new ExportError("polling requires an engine without minigame_notify", {
+      hint: "Rebuild with polling selected. Remove any manually installed copy of minigame_notify.",
+    });
+  }
+  if (config.messageDelivery === "native" && !notifyAvailable) {
     throw new ExportError("required WeChat notification extension is missing or incompatible", {
-      hint: "Copy minigame_notify next to game.project and rebuild the single-threaded wasm-web engine.",
+      hint: "Use Save and Export or build --message-delivery native to rebuild the wasm-web engine.",
     });
   }
 
@@ -184,6 +189,7 @@ export function exportPreparedBundle(prepared, bundleDir) {
       bootLayout: config.bootLayout,
       engineInSupportMatrix: engineRecord !== null,
       notifyAvailable,
+      messageDelivery: config.messageDelivery,
       engineVariant: engineRecord ? engineRecord.variant : null,
       engineValidation: engineRecord ? engineRecord.validation : null,
       wasmSha256,

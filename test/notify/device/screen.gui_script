@@ -31,7 +31,7 @@ local function refresh(self)
         return
     end
     gui.set_text(self.platform,state.platform.."   /   WX "..state.version)
-    gui.set_text(self.run,"D2  #"..state.run)
+    gui.set_text(self.run,(state.mode=="native" and "D3 N #" or "D3 P #")..state.run)
     gui.set_text(self.title,state.title)
     gui.set_color(self.title,(state.title=="FAIL" or state.title=="REVIEW") and amber or teal)
     gui.set_text(self.hint,state.hint)
@@ -47,7 +47,7 @@ end
 function init(self)
     box(480,1200,1800,vmath.vector4(0.035,0.07,0.12,1))
     self.platform=label(36,865,"WECHAT",0.75,ink)
-    self.run=label(504,865,"D2",0.72,muted,gui.PIVOT_E)
+    self.run=label(504,865,"D3",0.72,muted,gui.PIVOT_E)
     box(751,468,154,vmath.vector4(0.07,0.15,0.21,1))
     self.title=label(270,775,"Starting",1.47,teal,gui.PIVOT_CENTER)
     self.hint=label(270,720,"Keep WeChat open",0.8,ink,gui.PIVOT_CENTER)

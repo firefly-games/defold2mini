@@ -35,6 +35,7 @@ export function createBootConfig(tree, { config, bundle, matrix, engineModule })
     failureTitle: platform.text.failureTitle,
     startTimeoutMs: config.startTimeoutMs,
     diagnostics: config.diagnostics,
+    messageDelivery: config.messageDelivery,
     extraEngineArguments: config.extraEngineArguments,
   };
 }

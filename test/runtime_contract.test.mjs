@@ -1,3 +1,4 @@
+import { readFakeGlue } from "./helpers/bundle_fixture.mjs";
 import assert from "node:assert/strict";
 import { join, posix } from "node:path";
 import test from "node:test";
@@ -122,21 +123,23 @@ test("the SDK, runtime and example ship without native extensions or libraries",
 test("runtime source paths match the export list and resolve before packaging", () => {
   const root = join(REPO_ROOT, "runtime");
   const sourceFiles = listFiles(join(root, "js")).map((file) => "js/" + file);
-  assert.deepEqual([...new Set(PLATFORM_NAMES.flatMap(runtimeFiles))].sort(), sourceFiles);
+  assert.deepEqual([...new Set([...PLATFORM_NAMES.flatMap(name => runtimeFiles(name)), ...runtimeFiles("wechat", "native")])].sort(), sourceFiles);
   const modules = new Map(sourceFiles.map((file) => [file, dependencies(file, readText(join(root, file)))]));
   checkGraph(modules);
 });
 
 const targets = PLATFORM_NAMES.map((platform) => [platform, "engine-subpackage"]);
-targets.push(["wechat", "main"]);
-for (const [platform, bootLayout] of targets) {
-  test(`${platform} ${bootLayout} exports self-contained runtime modules within the JS syntax budget`, (t) => {
-    const ws = makeWorkspace(t);
+targets.push(["wechat", "main"], ["wechat", "main", "native"], ["wechat", "engine-subpackage", "native"]);
+for (const [platform, bootLayout, messageDelivery = "polling"] of targets) {
+  test(`${platform} ${bootLayout} ${messageDelivery} exports self-contained runtime modules within the JS syntax budget`, (t) => {
+    const native = messageDelivery === "native";
+    const ws = makeWorkspace(t, native ? { glue: readFakeGlue() +
+      '\nModule.mgBindPump; Module.mgUnbindPump; Module.mgPumpReady; Module._NotifyPumpReady=wasmExports.run;' } : {});
     const outputDir = ws.outputDir(platform);
     exportBundle({
-      platform, bootLayout, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, brotliQuality: 4,
+      platform, bootLayout, messageDelivery, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, brotliQuality: 4,
     });
-    for (const file of runtimeFiles(platform)) {
+    for (const file of runtimeFiles(platform, messageDelivery)) {
       assert.deepEqual(readFileSync(join(outputDir, file)), readFileSync(join(REPO_ROOT, "runtime", file)), file);
     }
     const modules = new Map();
@@ -147,6 +150,7 @@ for (const [platform, bootLayout] of targets) {
       modules.set(file, deps);
     }
     assert.ok(modules.has("game.js"));
+    assert.equal(modules.has("js/notify.js"), native);
     const wechat = platform === "wechat";
     assert.equal(modules.has("js/wechat.js"), wechat);
     assert.equal(modules.has("js/wechat_generated.js"), wechat);

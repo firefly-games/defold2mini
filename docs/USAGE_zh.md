@@ -82,7 +82,7 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 
 接入库 ZIP 的项目如需启用原生 HTML5 Release 打包后的自动导出，将 [示例钩子](../hooks.editor_script) 接入工程根目录的 `hooks.editor_script`，并在对应平台的表单勾选自动导出。已有钩子时，把 `minigame.editor.build` 的回调加到现有 `on_bundle_finished`。该开关默认关闭。自动导出失败会在编辑器控制台单独报告，Defold 保留 HTML5 打包自身的状态。
 
-CI 先跑 Bob，再显式运行 `export --bundle <Bob 输出目录> --config minigame.export.json --platform <平台>`。Bob 输出目录下有多个 HTML5 包时，给出包含 `dmloader.js` 的具体目录。需要命名归档时，显式给 Bob 加 `--all-packages`；编辑器表单和 CLI `build` 可从配置读取 `allPackages`。普通分包配置不会自动改变 Bob 的归档方式。参见 [example](../example/README.md)。
+微信 Native 模式的 CI 使用 `build --config minigame.export.json --platform wechat` 准备原生构建输入。其他模式可先跑 Bob，再显式运行 `export --bundle <Bob 输出目录> --config minigame.export.json --platform <平台>`。Bob 输出目录下有多个 HTML5 包时，给出包含 `dmloader.js` 的具体目录。需要命名归档时，显式给 Bob 加 `--all-packages`；编辑器表单和 CLI `build` 可从配置读取 `allPackages`。普通分包配置不会自动改变 Bob 的归档方式。参见 [example](../example/README.md)。
 
 ## 4. 导出产物
 主包 game.js 静态导入 js/boot_config.js、js/defold_engine.js 和 js/bootstrap.js。默认 engine 分包容纳 WASM 和归档。微信 main 布局改用主包 boot/。
@@ -106,7 +106,7 @@ TikTok 不是抖音别名：入口、配置与命名空间均不同，且宿主�
 
 ## 6. Lua SDK
 
-微信可按[方案 B 接入指南](WECHAT_NOTIFY_zh.md)启用原生唤醒。`build` 和 `export` 支持 `--require-notify`，对应 `wechat.requireNotify`。主工程示例要求引擎含扩展，使用标准引擎的项目可省略该选项。
+微信通过 **Message delivery** 选择 Pure Lua + JS 或 Native Extension，再点 **Save and Export**。对应配置为 `wechat.messageDelivery`，CLI 使用 `--message-delivery polling` 或 `--message-delivery native`。详见[微信双模式指南](WECHAT_NOTIFY_zh.md)。
 
 候选版本 v0.5.0 尚未发布。使用当前源码执行 npm ci 和 npm pack。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
 

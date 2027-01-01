@@ -264,9 +264,10 @@ test("the example project's files point at files that exist", () => {
   assert.match(project, /^main_collection = \/example\/main\.collectionc$/m);
   assert.match(project, /^include_dirs = minigame$/m, "the repository is also the library a game depends on");
   assert.match(project, /^shared_state = 1$/m);
-  assert.equal(JSON.parse(read("minigame.export.json")).wechat.requireNotify, true);
-  assert.match(read("minigame/editor/export.editor_script"), /values\.requireNotify/);
-  assert.ok(!read(".defignore").includes("/minigame_notify"));
+  assert.equal(JSON.parse(read("minigame.export.json")).wechat.messageDelivery, "native");
+  assert.match(read("minigame/editor/export.editor_script"), /values\.messageDelivery/);
+  assert.ok(!existsSync(join(REPO_ROOT, "minigame_notify/ext.manifest")));
+  assert.match(read("minigame_notify/ext.manifest.in"), /MinigameNotify/);
   assert.ok(pkg.files.includes("minigame_notify"));
   assert.doesNotMatch(read("minigame_notify/src/notify.cpp"), /Soak|mallinfo/);
   for (const [file, pattern] of [

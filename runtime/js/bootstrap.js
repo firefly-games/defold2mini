@@ -1,6 +1,5 @@
 import { createContent } from "./content";
 import { createTransport, probe, identity } from "./transport";
-import { attachPump } from "./notify";
 import { sessionMethods } from "./services";
 import { BrowserEnvironment } from "./environment";
 import { StartupPackage } from "./packages";
@@ -18,14 +17,15 @@ let task;
  * @param {object} scope Game entry globals used to find the native APIs.
  * @param {function(object): void} boot Entry point from the generated engine module.
  * @param {object} platformServices Native service module selected at export.
+ * @param {Function} [attachPump] WeChat notification factory, only in native builds.
  * @returns {Promise<object>} Resolves after main returns; opt-in diagnostics is a fresh read-only snapshot on each read.
  */
-export function start(target, config, scope, boot, platformServices) {
-  if (!task) task = Promise.resolve().then(() => launch(target, config, scope, boot, platformServices));
+export function start(target, config, scope, boot, platformServices, attachPump) {
+  if (!task) task = Promise.resolve().then(() => launch(target, config, scope, boot, platformServices, attachPump));
   return task;
 }
 
-async function launch(target, config, scope, boot, platformServices) {
+async function launch(target, config, scope, boot, platformServices, attachPump) {
   const runtime = preflight(target, config, scope, boot, platformServices);
   const { now, timing } = runtime.performance;
   const started = now();
@@ -63,7 +63,7 @@ async function launch(target, config, scope, boot, platformServices) {
     let probed = false;
     const prepareModule = (module) => {
       if (diagnostics) diagnostics.attachEngine(module);
-      if (target === "wechat") {
+      if (config.messageDelivery === "native") {
         pump = attachPump(module, runtime.lifecycle, () => bridge && bridge.hasItems());
       }
     };
@@ -84,7 +84,12 @@ async function launch(target, config, scope, boot, platformServices) {
     trace("engine_running", { backend: backend.kind, durable: database.durable, ...database.health });
     if (content) content.running();
     console.log("[DefoldMiniGame] 5/5 the engine is running");
-    const session = { state: "running", platform: target, get storage() { return database.health; } };
+    const session = {
+      state: "running",
+      platform: target,
+      get messageDelivery() { return pump ? (pump.isBound() ? "native" : "unbound") : "polling"; },
+      get storage() { return database.health; },
+    };
     if (diagnostics) {
       Object.defineProperty(session, "diagnostics", {
         enumerable: true, get: () => diagnostics.snapshot(bridge, runtime.lifecycle, pump),
@@ -99,7 +104,7 @@ async function launch(target, config, scope, boot, platformServices) {
     trace("startup_failed");
     if (diagnostics && error && typeof error === "object" && Object.isExtensible(error) &&
         !Object.prototype.hasOwnProperty.call(error, "diagnostics")) {
-      Object.defineProperty(error, "diagnostics", { get: () => diagnostics.snapshot(bridge, runtime.lifecycle) });
+      Object.defineProperty(error, "diagnostics", { get: () => diagnostics.snapshot(bridge, runtime.lifecycle, pump) });
     }
     throw error;
   } finally {

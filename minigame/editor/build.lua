@@ -42,40 +42,57 @@ local function cli_path()
     error("Install defold2mini in this project or set its CLI entry in the Mini Game dialog.")
 end
 
+local function run_cli(...)
+    local node = editor.prefs.get("defold2mini.node") or ""
+    local args = { ... }
+    args[#args + 1] = { reload_resources = false }
+    local expand = table.unpack or unpack
+    editor.execute(node ~= "" and node or "node", cli_path(), expand(args))
+end
+
 local function export_bundle(bundle_output, platform)
     assert(type(bundle_output) == "string" and bundle_output ~= "", "Defold did not provide a bundle output directory.")
-    local node = editor.prefs.get("defold2mini.node") or ""
-    editor.execute(node ~= "" and node or "node", cli_path(), "export",
-        "--bundle", bundle_output, "--config", profile_file, "--platform", platform,
-        { reload_resources = false })
+    run_cli("export", "--bundle", bundle_output, "--config", profile_file, "--platform", platform)
 end
 
 function M.build_and_export(platform, profile)
     assert(not dialog_bundle, "A Mini Game build is already in progress.")
     -- Bob allows bundling under build/ only within its configured compilation output.
     local build_output = "build/default"
-    local bundle_output
+    local scratch
     repeat
         build_sequence = build_sequence + 1
-        bundle_output = ("%s/defold2mini/%d-%d"):format(build_output, os.time(), build_sequence)
-    until not editor.external_file_attributes(bundle_output).exists
+        scratch = ("%s/defold2mini/%d-%d"):format(build_output, os.time(), build_sequence)
+    until not editor.external_file_attributes(scratch).exists
 
+    local native = platform == "wechat" and profile.messageDelivery == "native"
+    local bundle_output = native and (scratch .. "/build/default/bundle") or scratch
     dialog_bundle = editor.external_file_attributes(bundle_output).path
-    local ok, failure = pcall(editor.bob, {
-        platform = "wasm-web",
-        architectures = "wasm-web",
-        variant = "release",
-        output = build_output,
-        bundle_output = bundle_output,
-        all_packages = profile.allPackages == true,
-    }, "resolve", "build", "bundle")
-    if ok then
-        ok, failure = pcall(export_bundle, bundle_output, platform)
-    end
-    local cleaned, cleanup_error = pcall(editor.delete_directory, "/" .. bundle_output)
+    local own_scratch = not native
+    local ok, failure = pcall(function()
+        local options = {
+            platform = "wasm-web",
+            architectures = "wasm-web",
+            variant = "release",
+            output = build_output,
+            bundle_output = bundle_output,
+            all_packages = profile.allPackages == true,
+        }
+        if native then
+            run_cli("stage-native", "--output", scratch)
+            own_scratch = true
+            options.root = editor.external_file_attributes(scratch).path
+            options.bundle_output = dialog_bundle
+        end
+        editor.bob(options, "resolve", "build", "bundle")
+        export_bundle(bundle_output, platform)
+    end)
     dialog_bundle = nil
-    if not cleaned then
-        print("Could not clean up " .. bundle_output .. ": " .. tostring(cleanup_error))
+    if own_scratch then
+        local cleaned, cleanup_error = pcall(editor.delete_directory, "/" .. scratch)
+        if not cleaned then
+            print("Could not clean up " .. scratch .. ": " .. tostring(cleanup_error))
+        end
     end
     if not ok then
         error(failure, 0)

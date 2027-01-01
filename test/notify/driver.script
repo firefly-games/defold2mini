@@ -29,7 +29,8 @@ end
 function init(self)
     self.urls,self.checked,self.finished={},{},{}
     self.seq=1
-    check(minigame_notify and sys.get_config_int("script.shared_state",0)==1,"native setup")
+    check(sys.get_config_int("script.shared_state",0)==1,"shared state")
+    window.set_listener(sdk.on_window_event)
     self.version=assert(sdk.query("lifecycle.current",{})).version
     self.visibility=assert(sdk.subscribe(self,"lifecycle.changed",{},function(owner,event,err)
         check(owner==self and not err and event.version==self.version+1,"lifecycle order")

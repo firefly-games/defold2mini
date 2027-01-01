@@ -25,10 +25,15 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
   assert.ok(run(process.execPath, [cli, "--version"]).includes(matrix.toolVersion));
   const sdk = readFileSync(join(directory, "minigame", "sdk.lua"), "utf8");
   assert.ok(!readdirSync(directory).includes("test"));
-  assert.match(readFileSync(join(directory, "docs", "WECHAT_NOTIFY_zh.md"), "utf8"), /requireNotify/);
-  assert.match(readFileSync(join(directory, "minigame_notify", "ext.manifest"), "utf8"), /MinigameNotify/);
+  assert.match(readFileSync(join(directory, "docs", "WECHAT_NOTIFY_zh.md"), "utf8"), /messageDelivery/);
+  assert.match(readFileSync(join(directory, "minigame_notify", "ext.manifest.in"), "utf8"), /MinigameNotify/);
   const native = readFileSync(join(directory, "minigame_notify", "src", "notify.cpp"), "utf8");
   assert.match(native, /NotifyPumpReady/);
+  assert.equal(existsSync(join(directory, "minigame_notify", "ext.manifest")), false);
+  writeFileSync(join(root, "game.project"), "[project]\ntitle = External\n");
+  run(process.execPath, [cli, "stage-native", "--output", "build/native"]);
+  assert.equal(readFileSync(join(root, "build/native/defold2mini_notify/src/notify.cpp"), "utf8"), native);
+  assert.equal(existsSync(join(root, "build/native/node_modules")), false);
   assert.doesNotMatch(native, /Soak|mallinfo/);
   assert.ok(sdk.includes(matrix.toolVersion));
   assert.deepEqual(readdirSync(join(directory, "minigame")).sort(),
@@ -45,6 +50,8 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
         "--platform", platform, "--appid", APP_ID, "--output", outputName,
         ...(diagnostics ? ["--diagnostics"] : []), "--json"]));
       assert.equal(result.report.bridgeAbi, 2);
+      assert.equal(result.report.messageDelivery, "polling");
+      assert.equal(existsSync(join(root, outputName, "js/notify.js")), false);
       assert.equal(result.report.runtimeSchema, 2);
       const output = join(root, outputName);
       assert.ok(existsSync(join(output, "js/env/clock.js")));

@@ -9,6 +9,7 @@ export function attachPump(module, lifecycle, hasItems) {
   let epoch = 0;
   let generation = 0;
   let pending = false;
+  let reportedUnbound = false;
   let timer;
   const ready = () => Boolean(epoch && lifecycle.visible && hasItems());
 
@@ -43,6 +44,7 @@ export function attachPump(module, lifecycle, hasItems) {
   module.mgBindPump = (value) => {
     cancel();
     epoch = value;
+    reportedUnbound = false;
     wake();
   };
   module.mgUnbindPump = (value) => {
@@ -59,6 +61,10 @@ export function attachPump(module, lifecycle, hasItems) {
   return {
     isBound: () => epoch !== 0,
     changed(consumed) {
+      if (consumed && !epoch && !reportedUnbound) {
+        reportedUnbound = true;
+        console.error("[session] native delivery requested but the Lua pump polled without binding");
+      }
       if (!hasItems()) cancel();
       else if (consumed) {
         // Lua will continue a saturated batch on the next update.

@@ -38,7 +38,9 @@ assert(!events.some(e => /FAIL|^host |^lua visibility /.test(e.text)), "Failure 
 const start = one("start ");
 const duration = Number(start.text.split(" ")[1]);
 assert(Number.isSafeInteger(duration) && duration >= 0);
-assert(start.fields.delta >= 262144 && start.fields.before === start.fields.after, "Allocator calibration");
+const mode = start.fields.mode || "native";
+assert(["polling", "native"].includes(mode));
+if (mode === "native") assert(start.fields.delta >= 262144 && start.fields.before === start.fields.after, "Allocator calibration");
 for (const who of ["one_go", "one_gui"]) one("lua session " + who + " success");
 const end = one("END ").fields;
 const samples = events.filter(e => e.text.startsWith("lua sample ")).map(e => ({
@@ -48,7 +50,7 @@ assert(samples.length >= 2 && samples[0].turn === 1, "Incomplete memory samples"
 for (const record of [start.fields, ...samples, end]) {
   assert.equal(record.hides, 0);
   assert(record.wasmBytes > 0 && record.wasmBytes % 65536 === 0);
-  assert(record.allocated > 0 && record.allocated <= record.wasmBytes);
+  if (mode === "native") assert(record.allocated > 0 && record.allocated <= record.wasmBytes);
 }
 const intervals = [];
 for (const [index, sample] of samples.entries()) {
@@ -68,7 +70,9 @@ assert.equal(end.turns, last.turn);
 assert.equal(end.stale, end.turns * 8);
 assert.equal(end.duplicate, end.turns * 12);
 assert.equal(end.final, "0/0/0");
-for (const key of ["empty", "dropped", "failed", "rejected"]) assert.equal(end[key], 0, key);
+if (mode === "native") assert.equal(end.empty, 0);
+else assert(end.empty >= 0 && end.empty < end.polls);
+for (const key of ["dropped", "failed", "rejected"]) assert.equal(end[key], 0, key);
 function range(key) {
   const values = samples.map(row => row[key]);
   if (!values.every(Number.isFinite)) return null;
@@ -86,7 +90,7 @@ function range(key) {
 const memory = Object.fromEntries(["wasmBytes", "allocated", "beforeKiB", "luaKiB", "jsUsed"]
   .map(key => [key, range(key)]));
 console.log(JSON.stringify({
-  run: [...runs][0], duration, start: start.fields, end, count: samples.length, memory,
+  run: [...runs][0], mode, duration, start: start.fields, end, count: samples.length, memory,
   childFinals: last.gone, replayedTickets: last.replay, syntheticDelivered: end.turns * 38,
   framesPerSecond: Number((1000 * last.frames / last.ms).toFixed(2)),
   intervals, samples,

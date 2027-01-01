@@ -23,7 +23,7 @@ local info, err = sdk.query("runtime.info", {})
 
 ## 验证范围
 
-主工程的微信构建使用[按需通知扩展](docs/WECHAT_NOTIFY_zh.md)。接入步骤、标准引擎回退与 Android、iOS 专项测试结果见该指南。下表记录标准引擎的验证范围。
+微信在 **Project → Bundle → Mini Game — WeChat… → Message delivery** 选择 **Pure Lua + JS** 或 **Native Extension**，点 **Save and Export** 重新构建。默认使用轮询，本仓示例选择原生通知。详见[双模式接入指南](docs/WECHAT_NOTIFY_zh.md)。下表记录标准引擎的验证范围。
 
 Defold 1.14.2 · release · wasm-web · `6e41e89fcfe6b560631b4387edbe3740c398f73c`
 

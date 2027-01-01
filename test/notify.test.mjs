@@ -12,6 +12,7 @@ test("native capability requires the glue mapping, hooks and a defined i32 -> i3
   const make = (script, wasm) => makeWorkspace(t, { glue: readFakeGlue() + "\n" + script, wasm });
   const ok = make(hooks + mapping);
   assert.equal(inspectBundle(ok.bundleDir).notifyAvailable, true);
+  assert.throws(() => ok.export("wechat", { messageDelivery: "polling" }), /without minigame_notify/);
   assert.equal(ok.export("wechat", { requireNotify: true }).report.notifyAvailable, true);
   const wrongType = moduleWithCode([], { extraSections: [section(7, vec([[...name("run"), 0, 0]]))] });
   for (const ws of [make(mapping), make(hooks + "// " + mapping), make(hooks + mapping.replace("run", "missing")),
@@ -47,18 +48,22 @@ test("early queue survives rejection and lost dispatch, with no retry after drai
 
 // Keep the exported JS services, transport and lifecycle. Substitute only the native message post.
 async function session(t) {
-  const glue = readFakeGlue() + `
+  const glue = readFakeGlue().replace("wasmExports = instance.exports;",
+    'wasmExports = instance.exports; Module["_NotifyPumpReady"]=wasmExports["run"];') + `
     __fake.wakes = [];
-    Module._NotifyPumpReady = function (epoch) { __fake.wakes.push(epoch); return 1; };
+    __fake.installNotify = function () { Module._NotifyPumpReady = function (epoch) { __fake.wakes.push(epoch); return 1; }; };
     __fake.bind = Module.mgBindPump;
     __fake.unbind = Module.mgUnbindPump;
     __fake.ready = Module.mgPumpReady;
   `;
-  const host = await makeWorkspace(t, { glue }).run("wechat", { exportOptions: { diagnostics: true } });
+  const host = await makeWorkspace(t, { glue }).run("wechat", { exportOptions: { diagnostics: true, messageDelivery: "native" } });
   const running = await host.require("game.js").default;
   assert.equal(running.diagnostics.notifyBound, false);
   const engine = host.engine;
+  assert.equal(running.messageDelivery, "unbound");
+  engine.installNotify();
   engine.bind(1);
+  assert.equal(running.messageDelivery, "native");
   assert.equal(running.diagnostics.notifyBound, true);
   t.after(() => engine.unbind(1));
   host.info();

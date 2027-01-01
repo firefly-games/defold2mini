@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { Command, Option } from "commander";
+import { prepareNativeProject } from "../engine/native_project.mjs";
 import { buildBundle } from "../engine/bob_builder.mjs";
 import { prepareExportConfig } from "../exporter/config.mjs";
 import { exportPreparedBundle } from "../exporter/exporter.mjs";
@@ -27,8 +28,10 @@ export function createBuildCommand({ logger, spawn }) {
       const config = prepareExportConfig(exportOptions);
       const temporary = mkdtempSync(join(tmpdir(), "defold-minigame-bundle-"));
       try {
+        const native = config.messageDelivery === "native";
+        const projectDir = native ? prepareNativeProject(options.project, join(temporary, "project")) : options.project;
         const bundleDir = buildBundle({
-          projectDir: options.project,
+          projectDir,
           bobJar: options.bob,
           java: options.java,
           variant: options.variant,
@@ -36,7 +39,7 @@ export function createBuildCommand({ logger, spawn }) {
             ...(options.settings ? ["--settings", resolve(options.settings)] : []),
             ...(options.allPackages || exportOptions.allPackages ? ["--all-packages"] : []),
           ],
-          bundleOutput: temporary,
+          bundleOutput: native ? join(temporary, "bundle") : temporary,
           spawn,
           logger,
           diagnosticsOnly: options.json,

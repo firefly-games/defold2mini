@@ -3,6 +3,7 @@ import { Command, CommanderError } from "commander";
 import { ExportError, UsageError } from "./core/errors.mjs";
 import { logger as defaultLogger } from "./core/logger.mjs";
 import { loadSupportMatrix } from "./core/meta.mjs";
+import { prepareNativeProject } from "./engine/native_project.mjs";
 import { createBuildCommand } from "./cli/build.mjs";
 import { createExportCommand } from "./cli/export.mjs";
 import { createInspectCommand } from "./cli/inspect.mjs";
@@ -68,6 +69,10 @@ export function main(argv, { spawn, logger = defaultLogger } = {}) {
     .exitOverride();
 
   program
+    .addCommand(new Command("stage-native")
+      .requiredOption("--output <dir>", "Temporary native project for editor.bob")
+      .action(({ output }) => { prepareNativeProject(".", output); })
+      .copyInheritedSettings(program), { hidden: true })
     .addCommand(createBuildCommand(io).copyInheritedSettings(program))
     .addCommand(createExportCommand(io).copyInheritedSettings(program))
     .addCommand(createInspectCommand(io).copyInheritedSettings(program));

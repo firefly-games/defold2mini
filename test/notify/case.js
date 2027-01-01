@@ -38,23 +38,26 @@ export function prepare(methods,bridge,lifecycle,module,diagnostics,durationMs,d
     if(device)device.visibility(lifecycle,q);
     log('host '+lifecycle.version+' '+lifecycle.visible+' queue='+q.queueItems+' polls='+q.polls);
   };
+  const mode=pump ? "native" : "polling";
   function memory() {
     const {wasmMemoryBytes,frames}=diagnostics.snapshot(bridge,lifecycle);
-    const allocated=module._SoakAllocated();
+    const allocated=pump ? module._SoakAllocated() : null;
     if(device)device.memory(wasmMemoryBytes,allocated);
-    ensure(wasmMemoryBytes>0 && wasmMemoryBytes===module._SoakCapacity(),'wasm capacity');
-    ensure(allocated>0 && allocated<=wasmMemoryBytes,'allocator reading');
+    ensure(wasmMemoryBytes>0 && (!pump || wasmMemoryBytes===module._SoakCapacity()),'wasm capacity');
+    if(pump)ensure(allocated>0 && allocated<=wasmMemoryBytes,'allocator reading');
     const js=typeof performance!=='undefined' && performance.memory;
-    return ' wasmBytes='+wasmMemoryBytes+' allocated='+allocated+' jsUsed='+(js ? js.usedJSHeapSize : 'na')+
+    return ' wasmBytes='+wasmMemoryBytes+' allocated='+(allocated || 'na')+' jsUsed='+(js ? js.usedJSHeapSize : 'na')+
       ' fgMs='+foregroundMs()+' hides='+hides+' frames='+frames.count+' gapMs='+frames.maxGapMs;
   }
   if(device)service('screen','query',()=>true,()=>device.screen(turn,bridge.snapshot(),foregroundMs(),durationMs,
     diagnostics.snapshot().checkSessionFailures));
-  const before=module._SoakAllocated();
-  const delta=module._SoakCalibrate();
-  const after=module._SoakAllocated();
-  log('start '+durationMs+' before='+before+' delta='+delta+' after='+after+memory());
-  ensure(delta>=262144 && after===before,'allocator calibration');
+  if(pump){
+    const before=module._SoakAllocated();
+    const delta=module._SoakCalibrate();
+    const after=module._SoakAllocated();
+    log('start '+durationMs+' mode='+mode+' before='+before+' delta='+delta+' after='+after+memory());
+    ensure(delta>=262144 && after===before,'allocator calibration');
+  } else log('start '+durationMs+' mode='+mode+memory());
   service('done','query',()=>true,()=>({
     done:turn>=3 && foregroundMs()>=durationMs && (!device || device.resumed()),
     sample:Date.now()-lastSample>=15000,
@@ -127,13 +130,13 @@ export function prepare(methods,bridge,lifecycle,module,diagnostics,durationMs,d
 
   });
   service('end','command',validStage,a=>{
-    ensure(pump && pump.isBound(),'Native pump not bound');
+    if(pump)ensure(pump.isBound(),'Native pump not bound');
     replay('a');replay('b');
     expect(0,0,0);
     ensure(!visibilityPending && turn===a.seq && !holds.size && !subs.size && !calls.length &&
         !tickets.length && !retired.size && stale===turn*8 && duplicate===turn*12,'cleanup');
     const q=bridge.snapshot();
-    ensure(!q.rejected && !q.dropped && !q.emptyPolls && !q.queueBytes &&
+    ensure(!q.rejected && !q.dropped && (!pump || !q.emptyPolls) && !q.queueBytes &&
       q.failedResults===(device ? device.sessionErrors() : 0),'diagnostics');
     setTimeout(()=>{
       expect(0,0,0);

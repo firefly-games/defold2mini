@@ -20,6 +20,7 @@ ready.then((session) => {
 
 | 字段 | 含义 |
 |---|---|
+| `messageDelivery` | 当前调度状态。纯模式为 `polling`，Native 模式在常驻 pump 绑定后为 `native`，未绑定时为 `unbound`。不开诊断也可读取 `session.messageDelivery` |
 | `notifyBound` | 当前会话的微信原生通知是否已绑定常驻 pump。构建报告 `notifyAvailable` 只检查静态导出。参见[微信按需通知](WECHAT_NOTIFY_zh.md) |
 | `checkSessionFailures` | 微信会话请求以 HOST_ERROR 结束的阶段计数。fail 为宿主失败回调，reject 为 Promise 拒绝，exception 为调用异常，projection 为成功响应转换异常。只计首个终态，不保存错误原文和登录凭据 |
 | `startupMs` | 相对会话开始的首次启动阶段时间，单位 ms。只保存固定阶段名；没有发生的阶段不出现 |

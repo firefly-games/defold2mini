@@ -76,11 +76,16 @@ local function configure(platform)
     }))
     if platform == "wechat" then
         text_field(rows, values, "WeChat base library", "libVersion")
-        add_field(rows, "Native notification", ui.check_box({
-            text = "Require minigame_notify in the engine",
-            value = values.requireNotify == true,
+        local pure, native = "Pure Lua + JS", "Native Extension"
+        local mode = values.messageDelivery or (values.requireNotify and "native" or "polling")
+        assert(mode == "polling" or mode == "native", "Unknown WeChat message delivery mode")
+        values.requireNotify = nil
+        values.messageDelivery = mode
+        add_field(rows, "Message delivery", ui.select_box({
+            value = mode == "native" and native or pure,
+            options = { pure, native },
             on_value_changed = function(value)
-                values.requireNotify = value
+                values.messageDelivery = value == native and "native" or "polling"
             end,
         }))
         select_field(rows, values, "Boot layout", "bootLayout", { "engine-subpackage", "main" })

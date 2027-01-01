@@ -1,6 +1,6 @@
 // Local-only report for a device without a connected console. No identifiers or
 // session data leave the game. The operator can share the final screen.
-export function createDeviceCheck(info, now) {
+export function createDeviceCheck(info, now, mode = "native") {
   const run = String(now()).slice(-6);
   const platform = String(info.platform || "unknown").toUpperCase();
   const version = String(info.SDKVersion || "-").slice(0, 12);
@@ -63,7 +63,7 @@ export function createDeviceCheck(info, now) {
     }
     if (error) { title = "FAIL"; hint = error.slice(0, 30); }
     return {
-      title, hint, finished: !!error || complete, run, platform, version,
+      title, hint, finished: !!error || complete, run, mode, platform, version,
       lines: [
         "GO " + checkLabel("go") + "   GUI " + checkLabel("gui"),
         visitLabel(0), visitLabel(1),

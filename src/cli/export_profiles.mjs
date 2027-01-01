@@ -23,6 +23,7 @@ const profiles = z.strictObject({
   wechat: profile.extend({
     libVersion: z.string().optional(),
     bootLayout: z.string().optional(),
+    messageDelivery: z.enum(["polling", "native"]).optional(),
     requireNotify: z.boolean().optional(),
   }).optional(),
   douyin: profile.optional(),
@@ -54,6 +55,12 @@ export function readExportProfile(file, target) {
   const selected = parsed.data[platform];
   if (!selected) throw new ExportError(`export configuration '${path}' has no ${platform} profile`);
   const options = { ...selected };
+  // Normalize old profiles before CLI flags override their defaults.
+  if (options.requireNotify !== undefined) {
+    if (options.messageDelivery !== undefined) throw new ExportError("Choose only messageDelivery in the WeChat profile");
+    options.messageDelivery = options.requireNotify ? "native" : "polling";
+    delete options.requireNotify;
+  }
   if (options.outputDir) options.outputDir = resolve(dirname(path), options.outputDir);
   if (options.packageConfig) options.packageConfig = resolve(dirname(path), options.packageConfig);
   return options;
