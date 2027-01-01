@@ -100,13 +100,14 @@ jobs:
           set -euo pipefail
           for platform in wechat douyin tiktok; do
             node bin/defold-minigame.mjs export --bundle build/default/ci-html5 --config minigame.export.json \
-              --platform "$platform" --json > "build/ci/$platform.json"
+              --platform "$platform" --message-delivery polling --json > "build/ci/$platform.json"
           done
           node bin/defold-minigame.mjs export --bundle build/default/ci-html5 --config minigame.export.json \
-            --platform wechat --boot-layout main --output build/minigame/wechat-main --json > build/ci/wechat-main.json
+            --platform wechat --message-delivery polling --boot-layout main --output build/minigame/wechat-main --json > build/ci/wechat-main.json
           node -e 'for (const file of process.argv.slice(1)) {
             const { report } = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
             if (!report.engineValidation) throw new Error(file + " did not use an engine in the support matrix");
+            if (report.messageDelivery !== "polling" || report.notifyAvailable) throw new Error(file + " expected the stock engine");
           }' build/ci/*.json
       - uses: actions/upload-artifact@v7
         with:

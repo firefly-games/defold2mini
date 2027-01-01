@@ -1,7 +1,8 @@
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import { UsageError } from "../core/errors.mjs";
 import { formatBytes } from "../core/meta.mjs";
-import { exportBundle } from "../exporter/exporter.mjs";
+import { prepareExportConfig } from "../exporter/config.mjs";
+import { exportPreparedBundle } from "../exporter/exporter.mjs";
 import { PLATFORM_NAMES, getPlatform } from "../platforms.mjs";
 import { readExportProfile } from "./export_profiles.mjs";
 
@@ -103,9 +104,11 @@ export function toExportOptions(parsed) {
 export function createExportCommand({ logger }) {
   return withExportOptions(new Command("export")
     .description("Convert a Defold HTML5 bundle")
+    .addOption(new Option("--bob-root <path>", "Isolated editor.bob root for named archives").hideHelp())
     .requiredOption("--bundle <dir>", "HTML5 bundle folder, or Bob output containing one bundle"))
     .action((options) => {
-      const result = exportBundle({ ...toExportOptions(options), bundleDir: options.bundle });
+      const bob = options.bobRoot ? { project: process.cwd(), root: options.bobRoot } : undefined;
+      const result = exportPreparedBundle(prepareExportConfig(toExportOptions(options), bob), options.bundle);
       writeExportResult(result, options.json, logger);
     });
 }

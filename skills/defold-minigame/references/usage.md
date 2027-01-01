@@ -84,7 +84,9 @@ Choose a **Mini Game** target in Defold's **Project → Bundle** menu. Each form
 
 **Save and Export** bundles a single-threaded HTML5 Release build with the editor's Bob and calls the Node CLI. To export after Defold's native HTML5 Release command, install or merge the [root hook](https://github.com/firefly-games/defold2mini/blob/main/hooks.editor_script) and enable automatic export for the desired platforms in their forms. The editor reports the CLI result in its console.
 
-In CI, run Bob and then pass the bundle or its parent containing exactly one bundle as `--bundle`. Use `--config minigame.export.json --platform <platform>` to select the shared profile. Set Bob's `--all-packages` explicitly when the build needs named archives. The editor and CLI `build` also accept `allPackages` in the profile. See the [example](https://github.com/firefly-games/defold2mini/blob/main/example/README.md).
+For WeChat, select **Pure Lua + JS** or **Native Extension** under **Message delivery** and use **Save and Export** to rebuild. In CI, use `build --config minigame.export.json --platform wechat --message-delivery native` with the required project and Bob paths for an isolated Native build. The repository's WeChat profile selects Native. When exporting an existing stock HTML5 bundle with that profile, pass `--message-delivery polling` explicitly. Point `--bundle` at the bundle or its parent containing exactly one bundle.
+
+Set Bob's `--all-packages` explicitly when the build needs named archives. The editor and CLI `build` also accept `allPackages` in the profile. With that option, archive paths under `build/packages` follow the Bob project root, including the temporary Native project. See the [example](https://github.com/firefly-games/defold2mini/blob/main/example/README.md).
 
 ## 4. What an export contains
 game.js imports js/boot_config.js, js/defold_engine.js and js/bootstrap.js. WASM and archive files live in engine/ by default or boot/ with WeChat main layout.

@@ -56,6 +56,7 @@ assert(#calls == 3 and calls[3] == manual_output)
 
 -- Exercise the real dialog, its saved selection and the hook with an editor stand-in.
 local saved = { wechat = { appId = "touristappid", outputDir = "build/wechat", requireNotify = true, autoExport = true } }
+saved.wechat.allPackages = true
 local switch_to, original, stage, exported, fail_build, removed
 local function identity(value) return value end
 editor.ui = {
@@ -81,6 +82,12 @@ editor.execute = function(_, _, action, flag, dir, ...)
         stage = dir
     else
         assert(action == "export" and flag == "--bundle")
+        local args = { ... }
+        if stage then
+            assert(args[5] == "--bob-root" and args[6] == "/project/" .. stage)
+        else
+            assert(#args == 5)
+        end
         assert(not exported, "duplicate export from hook")
         exported = dir
     end

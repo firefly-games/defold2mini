@@ -82,7 +82,9 @@ node bin/defold-minigame.mjs inspect --bundle <目录>
 
 接入库 ZIP 的项目如需启用原生 HTML5 Release 打包后的自动导出，将 [示例钩子](../hooks.editor_script) 接入工程根目录的 `hooks.editor_script`，并在对应平台的表单勾选自动导出。已有钩子时，把 `minigame.editor.build` 的回调加到现有 `on_bundle_finished`。该开关默认关闭。自动导出失败会在编辑器控制台单独报告，Defold 保留 HTML5 打包自身的状态。
 
-微信 Native 模式的 CI 使用 `build --config minigame.export.json --platform wechat` 准备原生构建输入。其他模式可先跑 Bob，再显式运行 `export --bundle <Bob 输出目录> --config minigame.export.json --platform <平台>`。Bob 输出目录下有多个 HTML5 包时，给出包含 `dmloader.js` 的具体目录。需要命名归档时，显式给 Bob 加 `--all-packages`；编辑器表单和 CLI `build` 可从配置读取 `allPackages`。普通分包配置不会自动改变 Bob 的归档方式。参见 [example](../example/README.md)。
+微信 Native 模式的 CI 使用 `build --config minigame.export.json --platform wechat --message-delivery native`，并提供工程和 Bob 路径。本仓示例的微信配置选择了 Native。已有标准 HTML5 包时，使用 `export --bundle <Bob 输出目录> --config minigame.export.json --platform wechat --message-delivery polling`。Bob 输出目录下有多个 HTML5 包时，给出包含 `dmloader.js` 的具体目录。
+
+需要命名归档时，显式给 Bob 加 `--all-packages`，编辑器表单和 CLI `build` 也可从配置读取 `allPackages`。开启后，`build/packages` 下的归档路径以本轮 Bob 工程为准，Native 从独立构建目录取包。普通分包配置不会自动改变 Bob 的归档方式。参见 [example](../example/README.md)。
 
 ## 4. 导出产物
 主包 game.js 静态导入 js/boot_config.js、js/defold_engine.js 和 js/bootstrap.js。默认 engine 分包容纳 WASM 和归档。微信 main 布局改用主包 boot/。

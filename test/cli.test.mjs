@@ -414,10 +414,14 @@ test("native, polling and failed native builds isolate inputs and keep the last 
   writeFileSync(join(project, "other/ext.manifest"), "name: Other");
   writeFileSync(join(project, ".defignore"), "/omit\n");
   writeFileSync(join(project, "omit"), "ignore me");
+  const packages = join(project, "packages.json");
+  const settings = join(project, "overlay.settings");
+  writeFileSync(settings, "[liveupdate]\nenabled = 1\n");
+  writeFileSync(packages, JSON.stringify({ subpackages: { next: { archive: "build/packages/next.zip" } } }));
   const nativeBundle = makeBundle({ directory: join(ws.root, "native"), glue: readFakeGlue() +
     "\nModule.mgBindPump; Module.mgUnbindPump; Module.mgPumpReady; Module._NotifyPumpReady=wasmExports.run;" });
   let staged;
-  let fail = false;
+  let failure;
   const io = { spawn(_, args) {
     const root = args[args.indexOf("--root") + 1];
     const native = root !== project;
@@ -428,20 +432,29 @@ test("native, polling and failed native builds isolate inputs and keep the last 
       assert.match(readFileSync(join(root, "defold2mini_notify/ext.manifest"), "utf8"), /MinigameNotify/);
       assert.match(readFileSync(join(root, "defold2mini_notify/src/notify.cpp"), "utf8"), /NotifyPumpReady/);
     }
-    if (fail) return { status: 1 };
+    assert.equal(args[args.indexOf("--settings") + 1], join(root, "overlay.settings"));
+    if (failure === "bob") return { status: 1 };
+    assert.ok(args.includes("--all-packages"));
+    if (failure !== "archive") {
+      mkdirSync(join(root, "build/packages"), { recursive: true });
+      writeFileSync(join(root, "build/packages/next.zip"), native ? "native" : "polling");
+    }
     const out = args[args.indexOf("--bundle-output") + 1];
     cpSync(native ? nativeBundle.directory : ws.bundleDir, join(out, "App"), { recursive: true });
     return { status: 0 };
   } };
-  for (const mode of ["native", "polling", "native"]) {
+  for (const [mode, issue] of [["native"], ["polling"], ["native", "archive"], ["native", "bob"], ["native"]]) {
+    failure = issue;
     const result = run(["build", "--project", project, "--bob", jar, "--platform", "wechat", "--appid", APP_ID,
-      "--output", output, "--message-delivery", mode, "--json"], io);
-    assert.equal(result.code, fail ? 1 : 0, result.err);
-    if (!fail) assert.equal(JSON.parse(result.out).report.messageDelivery, mode);
+      "--output", output, "--message-delivery", mode, "--settings", settings,
+      "--all-packages", "--package-config", packages, "--json"], io);
+    assert.equal(result.code, failure ? 1 : 0, result.err);
+    if (failure === "archive") assert.match(result.err, /needs an existing .zip archive/);
+    if (!failure) assert.equal(JSON.parse(result.out).report.messageDelivery, mode);
+    assert.equal(readFileSync(join(output, "next/content.zip"), "utf8"), failure ? "polling" : mode);
     assert.equal(existsSync(staged), false);
     assert.equal(existsSync(join(project, "defold2mini_notify")), false);
-    assert.equal(existsSync(join(output, "js/notify.js")), !fail && mode === "native");
+    assert.equal(existsSync(join(output, "js/notify.js")), !failure && mode === "native");
     assert.equal(readFileSync(join(project, ".defignore"), "utf8"), "/omit\n");
-    fail = mode === "polling";
   }
 });

@@ -26,7 +26,7 @@ The [CI example job](../.github/workflows/ci.yml) builds the same game once with
 java -jar bob.jar --root . --platform wasm-web --architectures wasm-web \
   --variant release --bundle-output build/default/ci-html5 resolve build bundle
 node bin/defold-minigame.mjs export --bundle build/default/ci-html5 \
-  --config minigame.export.json --platform wechat --output build/ci/wechat
+  --config minigame.export.json --platform wechat --message-delivery polling --output build/ci/wechat
 ```
 
 Use a clean output for each side when comparing editor and CLI output. An ordinary re-export retains developer tool settings from an existing package. For byte comparisons of the export process, use the same HTML5 input. Independent Defold 1.14.2 builds can serialize equivalent shader reflection records in a different order inside the archives.
@@ -38,6 +38,8 @@ From the repository root, with the matching Bob and JDK 25, build the SDK, extra
 ```sh
 node bin/defold-minigame.mjs build --project . --bob <bob.jar> --java <java> --settings example/wechat_startup.settings --all-packages --platform wechat --appid <test-app-id> --lib-version 3.18.1 --package-config example/packages.json --output build/wechat
 ```
+
+The command uses polling by default. Add `--message-delivery native` to build with the notification extension. With `--all-packages`, archives under the project's `build/packages` come from the selected Bob build, including the isolated Native build.
 
 Import `build/wechat` as a game. Use **Run all** to run the automatic checks. Swipe vertically for more sections. Green means the check passed, red indicates failure, gray means unavailable, and purple marks manual actions. Delivery verifies component ownership independently of session validity. A HOST_ERROR from check_session does not demonstrate successful login.
 

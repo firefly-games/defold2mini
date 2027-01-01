@@ -50,9 +50,14 @@ local function run_cli(...)
     editor.execute(node ~= "" and node or "node", cli_path(), expand(args))
 end
 
-local function export_bundle(bundle_output, platform)
+local function export_bundle(bundle_output, platform, bob_root)
     assert(type(bundle_output) == "string" and bundle_output ~= "", "Defold did not provide a bundle output directory.")
-    run_cli("export", "--bundle", bundle_output, "--config", profile_file, "--platform", platform)
+    if bob_root then
+        run_cli("export", "--bundle", bundle_output, "--config", profile_file, "--platform", platform,
+            "--bob-root", bob_root)
+    else
+        run_cli("export", "--bundle", bundle_output, "--config", profile_file, "--platform", platform)
+    end
 end
 
 function M.build_and_export(platform, profile)
@@ -85,7 +90,7 @@ function M.build_and_export(platform, profile)
             options.bundle_output = dialog_bundle
         end
         editor.bob(options, "resolve", "build", "bundle")
-        export_bundle(bundle_output, platform)
+        export_bundle(bundle_output, platform, options.all_packages and options.root or nil)
     end)
     dialog_bundle = nil
     if own_scratch then

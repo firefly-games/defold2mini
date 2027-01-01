@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 
 import { z } from "zod";
 
@@ -86,7 +86,7 @@ function parsePackageConfig(file, outputDir) {
   return { main, subpackages };
 }
 
-function normaliseSubpackages(requested, outputDir) {
+function normaliseSubpackages(requested, outputDir, bob) {
   if (requested === undefined || requested === null) return [];
   if (!Array.isArray(requested)) throw new ExportError("subpackages must be a list of { name, dir }");
   
@@ -111,12 +111,16 @@ function normaliseSubpackages(requested, outputDir) {
 
     if (!entry.dir && !entry.archive) throw new ExportError(`the subpackage '${name}' needs a folder or ZIP archive`);
     const dir = entry.dir && resolve(String(entry.dir));
-    const archive = entry.archive && resolve(String(entry.archive));
+    const source = entry.archive && resolve(String(entry.archive));
+    // Bob writes named archives relative to its own root. Never pick up a ZIP
+    // from a previous stock build when the current build is staged elsewhere.
+    const generated = source && bob && isInside(resolve(bob.project, "build/packages"), source);
+    const archive = generated ? resolve(bob.root, relative(bob.project, source)) : source;
     if (dir && !isDirectory(dir)) throw new ExportError(`the folder of subpackage '${name}' does not exist: ${dir}`);
-    if (archive && (!isFile(archive) || !archive.toLowerCase().endsWith(".zip"))) {
+    if (archive && ((!generated && !isFile(archive)) || !archive.toLowerCase().endsWith(".zip"))) {
       throw new ExportError(`the subpackage '${name}' needs an existing .zip archive: ${archive}`);
     }
-    if ([dir, archive].some((source) => source && (isInside(source, outputDir) || isInside(outputDir, source)))) {
+    if ([dir, source, archive].some((path) => path && (isInside(path, outputDir) || isInside(outputDir, path)))) {
       throw new ExportError(`the output directory and the folder of subpackage '${name}' must not contain one another`);
     }
     const texts = entry.texts === undefined ? [] : entry.texts;
@@ -143,10 +147,11 @@ export function resolveOrientation(orientation, dmloader) {
 /**
  * Validate package options before build or export. The bundle directory is bound later.
  * @param {object} options CLI or programmatic input.
+ * @param {{project:string,root:string}} [bob] Original and actual Bob roots for an all-packages build.
  * @returns {object} Frozen settings for the selected target.
  * @throws {ExportError} Invalid export options.
  */
-export function prepareExportConfig(options) {
+export function prepareExportConfig(options, bob) {
   if (!options || typeof options !== "object") throw new ExportError("export options are required");
   const platform = getPlatform(options.platform);
 
@@ -237,6 +242,7 @@ export function prepareExportConfig(options) {
   const subpackages = normaliseSubpackages(
     [...(options.subpackages || []), ...packageConfig.subpackages],
     outputDir,
+    bob,
   );
   if (platform.name === "tiktok" && subpackages.some((entry) => entry.texts.length)) {
     throw new ExportError("TikTok does not expose packaged text assets to the SDK");
@@ -304,6 +310,11 @@ export function prepareExportConfig(options) {
  */
 export function bindBundle(config, bundleDir) {
   if (!bundleDir) throw new ExportError("the HTML5 bundle directory is required (--bundle)");
+  for (const { name, archive } of config.subpackages) {
+    if (archive && !isFile(archive)) {
+      throw new ExportError(`the subpackage '${name}' needs an existing .zip archive: ${archive}`);
+    }
+  }
   bundleDir = resolve(String(bundleDir));
   const { outputDir } = config;
   if (isInside(bundleDir, outputDir) || isInside(outputDir, bundleDir)) {
