@@ -26,6 +26,7 @@ function failure(code) {
 }
 const success = (data) => JSON.stringify({ ok: true, data });
 const accepted = success({});
+const emptyBatch = success({ items: [] });
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
@@ -76,16 +77,17 @@ function valid(value, depth = 0) {
  * @param {Map<string, SessionService>} methods Names and handlers for this session.
  * @param {?ReturnType<typeof import("./diagnostics").createDiagnostics>} [diagnostics] Opt-in aggregate counters.
  * @param {function(boolean): void} [changed] Queue changed, with true for a batch read.
+ * @param {{visible: boolean}} [lifecycle] Host visibility, independent of the optional Lua window listener.
  * @returns {object} run() dispatches, close() cleans up, snapshot() returns read-only diagnostic aggregates.
  */
-export function createTransport(methods, diagnostics, changed) {
+export function createTransport(methods, diagnostics, changed, lifecycle) {
   const pending = new Map();
   let lastId = 0;
   let queue = [];
   let used = 0;
   let closed = false;
   const stats = diagnostics ? {
-    polls: 0, emptyPolls: 0, pollBytes: 0, maxBatchItems: 0, maxBatchBytes: 0, maxQueueWaitMs: 0,
+    polls: 0, emptyPolls: 0, deferredPolls: 0, pollBytes: 0, maxBatchItems: 0, maxBatchBytes: 0, maxQueueWaitMs: 0,
     peakQueueItems: 0, peakQueueBytes: 0, peakTerminalItems: 0, peakPending: 0,
     coalesced: 0, dropped: 0, rejected: 0, failedResults: 0, lastError: "",
   } : null;
@@ -218,7 +220,14 @@ export function createTransport(methods, diagnostics, changed) {
     if (!fields || !valid(msg) || Object.keys(msg).length !== fields.length + 2 ||
         fields.some((key) => !Object.prototype.hasOwnProperty.call(msg, key)) ||
         (fields.includes("id") && (!Number.isSafeInteger(id) || id < 1))) return reject("INVALID_ARGUMENT");
-    if (op === "poll") return poll();
+    if (op === "poll") {
+      // Hide may precede blur, or the game may not forward window events at all.
+      if (lifecycle && !lifecycle.visible) {
+        if (stats) stats.deferredPolls++;
+        return emptyBatch;
+      }
+      return poll();
+    }
     if (op === "stop") { stop(id); return accepted; }
     if (!object(args) || typeof method !== "string") return reject("INVALID_ARGUMENT");
     const service = methods.get(method);

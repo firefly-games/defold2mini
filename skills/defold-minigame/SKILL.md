@@ -8,7 +8,7 @@ metadata:
 
 # Defold Mini Game
 
-This skill describes version 0.5.0, an unpublished experimental candidate. Use the local checkout and npm pack until the tag exists. Validate the user's game separately. Do not publish, pay or replace user files during testing.
+This skill describes version 0.5.0, with experimental platform support. Match the SDK and CLI to the same source revision. Validate the user's game separately. Do not publish, pay or replace user files during testing.
 
 ## Export
 
@@ -18,9 +18,9 @@ Use Node 22.12.0 or later and Defold 1.14.2 release wasm-web. Inspect the bundle
 
 Use minigame.sdk and one pump.go for async work. Check sdk.query("runtime.info", {}) before choosing capabilities. Use sdk.command for synchronous changes, sdk.request for one result, sdk.subscribe and sdk.stop for listeners. Handle both admission errors and callback(self, result, err). Forward sdk.on_message and call sdk.detach in final. Use sdk.create_audio for host audio. Await sdk.load_content before loading a dependent scene and call sdk.unload_content after unloading it. Rebuild the entire package on an ABI mismatch.
 
-## After the release tag exists
+## Install from a release tag
 
-Pin both parts to the same version. These addresses are reserved for release.
+Pin both parts to the same published version.
 
     git clone --branch v0.5.0 --depth 1 https://github.com/firefly-games/defold2mini.git
     npx --yes github:firefly-games/defold2mini#v0.5.0 --version

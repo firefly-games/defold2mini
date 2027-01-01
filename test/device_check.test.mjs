@@ -6,12 +6,13 @@ function prepare() {
   let now = 1000000;
   let version = 1;
   const device = createDeviceCheck({ platform: "android", SDKVersion: "3.18.1" }, () => now);
-  const q = { polls: 1, emptyPolls: 0, requests: 0, subscriptions: 0, queueItems: 0, rejected: 0, dropped: 0, failedResults: 0 };
+  const q = { polls: 1, emptyPolls: 0, deferredPolls: 0, requests: 0, subscriptions: 0, queueItems: 0, rejected: 0, dropped: 0, failedResults: 0 };
   const screen = failures => device.screen(1, q, 0, 60000, failures);
-  function visit(ms, extraReads = 0) {
+  function visit(ms, extraReads = 0, deferred = 0) {
     device.visibility({ visible: false, version: ++version }, q);
     now += ms;
     q.polls += extraReads;
+    q.deferredPolls += deferred;
     device.visibility({ visible: true, version: ++version }, q);
     now += 25;
     return () => device.mark("visibility " + version + " true");
@@ -40,6 +41,13 @@ test("device check requires two matching Lua resumes after sufficiently long hid
   assert.equal(screen().lines[2], "15.0s / 25ms");
   device.complete();
   assert.equal(screen().title, "PASS");
+});
+
+test("device check flags hidden polling even when JS kept the queue intact", () => {
+  const { screen, visit } = prepare();
+  visit(5000, 0, 1)();
+  assert.equal(screen().title, "FAIL");
+  assert.equal(screen().hint, "Poll attempted while hidden");
 });
 
 test("device check flags hidden reads and separates WeChat session errors", () => {

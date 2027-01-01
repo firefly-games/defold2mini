@@ -187,6 +187,18 @@ return function()
     sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
     frame(0.001)
     check_equal("first resumed batch still has a size limit", #events, 19)
+    -- The simulator can keep advancing frames after hide, even during a drain.
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_LOST)
+    local hidden_calls = calls
+    frame(0.001)
+    for _ = 1, 80 do frame(0.1) end
+    check_equal("no bridge calls on hidden frames", calls, hidden_calls)
+    check_equal("a saturated wake waits for focus", #events, 19)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_LOST)
+    frame(0.1)
+    check_equal("another hide cancels the resume wake", calls, hidden_calls)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
     frame(0.001)
     check_equal("resumed backlog drains on the next frame", #events, 21)
     sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
@@ -217,6 +229,18 @@ return function()
     check_equal("the old backlog is gone", events[#events], "result")
     check_equal("the pump never samples socket.gettime or os.clock", clock_reads, 0)
 
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_LOST)
+    assert(sdk.request(owner, "test.once", {}, receive))
+    local stopped = polls
+    frame(0.5)
+    check_equal("work created while hidden waits", polls, stopped)
+    current = "pump"
+    sdk._shutdown()
+    sdk._attach()
+    current = "game"
+    assert(sdk.request(owner, "test.once", {}, receive))
+    frame(0)
+    check_equal("a fresh pump does not inherit lost focus", polls, stopped + 1)
     current = "pump"
     sdk._shutdown()
     local available, unbound, probes = false, nil, 0
@@ -232,6 +256,7 @@ return function()
     assert(sdk.subscribe(owner, "test.stream", {}, receive))
     local baseline = polls
     sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_GAINED)
+    sdk.on_window_event(owner, window.WINDOW_EVENT_FOCUS_LOST)
     frame(1)
     check_equal("idle subscription has no native calls", probes, 0)
     current = "pump"

@@ -357,6 +357,7 @@ for (const platform of PLATFORMS) {
     assert.equal(client.logs.filter(({ line }) => line.includes("first_playable")).length, 1);
     assert.ok(call("subscribe", "lifecycle.changed", 2).ok);
     client.hide();
+    assert.deepEqual(call("poll").data.items, []);
     client.show();
     assert.deepEqual(call("poll").data.items.map((i) => i.data.visible), [false, true]);
     const snapshot = call("query", "lifecycle.current").data;

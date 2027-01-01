@@ -36,7 +36,7 @@ export function prepare(methods,bridge,lifecycle,module,diagnostics,durationMs,d
     previous();
     const q=bridge.snapshot();
     if(device)device.visibility(lifecycle,q);
-    log('host '+lifecycle.version+' '+lifecycle.visible+' queue='+q.queueItems+' polls='+q.polls);
+    log('host '+lifecycle.version+' '+lifecycle.visible+' queue='+q.queueItems+' polls='+q.polls+' deferred='+q.deferredPolls);
   };
   const mode=pump ? "native" : "polling";
   function memory() {

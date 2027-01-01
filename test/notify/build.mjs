@@ -3,6 +3,7 @@
 import { cpSync, readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { exportBundle } from "../../src/exporter/exporter.mjs";
 
 const { JAVA = "java", BOB_JAR, WX_APP_ID } = process.env;
@@ -58,9 +59,11 @@ function insert(after, text) {
 }
 insert("let bridge;", "\n  let testModule;");
 insert("const prepareModule = (module) => {", "\n      testModule = module;");
-const panel = device ? "createDeviceCheck(runtime.getSystemInfo(), Date.now, config.messageDelivery)" : "null";
-insert("bridge = createTransport(methods, diagnostics, pump && pump.changed);",
+const buildId = (mode === "polling" ? "P-" : "N-") + randomUUID().slice(0, 8).toUpperCase();
+const panel = device ? `createDeviceCheck(runtime.getSystemInfo(), Date.now, config.messageDelivery, "${buildId}")` : "null";
+insert("bridge = createTransport(methods, diagnostics, pump && pump.changed, runtime.lifecycle);",
   "\n        prepare(methods, bridge, runtime.lifecycle, testModule, diagnostics, " + duration + ", " + panel + ", pump);");
 if (device) code += "\n" + readFileSync("test/notify/device.js", "utf8").replace("export function", "function");
 writeFileSync(file, code + "\n" + readFileSync("test/notify/case.js", "utf8").replace("export function", "function"));
+if (device) console.log("D3 build", buildId);
 console.log(outputDir);

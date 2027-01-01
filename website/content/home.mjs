@@ -109,7 +109,7 @@ export const home = {
     ],
     runsTitle: "真实运行记录",
     runHeaders: ["日期", "宿主", "Defold", "运行内容与结果"],
-    runsNote: "仅列当前 ABI 的工具记录。手机验收待执行。",
+    runsNote: "此处列出工具记录。微信双模式诊断包已在 Android 和 iOS 测试，正式包真机验收待补。",
     demoKicker: "演示游戏",
     demoTitle: "用它做的一个游戏：捏一座岛",
     demoLead: "仓库里带着一个完整的 3D 游戏，用 Defold {referenceDefold} 写成，用这个工具导出。左边的视频是它在微信开发者工具的模拟器里自己搭出一座岛的过程，画面逐帧取自游戏的画布。",
@@ -144,7 +144,7 @@ export const home = {
       ["能让 AI 编程助手替我导出吗？", "可以。仓库里带了一个 skill，Claude Code、DeepSeek Harness（dsh）、Codex 这些工具装上后，知道去哪里找导出器、三个平台差在哪、启动日志停在某一行意味着什么。装法见导航里的“AI 助手”。"],
     ],
     finalTitle: "先导出一个，看它卡在哪",
-    finalLead: "v{version} 尚未发布。请用同一候选提交的 SDK 和 CLI 验证游戏。",
+    finalLead: "请配套使用 v{version} 的 SDK 和 CLI，并在目标平台验证游戏。",
   },
 
   en: {
@@ -251,7 +251,7 @@ export const home = {
     ],
     runsTitle: "Runs in a real host",
     runHeaders: ["Date", "Host", "Defold", "What ran, and the result"],
-    runsNote: "Only current ABI records are shown. Device runs are pending.",
+    runsNote: "Both WeChat modes ran on Android and iOS in diagnostic builds. Production package device checks are pending.",
     demoKicker: "Demo game",
     demoTitle: "A game made with it: Pinch an Island",
     demoLead: "The repository carries a complete 3D game written for Defold {referenceDefold} and exported with this tool. The video shows it building an island by itself in the WeChat DevTools simulator; every frame was taken from the game's canvas.",
@@ -286,6 +286,6 @@ export const home = {
       ["Can an AI coding agent do the export for me?", "Yes. The repository carries a skill. With it installed, Claude Code, DeepSeek Harness (dsh), Codex, and similar tools know where to find the exporter, how the three platforms differ, and what it means when the start-up log stops at a certain line. \"AI agents\" in the navigation says how to install it."],
     ],
     finalTitle: "Export one and see where it stops",
-    finalLead: "v{version} is unpublished. Use the SDK and CLI from the same candidate commit.",
+    finalLead: "Use the SDK and CLI from the same v{version} source and test your game on the target platform.",
   },
 };

@@ -46,7 +46,7 @@ Exported MyGame (Defold 1.14.2) for WeChat Mini Game
 
 ## 3. 接入 Lua SDK（可选）
 
-候选版本 v0.5.0 尚未发布。使用当前源码执行 npm ci 和 npm pack。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
+CLI 和 Lua SDK 统一使用 v0.5.0 源码。在源码目录执行 `npm ci` 和 `npm pack`。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
 
 ```lua
 local sdk = require "minigame.sdk"

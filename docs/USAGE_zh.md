@@ -3,7 +3,7 @@
 本文是 CLI 选项、三平台差异、运行时行为（存档、音频、输入、画面、网络、分包）与常见问题的完整参考。首次导出请先看[快速开始](QUICK_START_zh.md)。
 
 > [!WARNING]
-候选版本 v0.5.0 尚未发布。使用当前源码执行 npm ci 和 npm pack。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
+CLI 和 Lua SDK 统一使用 v0.5.0 源码。在源码目录执行 `npm ci` 和 `npm pack`。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
 
 ## 1. 环境准备
 
@@ -110,7 +110,7 @@ TikTok 不是抖音别名：入口、配置与命名空间均不同，且宿主�
 
 微信通过 **Message delivery** 选择 Pure Lua + JS 或 Native Extension，再点 **Save and Export**。对应配置为 `wechat.messageDelivery`，CLI 使用 `--message-delivery polling` 或 `--message-delivery native`。详见[微信双模式指南](WECHAT_NOTIFY_zh.md)。
 
-候选版本 v0.5.0 尚未发布。使用当前源码执行 npm ci 和 npm pack。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
+CLI 和 Lua SDK 统一使用 v0.5.0 源码。在源码目录执行 `npm ci` 和 `npm pack`。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -135,7 +135,9 @@ function final(self)
 end
 ```
 
-要在恢复前台后的首次可用更新拉取待处理结果，在游戏已有的窗口回调中加一行 `sdk.on_window_event(self, event)`。Defold 只有一个窗口监听器。没有监听器的游戏可参考[统一示例](../example/apitest.script)，在常驻脚本中注册 `window.set_listener(sdk.on_window_event)` 并在退出时清理。这个接入可选，业务仍订阅 `lifecycle.changed` 获取前后台事件。
+纯 Lua + JS 模式下，在游戏已有的窗口回调中调用 `sdk.on_window_event(self, event)`，成对转发失焦和恢复焦点事件。失焦时暂停轮询，恢复后在首次可用更新检查待处理任务。未接入这个可选回调时，Lua 仍可能跨桥，JS 会在宿主隐藏期间保留队列，等恢复可见后再投递。
+
+Defold 只有一个窗口监听器。没有监听器的游戏可参考[统一示例](../example/apitest.script)，在常驻脚本中注册 `window.set_listener(sdk.on_window_event)` 并在退出时清理。业务仍订阅 `lifecycle.changed` 获取前后台事件。
 
 检查 CLI 的 --json 报告、启动阶段和错误码。ABI_MISMATCH 需要重新构建配套的库和整包。HOST_ERROR 表示宿主失败，不能视为登录、广告奖励或支付成功。
 

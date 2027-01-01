@@ -2,11 +2,11 @@
 
 <img src="docs/images/banner-zh.svg" alt="Defold 打出的 HTML5 包（dmloader.js、引擎胶水、引擎二进制、归档）经过 defold-minigame export 一条命令，变成微信、抖音或 TikTok 的小游戏工程。" />
 
-ABI 2 待验收版本，尚未发布。将 Defold 1.14.2 单线程 HTML5 包转换为小游戏工程。SDK 可选，运行时只接收已登记的服务。
+ABI 2，实验性支持。将 Defold 1.14.2 单线程 HTML5 包转换为小游戏工程。SDK 可选，运行时只接收已登记的服务。
 
 [English](README.md) · [中文](README_zh.md) · [快速开始](docs/QUICK_START_zh.md) · [使用指南](docs/USAGE_zh.md) · [Lua API](docs/API_zh.md) · [统一验收](docs/ACCEPTANCE_zh.md) · [分支与版本管理](docs/VERSIONING_zh.md)
 
-## 从候选源码运行
+## 从版本标签对应的源码运行
 
 ```bash
 npm ci
@@ -27,13 +27,13 @@ local info, err = sdk.query("runtime.info", {})
 
 Defold 1.14.2 · release · wasm-web · `6e41e89fcfe6b560631b4387edbe3740c398f73c`
 
-| 平台 | 开发工具 | iOS + Android |
+| 平台 | 开发工具 | 正式包 iOS + Android |
 |---|---|---|
 | wechat | verified | not-run |
 | douyin | not-run | not-run |
 | tiktok | not-run | not-run |
 
-三平台均为实验性支持。微信仅核对模拟器启动、渲染、错误投递和存档。账号、广告和支付仍待验收。 [Matrix](support-matrix.json)
+微信两种投递模式均已用诊断包验证 Android 和 iOS 的前后台与消息投递。表格单独记录完整正式包。详见[版本说明与迁移步骤](CHANGELOG.md)和[真机记录](docs/WECHAT_NOTIFY_zh.md)。 [Matrix](support-matrix.json)
 
 <img src="docs/images/architecture-zh.svg" alt="导出时：读取 Defold HTML5 包，校验大小、哈希、WebAssembly 特性和加载器结构，把 dmloader.js 和引擎胶水合成进一个作用域模块，生成主包和 engine 分包。运行时自上而下四层：你的游戏；原样运行的 Defold 引擎；本项目提供的适配层；宿主 wx、tt 或 TTMinis.game。" />
 

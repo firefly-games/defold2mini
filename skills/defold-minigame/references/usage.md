@@ -5,7 +5,7 @@
 Complete reference for CLI options, platform differences, runtime behavior (saves, audio, input, display, network, subpackages), and troubleshooting. For a first export, see the [quick start](quick-start.md).
 
 > [!WARNING]
-Candidate v0.5.0 is unpublished. Run npm ci and npm pack in this checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
+Use the v0.5.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
 
 ## 1. Requirements
 
@@ -110,7 +110,7 @@ TikTok is not a Douyin alias: its entry, config, and namespace differ, and the h
 
 ## 6. Lua SDK
 
-Candidate v0.5.0 is unpublished. Run npm ci and npm pack in this checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
+Use the v0.5.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -135,7 +135,9 @@ function final(self)
 end
 ```
 
-To check pending work on the first available update after focus returns, call `sdk.on_window_event(self, event)` inside your existing window listener. Defold has one listener slot. If your game has no listener, a persistent script can register `window.set_listener(sdk.on_window_event)` and clear it on shutdown, as in the [example](https://github.com/firefly-games/defold2mini/blob/main/example/apitest.script). This hook is optional. Keep using `lifecycle.changed` for the actual hide and show events.
+In Pure Lua + JS mode, call `sdk.on_window_event(self, event)` from your window listener for both focus loss and gain. This pauses polling on focus loss and checks pending work on the first available update after focus returns. Without this optional hook, Lua may still call the bridge while hidden. JS keeps the queue intact until the host is visible again.
+
+Defold has one listener slot. If your game has no listener, a persistent script can register `window.set_listener(sdk.on_window_event)` and clear it on shutdown, as in the [example](https://github.com/firefly-games/defold2mini/blob/main/example/apitest.script). Keep using `lifecycle.changed` for the actual hide and show events.
 
 Inspect the CLI --json report, startup stages and error codes. For ABI_MISMATCH rebuild the matching library and full package. HOST_ERROR indicates host failure. Never infer login, ad rewards or payment success from delivery.
 

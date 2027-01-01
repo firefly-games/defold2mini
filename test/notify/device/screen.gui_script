@@ -2,6 +2,8 @@ local sdk = require "minigame.sdk"
 local ink = vmath.vector4(0.93, 0.97, 1, 1)
 local muted = vmath.vector4(0.62, 0.72, 0.82, 1)
 local teal = vmath.vector4(0.26, 0.91, 0.78, 1)
+local blue = vmath.vector4(0.39, 0.77, 1, 1)
+local green = vmath.vector4(0.48, 0.91, 0.59, 1)
 local amber = vmath.vector4(1, 0.73, 0.32, 1)
 local labels = {
     "Session", "Home 1 / resume", "Home 2 / resume", "Scenes / finals",
@@ -30,8 +32,12 @@ local function refresh(self)
         gui.set_text(self.hint,err and err.code or "Bridge unavailable")
         return
     end
-    gui.set_text(self.platform,state.platform.."   /   WX "..state.version)
-    gui.set_text(self.run,(state.mode=="native" and "D3 N #" or "D3 P #")..state.run)
+    local polling = state.mode == "polling"
+    gui.set_text(self.mode,polling and "D3 P  PURE LUA + JS" or "D3 N  NATIVE EXTENSION")
+    gui.set_color(self.mode,polling and blue or green)
+    gui.set_text(self.platform,state.platform.." / WX "..state.version)
+    gui.set_text(self.build,"BUILD "..state.buildId)
+    gui.set_text(self.run,"RUN #"..state.run)
     gui.set_text(self.title,state.title)
     gui.set_color(self.title,(state.title=="FAIL" or state.title=="REVIEW") and amber or teal)
     gui.set_text(self.hint,state.hint)
@@ -46,11 +52,13 @@ end
 
 function init(self)
     box(480,1200,1800,vmath.vector4(0.035,0.07,0.12,1))
-    self.platform=label(36,865,"WECHAT",0.75,ink)
-    self.run=label(504,865,"D3",0.72,muted,gui.PIVOT_E)
-    box(751,468,154,vmath.vector4(0.07,0.15,0.21,1))
-    self.title=label(270,775,"Starting",1.47,teal,gui.PIVOT_CENTER)
-    self.hint=label(270,720,"Keep WeChat open",0.8,ink,gui.PIVOT_CENTER)
+    self.mode=label(36,866,"D3",0.94,ink)
+    self.run=label(504,866,"",0.69,muted,gui.PIVOT_E)
+    self.build=label(36,826,"",0.81,ink)
+    self.platform=label(504,826,"WECHAT",0.66,muted,gui.PIVOT_E)
+    box(729,468,130,vmath.vector4(0.07,0.15,0.21,1))
+    self.title=label(270,752,"Starting",1.47,teal,gui.PIVOT_CENTER)
+    self.hint=label(270,698,"Keep WeChat open",0.8,ink,gui.PIVOT_CENTER)
     self.values={}
     for i,text in ipairs(labels) do
         local y=628-(i-1)*51

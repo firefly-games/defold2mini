@@ -116,6 +116,21 @@
   ],
   "hostRuns": [
     {
+      "date": "2027-01-01",
+      "platform": "wechat",
+      "host": "WeChat DevTools 2.02.2612020 simulator, base library 3.18.1",
+      "defoldVersion": "1.14.2",
+      "engineSha1": "6e41e89fcfe6b560631b4387edbe3740c398f73c",
+      "channel": "stable",
+      "bundle": "ABI 2 Release example with polling and engine subpackage",
+      "checks": ["startup", "GO/GUI delivery", "KV", "sys.save", "subpackage read", "ZIP load and unload"],
+      "result": "Clean export rendered. Test copies passed 28 automatic cases on first launch and restart. The separate custom Native build passed the same cases.",
+      "zh": {
+        "bundle": "ABI 2 Release 轮询示例，使用引擎分包",
+        "result": "正式导出包正常渲染。测试副本首次启动和重启各通过 28 项自动用例。另测的 Native 自定义引擎通过相同用例。"
+      }
+    },
+    {
       "date": "2026-12-24",
       "platform": "wechat",
       "host": "WeChat DevTools (EXE 2.02.0) simulator, base library 3.18.1",

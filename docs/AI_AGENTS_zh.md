@@ -32,7 +32,7 @@ Claude Code 2.1.275 之前分两步：
 软链接到 `~/.agents/skills/`（`dsh` 与 Codex 共用；`dsh` 只扫描一层目录）：
 
 ```bash
-# 在当前候选源码目录执行
+# 使用对应版本标签的源码
 (cd defold2mini && npm install)
 mkdir -p ~/.agents/skills
 ln -s "$PWD/defold2mini/skills/defold-minigame" ~/.agents/skills/defold-minigame

@@ -12,7 +12,7 @@ local DELIVERY_ITEMS, DELIVERY_BYTES, DELIVERY_SECONDS = 64, 65536, 5
 local next_id, next_ticket = 0, 0
 local ticket_count, ticket_bytes = 0, 0
 local pump_time = 0
-local next_poll_time, wake_through_id
+local next_poll_time, wake_through_id, polling_paused
 local epoch, notified
 local message_name = hash("minigame_ready")
 local sdk_error = transport.error
@@ -222,7 +222,7 @@ function M.attach()
     local key
     if minigame_notify then epoch, key = minigame_notify.bind() end
     pump = msg.url()
-    next_poll_time, wake_through_id, notified = pump_time, 0, false
+    next_poll_time, wake_through_id, notified, polling_paused = pump_time, 0, false, false
     return epoch, key
 end
 
@@ -231,8 +231,10 @@ function M.notify()
 end
 
 -- IDs increase across stops. A request created after focus gain keeps its original deadline.
-function M.wake()
-    if pump and not epoch then wake_through_id = next_id end
+function M.set_focus(focused)
+    if not pump or epoch then return end
+    polling_paused = not focused
+    wake_through_id = focused and next_id or 0
 end
 
 function M.update(dt)
@@ -249,7 +251,8 @@ function M.update(dt)
     content.update(pump_time, request_archive_stage, post_mount_result)
     if ticket_count > DELIVERY_ITEMS - transport.BATCH_ITEMS or ticket_bytes > DELIVERY_BYTES - transport.BATCH_BYTES then return end
 
-    -- Native wakes are generation-specific. Focus events only accelerate polling.
+    -- Some hosts still advance frames after blur. Do not drain even a full batch.
+    if polling_paused and not transport.failed() then return end
     local due = epoch and (notified or transport.failed())
         or (not epoch and pump_time + POLL_TIME_TOLERANCE >= next_poll_time)
     if not due and wake_through_id == 0 then return end

@@ -1,6 +1,6 @@
 // Local-only report for a device without a connected console. No identifiers or
 // session data leave the game. The operator can share the final screen.
-export function createDeviceCheck(info, now, mode = "native") {
+export function createDeviceCheck(info, now, mode = "native", buildId = "LOCAL") {
   const run = String(now()).slice(-6);
   const platform = String(info.platform || "unknown").toUpperCase();
   const version = String(info.SDKVersion || "-").slice(0, 12);
@@ -14,9 +14,10 @@ export function createDeviceCheck(info, now, mode = "native") {
   const resumed = () => returns.length === 2 && !hidden && pending.size === 0;
   function visibility(event, queue) {
     if (!event.visible) {
-      if (!hidden) hidden = { at: now(), polls: queue.polls, ready };
+      if (!hidden) hidden = { at: now(), polls: queue.polls, deferred: queue.deferredPolls, ready };
     } else if (hidden) {
       if (queue.polls !== hidden.polls) fail("Read while hidden");
+      if (queue.deferredPolls !== hidden.deferred) fail("Poll attempted while hidden");
       const elapsed = now() - hidden.at;
       if (hidden.ready) pending.set(event.version, { elapsed, shown: now() });
       hidden = null;
@@ -63,7 +64,7 @@ export function createDeviceCheck(info, now, mode = "native") {
     }
     if (error) { title = "FAIL"; hint = error.slice(0, 30); }
     return {
-      title, hint, finished: !!error || complete, run, mode, platform, version,
+      title, hint, finished: !!error || complete, run, mode, buildId, platform, version,
       lines: [
         "GO " + checkLabel("go") + "   GUI " + checkLabel("gui"),
         visitLabel(0), visitLabel(1),

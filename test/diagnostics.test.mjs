@@ -175,6 +175,37 @@ test("exported diagnostics are opt-in, stay live and do not create an SDK bridge
   assert.equal(Object.hasOwn(session, "diagnostics"), false);
 });
 
+test("hidden WeChat defers reads even without a Lua focus listener, preserving queued results and stops", async (t) => {
+  const ws = makeWorkspace(t);
+  ws.export("wechat", { diagnostics: true });
+  let complete;
+  const host = ws.host("wechat", { extendApi(api) {
+    api.checkSession = ({ success }) => { complete = success; };
+  } });
+  const session = await host.require("game.js").default;
+  host.info();
+  const call = (op, fields = {}) => host.lua({ v: 2, op, ...fields });
+  for (const id of [1, 2]) assert.ok(call("subscribe", { method: "lifecycle.changed", args: {}, id }).ok);
+  assert.ok(call("request", { method: "wx.checkSession", args: {}, id: 3 }).ok);
+  host.hide();
+  complete({});
+  const before = session.diagnostics.transport;
+  assert.equal(before.queueItems, 3);
+  for (let i = 0; i < 10; i++) assert.deepEqual(call("poll").data.items, []);
+  const hidden = session.diagnostics.transport;
+  assert.equal(hidden.polls, before.polls);
+  assert.equal(hidden.emptyPolls, before.emptyPolls);
+  assert.equal(hidden.deferredPolls, 10);
+  assert.equal(hidden.queueBytes, before.queueBytes);
+  assert.ok(call("stop", { id: 2 }).ok);
+  host.show();
+  const items = call("poll").data.items;
+  assert.deepEqual(items.map(item => [item.id, item.data.visible]), [[1, false], [3, undefined], [1, true]]);
+  assert.equal(session.diagnostics.transport.queueItems, 0);
+  assert.equal(session.diagnostics.transport.polls, before.polls + 1);
+  assert.ok(call("stop", { id: 1 }).ok);
+});
+
 test("checkSession counts only the winning failure stage and never retains native data", async (t) => {
   const ws = makeWorkspace(t);
   ws.export("wechat", { diagnostics: true });

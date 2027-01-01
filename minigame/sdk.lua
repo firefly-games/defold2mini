@@ -100,10 +100,14 @@ function M.on_message(self, message_id, message, sender)
     return delivery.on_message(self, message_id, message, sender)
 end
 
---- Forward window events from your existing listener. On focus gain the pump checks pending work
--- on its next update. This optional hook returns nothing and never installs a listener.
+--- Forward both focus loss and gain from your existing listener. Polling pauses on loss and checks
+-- pending work on the next available update after gain. This optional hook installs no listener and returns nothing.
 function M.on_window_event(self, event)
-    if event == window.WINDOW_EVENT_FOCUS_GAINED then delivery.wake() end
+    if event == window.WINDOW_EVENT_FOCUS_LOST then
+        delivery.set_focus(false)
+    elseif event == window.WINDOW_EVENT_FOCUS_GAINED then
+        delivery.set_focus(true)
+    end
 end
 
 M._attach = delivery.attach

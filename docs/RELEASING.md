@@ -214,7 +214,7 @@ git push origin refs/tags/vX.Y.Z
 Pushing a `v*` tag triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which:
 
 1. Checks the new tag against the package version and `origin/main` history, then runs `npm ci`, `REQUIRE_LUA=1 ./scripts/test.sh` and `npm run verify:consumer`. Both publication jobs check out the verified commit.
-2. Creates the GitHub Release with generated notes using the built-in `GITHUB_TOKEN` (if it does not already exist).
+2. Creates the GitHub Release using the built-in `GITHUB_TOKEN` if the release does not already exist. It uses the reviewed notes in `docs/releases/vX.Y.Z.md` when present, otherwise GitHub generates the notes.
 3. Publishes `@firefly-games/defold2mini` to npm **only once configured** (skipped cleanly until then).
 
 For a partial failure, first check which destination succeeded. Retry only

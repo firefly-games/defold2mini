@@ -11,7 +11,7 @@ node test/notify/build.mjs --device polling
 node test/notify/build.mjs --device native
 ```
 
-用开发者工具分别打开 `build/d3-polling-wechat`（D3 P）和 `build/d3-native-wechat`（D3 N）。预览后按提示分别回手机桌面约 5 秒、15 秒并返回，之后保持前台 60 秒，等待收尾，截取结果页。两份包均独立于旧的 D1、D2 包。
+用开发者工具按模式依次预览 `build/d3-polling-wechat`（蓝色 D3 P）和 `build/d3-native-wechat`（绿色 D3 N）。先在所有设备上测完同一个包，再生成下一个预览码。开始前核对模式与构建日志中的 BUILD 编号。每次构建生成一个新编号，同一份包跨设备保持一致。RUN 编号按启动生成。按提示分别回手机桌面约 5 秒、15 秒并返回，之后保持前台 60 秒，等待收尾，截取包含编号的结果页。
 
 纯模式使用标准引擎，允许有订阅时出现空轮询，分配器读数显示 na。Native 模式额外检查实际绑定、空读为零和分配器校准。两种模式都检查回调归属、恢复确认、重复投递、遗留请求和队列清空。
 

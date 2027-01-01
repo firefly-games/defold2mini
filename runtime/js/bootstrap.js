@@ -76,7 +76,7 @@ async function launch(target, config, scope, boot, platformServices, attachPump)
         if (!probed) throw new Error("Expected ABI 2 probe");
         const methods = sessionMethods(runtime, adapter, database, markPlayable, config, diagnostics);
         if (content) content.register(methods);
-        bridge = createTransport(methods, diagnostics, pump && pump.changed);
+        bridge = createTransport(methods, diagnostics, pump && pump.changed, runtime.lifecycle);
       }
       return bridge.run(text);
     }

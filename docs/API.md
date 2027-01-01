@@ -80,7 +80,7 @@ Forward from the receiving component's on_message. Returns true for SDK messages
 
 ### `sdk.on_window_event(self, event)`
 
-Forward window events from your existing listener. On focus gain the pump checks pending work on its next update. This optional hook returns nothing and never installs a listener.
+Forward both focus loss and gain from your existing listener. Polling pauses on loss and checks pending work on the next available update after gain. This optional hook installs no listener and returns nothing.
 
 ## Host objects
 

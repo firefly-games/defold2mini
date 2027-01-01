@@ -24,7 +24,9 @@ GO / GUI → sdk → html5.run → JS 方法表 → 平台服务
 
 只累计正的有限 `dt`。普通轮询的到期比较允许 2 µs 浮点误差，票据过期和内容挂载超时不使用该容差。长帧时 Defold 可能限制 `dt`，停帧期间 Lua 无法处理消息。
 
-轮询模式下，游戏可从已有窗口监听器转发 `sdk.on_window_event(self, event)`。恢复焦点时，若有待处理任务，在下一次容量允许的 pump 更新拉取一批。多次唤醒合并。恢复唤醒和满批续拉都要求触发时已有的请求或订阅仍需拉取。若它们都已结束，后来的新请求沿用原截止时间。一次 poll 仍拉取共享队列中所有符合预算的结果。窗口回调不跨桥、不合成生命周期事件、不执行用户回调。未转发时继续累计剩余时间。两条路径都不补跑停帧期间的轮询。[微信恢复延迟复测](WECHAT_PERFORMANCE_zh.md#恢复后的轮询时机)
+轮询模式下，游戏可从已有窗口监听器调用 `sdk.on_window_event(self, event)`，成对转发失焦和恢复焦点事件。失焦时暂停 Lua 轮询，恢复后若有待处理任务，在下一次容量允许的 pump 更新拉取一批。多次唤醒合并。恢复唤醒和满批续拉都要求触发时已有的请求或订阅仍需拉取。若它们都已结束，后来的新请求沿用原截止时间。一次 poll 仍拉取共享队列中所有符合预算的结果。窗口回调不跨桥、不合成生命周期事件、不执行用户回调。两种模式都不补跑停帧期间的轮询。[微信恢复延迟复测](WECHAT_PERFORMANCE_zh.md#恢复后的轮询时机)
+
+宿主隐藏期间，JS 对合法的 `poll` 返回空批次，保留队列，仍允许取消请求和订阅。未转发焦点事件或失焦通知尚未到达时，Lua 可能继续跨桥。诊断中的 `deferredPolls` 记录这些被拦截的调用，`polls` 和 `emptyPolls` 仅统计实际读取。恢复可见后，排队的生命周期事件和结果按原顺序投递。
 
 ## 2. Lua 接口
 
@@ -36,7 +38,7 @@ GO / GUI → sdk → html5.run → JS 方法表 → 平台服务
 | `sdk.subscribe(self, method, args, callback)` | 返回规则同 request。成功后可收到多次事件或一次终止错误 |
 | `sdk.stop(self, id)` | 停止等待或退订，返回 `ok, err`。重复停止安全，不能停止其他实例的活动记录 |
 | `sdk.on_message(self, message_id, message, sender)` | 返回是否属于 SDK 的通知。仅在当前实例有效且票据匹配时执行回调 |
-| `sdk.on_window_event(self, event)` | 可选的本地唤醒提示，仅处理 `window.WINDOW_EVENT_FOCUS_GAINED`。无返回值 |
+| `sdk.on_window_event(self, event)` | 可选。轮询模式处理 `window.WINDOW_EVENT_FOCUS_LOST` 和 `window.WINDOW_EVENT_FOCUS_GAINED`。无返回值 |
 | `sdk.detach(self)` | final 中调用。先撤销本实例的本地记录，再通知 JS 停止对应投递并释放该实例持有的资源。可重复 |
 
 所有异步回调签名为 `callback(self, data, err)`。一次性结果先移除 pending 再保护调用，用户异常只报告一次，不重新投递。成功值允许 false，按 err 判定。对象型服务由专用 Lua 包装持有引用，创建时显式传 self，禁止依赖脚本全局。
