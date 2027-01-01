@@ -15,23 +15,35 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   verify:
     name: Verify release tag
+    if: (github.event_name == 'push' && github.event.created && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
+
+      - name: Check tag, package version and main history
+        id: source
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          node scripts/verify_release.mjs "$TAG"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: npm ci
@@ -41,10 +53,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes luajit lua5.1
 
-      - name: Check release identity
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: node -e "require('node:assert').strictEqual(process.env.TAG, 'v' + require('./package.json').version)"
       - name: Run full check suite
         env:
           REQUIRE_LUA: "1"
@@ -63,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.verify.outputs.commit }}
           fetch-depth: 0
 
       - name: Create release with generated notes if absent
@@ -87,7 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.verify.outputs.commit }}
 
       - uses: actions/setup-node@v7
         with:

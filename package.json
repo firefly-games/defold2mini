@@ -31,6 +31,10 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "version:check": "node scripts/version.mjs --check",
+    "version:preview": "node scripts/version.mjs --preview",
+    "version:set": "node scripts/version.mjs --set",
+    "release:check": "npm run version:check && node scripts/verify_release.mjs",
     "verify:consumer": "node scripts/verify_consumer.mjs",
     "verify:defold": "node scripts/verify_defold_consumer.mjs",
     "test": "node --test test/*.test.mjs",

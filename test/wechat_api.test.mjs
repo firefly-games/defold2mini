@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { collectWechatApi, renderWechatFiles } from "../scripts/generate_wechat_api.mjs";
+import { loadSupportMatrix } from "../src/core/meta.mjs";
 import { descriptions } from "../scripts/lib/wechat_descriptions.mjs";
 import { makeWorkspace } from "./helpers/workspace.mjs";
 import { installWechatFixture } from "./helpers/wechat_fixture.mjs";
@@ -119,7 +120,7 @@ test("large service inventories remain discoverable within transport response li
   const { sessionMethods } = host.require("js/services.js");
   const methods = sessionMethods(runtime, { engineAudio: false, pixelRatio: 1 },
     { backendKind: "off", durable: false, health: {} }, () => {},
-    { subpackages: [], toolVersion: "0.5.0", engineVersion: "1.14.2", bootLayout: "main", startTimeoutMs: 100 });
+    { subpackages: [], toolVersion: loadSupportMatrix().toolVersion, engineVersion: "1.14.2", bootLayout: "main", startTimeoutMs: 100 });
   for (let i = 0; i < 500; i++) methods.set("ext.测试_" + i, { op: "query", call: () => ({}) });
   const bridge = createTransport(methods);
   t.after(() => bridge.close());

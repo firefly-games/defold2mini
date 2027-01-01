@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { exportBundle } from "../src/exporter/exporter.mjs";
+import { loadSupportMatrix } from "../src/core/meta.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 
@@ -594,7 +595,7 @@ test("rewarded preload shares the show lock and never settles a viewing", async 
 test("diagnostics and runtime metadata are bounded, including empty package lists", async (t) => {
   const { query, command } = await project(t, "wechat")();
   const info = query("runtime.info").data;
-  assert.equal(info.toolVersion, "0.5.0");
+  assert.equal(info.toolVersion, loadSupportMatrix().toolVersion);
   assert.equal(info.engineVersion, "1.14.2");
   assert.equal(info.engineSubpackage, "engine");
   assert.ok(info.pixelRatio > 0);

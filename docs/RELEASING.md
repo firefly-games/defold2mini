@@ -1,12 +1,43 @@
 # Release process
 
-A release is a tag on `main`. Tags are immutable: decide the version, validate
-that exact commit, then tag.
+Only `main` is long-lived. A published version is an immutable `vX.Y.Z`
+tag on a tested commit of `main`. The number in a checkout can describe
+an unpublished candidate. See the [maintainer guide](VERSIONING_zh.md).
+
+## Branches
+
+Small, reversible fixes can go directly to a clean, up-to-date main after
+local checks. Use a short branch and a pull request for changes to the SDK,
+ABI, saves, release tooling or other high-impact changes. A sole maintainer
+can review the diff and merge after CI passes. Keep polling and Native in
+one branch. Delete merged branches after confirming the remote contains
+the change. Never rewrite shared history to linearize an existing branch.
+
+The current `rebuild` branch is a one-time integration for ABI 2. Preserve
+its history when merging. Retire its explicit CI push trigger afterwards.
+Use the last release tag to reproduce old bugs. Backport only when an actual
+consumer needs the fix. Older release lines have no automatic publishing path.
 
 ## 1. Choose and apply the version
 
-The version lives in the following files that must agree; `test/support_matrix.test.mjs`
-and `test/skill.test.mjs` fail when they do not.
+Until 1.0, increment patch for compatible fixes and minor for features or
+incompatible changes. Document migrations. Start a candidate once per
+release cycle. Keep ABI, output schema and Defold versions independent.
+
+Run `npm ci` first. The following example previews the next patch without
+modifying files. To apply the intended version, run `npm run version:set -- X.Y.Z`.
+The command never creates commits or tags.
+
+```bash
+npm run version:check
+npm run version:preview -- 0.5.1
+```
+
+The current version comes from `support-matrix.json`. Review the diff,
+including README, user guides, example dependency and generated references.
+Update candidate wording and acceptance evidence separately. Keep historical
+reports unchanged. After editing manual sources, regenerate the references
+with `node scripts/generate_skill_references.mjs`.
 
 | File | Field |
 |---|---|
@@ -163,16 +194,33 @@ Preview a clean uninstrumented export on both systems. Compare delivery, saves, 
 
 ## 4. Tag and publish
 
+After CI and the relevant device checks pass on the same commit, run the
+read-only preflight from a clean checkout. It checks local references, so
+refresh them first. Stop if the output names a different commit.
+
 ```bash
-git tag v<version>
-git push origin v<version>
+git fetch origin main --tags
+npm run release:check
+```
+
+When ready to publish, replace `X.Y.Z` with the approved version. Push just
+that annotated tag. Never move an existing tag to retry a release.
+
+```bash
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin refs/tags/vX.Y.Z
 ```
 
 Pushing a `v*` tag triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which:
 
-1. Runs `npm ci`, `REQUIRE_LUA=1 ./scripts/test.sh`, and `npm pack --dry-run`.
+1. Checks the new tag against the package version and `origin/main` history, then runs `npm ci`, `REQUIRE_LUA=1 ./scripts/test.sh` and `npm run verify:consumer`. Both publication jobs check out the verified commit.
 2. Creates the GitHub Release with generated notes using the built-in `GITHUB_TOKEN` (if it does not already exist).
 3. Publishes `@firefly-games/defold2mini` to npm **only once configured** (skipped cleanly until then).
+
+For a partial failure, first check which destination succeeded. Retry only
+failed jobs for that tag. Manual dispatch from `main` accepts an existing
+release tag with the verification script in its tree. A successful workflow
+with npm disabled does not imply a published npm package.
 
 ### Enabling npm publishing (`@firefly-games/defold2mini`)
 
