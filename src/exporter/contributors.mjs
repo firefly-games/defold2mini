@@ -103,6 +103,10 @@ function addRuntime(tree, { config, engineModule, orientation }) {
     ...(platform.name === "wechat" && { iOSHighPerformance: true }),
     [platform.subpackageField]: subpackages,
   };
+  if (config.features?.ranking) {
+    gameJson.openDataContext = "openDataContext";
+    tree.files.set("openDataContext/index.js", readFileSync(join(RUNTIME_ROOT, "wechat_rank.open.js")));
+  }
   tree.files.set("game.json", `${JSON.stringify(gameJson, null, 2)}\n`);
 }
 

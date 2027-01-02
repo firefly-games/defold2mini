@@ -3,7 +3,7 @@
 本文是 CLI 选项、三平台差异、运行时行为（存档、音频、输入、画面、网络、分包）与常见问题的完整参考。首次导出请先看[快速开始](QUICK_START_zh.md)。
 
 > [!WARNING]
-CLI 和 Lua SDK 统一使用 v0.5.0 源码。在源码目录执行 `npm ci` 和 `npm pack`。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
+CLI 和 Lua SDK 统一使用 v0.6.0 源码。在源码目录执行 `npm ci` 和 `npm pack`。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
 
 ## 1. 环境准备
 
@@ -108,9 +108,11 @@ TikTok 不是抖音别名：入口、配置与命名空间均不同，且宿主�
 
 ## 6. Lua SDK
 
+微信单机项目可从 [`sdk.wechat_game(self, options)` 接入指南](WECHAT_OFFLINE_zh.md)开始。它负责能力探测、分享、推荐、广告、统计、好友榜和云存档流程。游戏自行决定入口、授权、奖励和存档格式。需要与当前源码配套的 Lua 库和导出工具。
+
 微信通过 **Message delivery** 选择 Pure Lua + JS 或 Native Extension，再点 **Save and Export**。对应配置为 `wechat.messageDelivery`，CLI 使用 `--message-delivery polling` 或 `--message-delivery native`。详见[微信双模式指南](WECHAT_NOTIFY_zh.md)。
 
-CLI 和 Lua SDK 统一使用 v0.5.0 源码。在源码目录执行 `npm ci` 和 `npm pack`。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
+CLI 和 Lua SDK 统一使用 v0.6.0 源码。在源码目录执行 `npm ci` 和 `npm pack`。在 Defold 工程中引入同一提交的库 ZIP 或复制 minigame 目录。异步调用只放一个常驻 /minigame/pump.go。每个使用异步调用的组件都应转发 on_message，并在 final 中 detach。
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -143,7 +145,7 @@ Defold 只有一个窗口监听器。没有监听器的游戏可参考[统一示
 
 [Lua API](API_zh.md) · [ABI 2](BRIDGE_ABI_2_zh.md)
 
-微信专用接口见[官方声明生成的包装](WECHAT_API.md)。使用 `local wx = require "minigame.wechat"`，例如 `wx.get_network_type(self, {}, callback)`；参数和结果字段沿用官方名称。异步组件仍通过 sdk.on_message 接收回调，final 调用 sdk.detach。监听通过 sdk.stop 或生成的 off_xxx(self, id) 释放。生成器逐项梳理全部 387 个 Wx 声明成员：184 个原生生成处理器和 28 个监听停止方法；login 返回 {code}，check_session 成功返回空对象，不再复用旧业务入口。微信的 account.*、ui.*、system.* 纯转发服务已移除，其余逐项列明类型或所有权限制。广告、支付、存储和对象保留现有 SDK 契约。新增人工示例先在本地 wechat_api_arguments 配置参数。完整实时能力列表从 runtime.capabilities 分页读取，runtime.info 标明能力前缀是否为满足返回限额而截断。
+微信专用接口见[官方声明生成的包装](WECHAT_API.md)。使用 `local wx = require "minigame.wechat"`，例如 `wx.get_network_type(self, {}, callback)`；参数和结果字段沿用官方名称。异步组件仍通过 sdk.on_message 接收回调，final 调用 sdk.detach。监听通过 sdk.stop 或生成的 off_xxx(self, id) 释放。生成器逐项梳理全部 387 个 Wx 声明成员：186 个原生生成处理器和 28 个监听停止方法；login 返回 {code}，check_session 成功返回空对象，不再复用旧业务入口。微信的 account.*、ui.*、system.* 纯转发服务已移除，其余逐项列明类型或所有权限制。广告、支付、存储和对象保留现有 SDK 契约。新增人工示例先在本地 wechat_api_arguments 配置参数。完整实时能力列表从 runtime.capabilities 分页读取，runtime.info 标明能力前缀是否为满足返回限额而截断。
 
 ## 7. 存档
 

@@ -57,6 +57,11 @@ export function renderApi(language) {
     ? "把创建时的 self 传给对象方法。宿主支持的方法随资源类型而异。在 final 中调用 sdk.detach。on_* 方法返回订阅编号，可用 sdk.stop 停止投递。"
     : "Pass the creating self to object methods. Support depends on resource type and host. Call sdk.detach in final. Methods starting with on_ return a subscription id that sdk.stop can cancel.", "");
   for (const record of api.methods) {
+    if (record.key === "game.report") {
+      out.push(chinese ? "## 微信游戏客户端" : "## WeChat game client", "", chinese
+        ? "通过 `local game = sdk.wechat_game(self, options)` 创建。完成回调为 `done(data, err)`，立即拒绝时也会调用。先检查 err。"
+        : "Create with `local game = sdk.wechat_game(self, options)`. Completion uses `done(data, err)`, including immediate rejection. Check err first.", "");
+    }
     out.push(`### \`${record.signature}\``, "", describe(zh.methods, record), "");
   }
   return `${out.join("\n").trimEnd()}\n`;

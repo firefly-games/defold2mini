@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
 import { z } from "zod";
+import { wechatFeatures } from "./wechat_features.mjs";
 
 import { ExportError } from "../core/errors.mjs";
 import { isDirectory, isFile, isInside } from "../core/fs.mjs";
@@ -16,6 +17,7 @@ import { locateBundle } from "../engine/bundle_reader.mjs";
 
 const SUBPACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const RESERVED_NAMES = new Set([
+  "opendatacontext",
   ENGINE_SUBPACKAGE, MAIN_BOOT_DIRECTORY, ASSETS_DIRECTORY, "js", "game.js", "game.json", "adapter.js",
   ...PROJECT_FILES, MANIFEST_NAME,
 ].map((name) => name.toLowerCase()));
@@ -273,7 +275,11 @@ export function prepareExportConfig(options, bob) {
     throw new ExportError("the startup timeout must be a positive number of milliseconds");
   }
 
+  const features = wechatFeatures.optional().safeParse(options.features);
+  if (!features.success) throw new ExportError("Invalid WeChat features: " + features.error.message);
+  if (features.data && platform.name !== "wechat") throw new ExportError("features requires WeChat");
   return Object.freeze({
+    features: features.data,
     platform,
     outputDir,
     assetsDir,

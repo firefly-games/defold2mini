@@ -110,7 +110,9 @@ for chunk_z = 0, world.CHUNKS - 1 do
         water = water + build.water_chunk(w, chunk_x, chunk_z).count
     end
 end
-check("the sea is drawn", water > 3000 and build.ocean(200).count == 24 and build.sea_floor(200).count == 24, water)
+local sea = build.open_sea(200)
+check("the sea is drawn", water > 3000 and build.ocean(sea).count == 24 and build.sea_floor(sea).count == 24, water)
+require("test.mesh")(check)
 print(("demo island: %d land cells, %d solid vertices (largest chunk %d), %d water vertices"):format(stats.land, total, most, water))
 
 -- Saving: bytes and the island code give the same island back.
@@ -211,5 +213,6 @@ world.sculpt(w, "lower", 0, 0, 30, 20)
 local removed = world.tidy(w, catalog.is_building)
 check("tidy removes drowned objects", removed > 5 and world.stats(w).objects == 0, removed)
 
+require("test.wechat")(check)
 print(("%d checks passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

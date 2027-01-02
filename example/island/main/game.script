@@ -12,6 +12,8 @@ local progress_m = require "island.progress"
 local demo = require "island.demo"
 local app = require "island.app"
 local sdk = require "minigame.sdk"
+local wechat = require "island.wechat"
+local wx = require "minigame.wechat"
 
 local SAVE_FILE = sys.get_save_file("pinch_an_island", "save")
 local UNDO_LIMIT = 40
@@ -178,11 +180,12 @@ local function save_now(self)
     self.store.slot = app.slot
     self.store.progress = progress_m.save(app.progress)
     self.store.sky = { hour = app.hour, season = app.season, weather = app.weather }
-    sys.save(SAVE_FILE, self.store)
+    local saved = sys.save(SAVE_FILE, self.store)
     for index = 1, 3 do
         local slot = self.store.slots[index]
         app.slots[index] = slot and { land = slot.land, level = slot.level } or false
     end
+    return saved
 end
 
 local function save_soon(self)
@@ -471,7 +474,17 @@ local HELP = {
 
 local function handle(self, command)
     local kind = command.type
-    if kind == "tool" then
+    if kind == "wechat" then
+        return wechat.run(self, command.key)
+    elseif kind == "cloud_restore" then
+        if command.slot ~= app.slot or not load_island(self, command.code, true) then return app.say("无法加载云端地图") end
+        review(self)
+        save_soon(self)
+        app.say("已恢复云端地图，可以撤销")
+    elseif kind == "apply_update" then
+        if not save_now(self) then return app.say("保存失败，已取消更新") end
+        if not sdk.command("updates.apply", {}) then app.say("更新暂不可用") end
+    elseif kind == "tool" then
         if app.progress.unlocked[command.key] then
             app.tool = command.key
             app.group = catalog.tool_by_key[command.key].group
@@ -554,43 +567,63 @@ local function handle(self, command)
         end
     elseif kind == "photo" then
         app.photo = command.on
-        if not command.on then app.filter, app.frame = 1, 1 end
+        if not command.on then
+            app.filter, app.frame = 1, 1
+            if self.took_photo then wechat.after_photo(self) end
+            self.took_photo = false
+        end
     elseif kind == "filter" then
         app.filter = command.index
     elseif kind == "frame" then
         app.frame = command.index
     elseif kind == "shutter" then
+        self.took_photo = true
         app.progress.flag.photo = true
         app.flash = app.now
         app.say("咔嚓！现在截屏，就能晒出去", 2.6)
     elseif kind == "copy_code" then
         local code = world.to_code(self.w)
         app.code = code
-        app.progress.flag.shared = true
         if self.runtime then
-            local id = sdk.request(self, "ui.set_clipboard", { data = "来逛逛我捏的小岛：" .. code }, function(_, _, err)
-                app.say(not err and "岛屿码已复制，发给朋友吧" or "复制没成功，再试一次")
-            end)
+            local function copied(owner, _, err)
+                if err then return app.say("复制没成功，再试一次") end
+                app.progress.flag.shared = true
+                review(owner)
+                save_soon(owner)
+                app.say("岛屿码已复制，发给朋友吧")
+            end
+            local args = { data = "来逛逛我捏的小岛：" .. code }
+            local id
+            if self.wechat then id = wx.set_clipboard_data(self, args, copied)
+            else id = sdk.request(self, "ui.set_clipboard", args, copied) end
             if not id then app.say("剪贴板不可用") end
+            return
         else
+            app.progress.flag.shared = true
             app.say("岛屿码已生成")
         end
     elseif kind == "paste_code" then
         local function visit(text)
             if load_island(self, text, true) then
                 app.say("到朋友的岛上啦，撤销可以回来", 3)
+                review(self)
+                save_soon(self)
             else
                 app.say("剪贴板里没有岛屿码")
             end
-            review(self)
         end
         if self.runtime then
-            local id = sdk.request(self, "ui.get_clipboard", {}, function(_, result)
+            local function pasted(_, result, err)
+                if err then return app.say("无法读取剪贴板") end
                 visit(result and result.data or "")
-            end)
+            end
+            local id
+            if self.wechat then id = wx.get_clipboard_data(self, {}, pasted)
+            else id = sdk.request(self, "ui.get_clipboard", {}, pasted) end
             if not id then app.say("剪贴板不可用") end
+            return
         else
-            visit(command.text or "")
+            return visit(command.text or "")
         end
     elseif kind == "slot" then
         local index = command.index
@@ -694,6 +727,7 @@ local function stored(key, fallback)
 end
 
 function init(self)
+    window.set_listener(sdk.on_window_event)
     self.runtime = sdk.query("runtime.info", {})
     math.randomseed(os.time())
     self.cam = { yaw = 0.55, pitch = 0.86, dist = 60, tx = 0, tz = 1 }
@@ -704,6 +738,7 @@ function init(self)
     local store = sys.load(SAVE_FILE)
     if type(store) ~= "table" or type(store.slots) ~= "table" then store = { slots = {} } end
     self.store = store
+    wechat.init(self)
     app.progress = progress_m.load(store.progress)
     if not store.progress then app.progress.tutorial = 1 end
     app.slot = (store.slot == 2 or store.slot == 3) and store.slot or 1
@@ -757,12 +792,16 @@ function init(self)
     self.chunks = {}
     self.props_dirty = {}
     for index = 1, world.CHUNKS * world.CHUNKS do
-        self.chunks[index] = { ground = gfx.new("#solid_factory"), props = gfx.new("#solid_factory"), water = gfx.new("#water_factory") }
+        local sheet = build.chunk_sheet(index)
+        self.chunks[index] = {
+            ground = gfx.new("#solid_factory", build.sea_floor(sheet)),
+            props = gfx.new("#solid_factory"),
+            water = gfx.new("#water_factory", build.ocean(sheet)),
+        }
     end
-    self.ocean = gfx.new("#water_factory")
-    gfx.upload(self.ocean, build.ocean(460))
-    self.sea_floor = gfx.new("#solid_factory")
-    gfx.upload(self.sea_floor, build.sea_floor(460))
+    local sea = build.open_sea(460)
+    self.ocean = gfx.new("#water_factory", build.ocean(sea))
+    self.sea_floor = gfx.new("#solid_factory", build.sea_floor(sea))
     self.actors = gfx.new("#solid_factory")
     self.bodies = {}
     self.sails = {}
@@ -780,6 +819,9 @@ function init(self)
     update_sky(self)
     review(self)
     self.started = true
+    if self.runtime then
+        timer.delay(0, false, function() sdk.command("startup.first_playable", {}) end)
+    end
     print(("[island] ready: %d land cells, task %d, level %d, %d islanders"):format(
         app.progress.stats.land, app.progress.task, app.level, #self.life.people))
 end
@@ -1002,6 +1044,8 @@ function on_message(self, id, message, sender)
 end
 
 function final(self)
+    window.set_listener(nil)
+    wechat.close(self)
     sdk.detach(self)
     if not self.scene then save_now(self) end
 end

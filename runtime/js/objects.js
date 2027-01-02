@@ -12,18 +12,23 @@ const audioOptions = {
 };
 const unit = { adUnitId: nonempty };
 
-function listen(entry, event, send) {
+function listen(entry, event, send, named = false) {
   const object = entry.object;
-  const on = object["on" + event];
-  const off = object["off" + event];
+  const on = named ? object.on : object["on" + event];
+  const off = named ? object.off : object["off" + event];
   if (typeof on !== "function" || typeof off !== "function") throw new Error("Missing listener pair");
   let live = true;
   let removing = false;
   function handler(result) {
     if (!live) return;
     const data = {};
-    for (const key of ["width", "height", "errCode", "isEnded"]) {
-      if (result && scalar(result[key])) data[key] = result[key];
+    if (named) {
+      if (result && event === "destroy" && typeof result.isRecommended === "boolean") data.isRecommended = result.isRecommended;
+      if (result && event === "error" && Number.isFinite(result.errCode)) data.errCode = result.errCode;
+    } else {
+      for (const key of ["width", "height", "errCode", "isEnded"]) {
+        if (result && scalar(result[key])) data[key] = result[key];
+      }
     }
     send(data);
   }
@@ -35,14 +40,18 @@ function listen(entry, event, send) {
         live = false;
         if (released) send(null, "RELEASED");
       }
-      off.call(object, handler);
+      if (named) off.call(object, event, handler);
+      else off.call(object, handler);
       entry.listeners.delete(remove);
     } finally {
       removing = false;
     }
   }
   entry.listeners.add(remove);
-  try { on.call(object, handler); } catch (error) {
+  try {
+    if (named) on.call(object, event, handler);
+    else on.call(object, handler);
+  } catch (error) {
     remove();
     throw error;
   }
@@ -139,7 +148,8 @@ function buttonMethods(methods) {
   methods.event("on_tap", "Tap");
 }
 
-function pageMethods({ request }) {
+function pageMethods({ request, namedEvent }) {
+  namedEvent("on_event", ["ready", "show", "destroy", "error"]);
   request("load", { openlink: nonempty }, hasMethod("load"), (page, args) => page.load({ openlink: args.openlink }));
   request("show", {}, hasMethod("show"), (page) => page.show());
 }
@@ -316,6 +326,11 @@ export function registerObjects(methods, { api, platform }, diagnostics) {
       event(action, event) {
         const paired = (object) => typeof object["on" + event] === "function" && typeof object["off" + event] === "function";
         add(action, "subscribe", {}, paired, (entry, _, send) => listen(entry, event, send));
+      },
+      namedEvent(action, events) {
+        const paired = (object) => typeof object.on === "function" && typeof object.off === "function";
+        add(action, "subscribe", { event: (value) => events.includes(value) }, paired,
+          (entry, args, send) => listen(entry, args.event, send, true));
       },
     });
   }

@@ -23,7 +23,8 @@ function boundary(name) {
   if (/File|FileSystem/.test(name)) return "File access requires a declared-path owner";
   if (/^(?:requestMidas|requestGamePayment|pay$)/.test(name)) return "Payments require order verification and deduplication";
   if (/Socket|BufferURL/.test(name) || name === "loadFont") return "Task/binary/asset access requires an engine or resource owner";
-  if (/^(?:on|off)Share(?:AppMessage|Timeline)$/.test(name)) return "Synchronous share provider uses cached share.configure state";
+  if (/^(?:on|off)ShareTimeline$/.test(name)) return "Synchronous timeline provider uses cached share.timeline state";
+  if (/^(?:on|off)ShareAppMessage$/.test(name)) return "Synchronous share provider uses cached share.configure state";
   if (name === "shareAppMessage") return "Use share.direct/share.configure for cached sharing policy";
   if (/^create/.test(name)) return "Native object factory requires a resource owner";
   return "";
@@ -53,7 +54,7 @@ export const selection = [
 ];
 const callbacks = new Set(["success", "fail", "complete"]);
 // Official IAnyObject has no value contract. Omit this field instead of generating an untyped pass-through.
-const omittedFields = new Set(["SubscriptionsSetting.itemSettings"]);
+const omittedFields = new Set(["SubscriptionsSetting.itemSettings", "OpenCustomerServiceConversationSuccessCallbackResult.query"]);
 
 /** Parse the official namespace; unknown, function, handle and recursive shapes fail generation instead of widening to any. */
 export function collectWechatApi(definitions = sourcePath, selected = null) {
@@ -180,7 +181,11 @@ export function collectWechatApi(definitions = sourcePath, selected = null) {
     }
     const fields = {};
     for (const parameter of sig.parameters) {
-      fields[parameter.name] = { type: schema(concrete(symbolType(parameter))),
+      const type = concrete(symbolType(parameter));
+      // This single analytics parameter is declared IAnyObject. Permit flat metrics only.
+      const metrics = policy.name === "reportEvent" && parameter.name === "data" &&
+        parameter.valueDeclaration.type?.getText() === "IAnyObject";
+      fields[parameter.name] = { type: metrics ? { fields: {}, record: { union: ["string", "number", "boolean"] } } : schema(type),
         ...(parameter.valueDeclaration.questionToken ? { optional: true } : {}) };
     }
     return { ...entry, form: "positional", parameters: sig.parameters.map((parameter) => parameter.name),

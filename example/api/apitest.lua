@@ -6,6 +6,11 @@ function M.check_delivery(self, done)
     local info, failure = sdk.query("runtime.info", {})
     if not info then return done(failure.code) end
     local wechat = info.platform == "wechat"
+    if wechat then
+        local game, err = sdk.wechat_game(self, { runtime = info })
+        if not game then return done(err.code) end
+        if not game.supported["wx.checkSession"] then return done("UNSUPPORTED") end
+    end
     local method = wechat and "wx.checkSession" or "account.check_session"
     local id, issue = sdk.request(self, method, {}, function(owner, result, err)
         if owner ~= self then return done("WRONG OWNER") end

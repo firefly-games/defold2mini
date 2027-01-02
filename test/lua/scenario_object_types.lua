@@ -10,6 +10,16 @@ return function()
     current = "owner"
     local owner = {}
     local platform = assert(sdk.query("runtime.info", {})).platform
+    local game, err = sdk.wechat_game(owner, { defaults = { title = "Example", analytics = false }, source = "lobby" })
+    if platform == "wechat" then
+        assert(game and game.config.title == "Example" and game.supported["runtime.info"])
+        assert(not game:report("enter", "lobby"))
+        game:rewarded(function(result, issue) assert(not result and issue.code == "UNAVAILABLE") end)
+        game:write_save("bad input", 0, function(result, issue) assert(not result and issue.code == "INVALID_ARGUMENT") end)
+        game:close_overlay()
+    else
+        assert(not game and err.code == "UNSUPPORTED")
+    end
     local methods = {
         audio = "play pause stop seek get_volume set_volume set_loop on_play on_pause on_ended on_error on_canplay on_stop",
         banner = "show hide style get_style on_load on_resize on_error",
@@ -17,7 +27,7 @@ return function()
         interstitial = "load show on_load on_close on_error",
         splash = "load show hide on_load on_close on_error",
         button = "show hide style get_style on_tap",
-        page = "load show",
+        page = "load show on_event",
     }
     local all = { destroy = true }
     for _, names in pairs(methods) do

@@ -5,7 +5,7 @@
 声明来源：[微信官方 minigame-api-typings](https://github.com/wechat-miniprogram/minigame-api-typings)，锁定 3.8.24。
 API 声明 SHA-256：`d1b9851aa4dc97be671a657d058e343b24aecc0b12f45d7992094f96728da9f6`。逐项扫描 387 个 Wx 声明成员，不将“首批新增”当作完整范围。
 
-生成实现 184 项；监听停止别名 28 项；其余 175 项见完整清单。
+生成实现 186 项；监听停止别名 28 项；其余 173 项见完整清单。
 
 “生成”表示声明可表达且已接入本地检查，不表示逐个完成实际宿主或真机验收。只在微信且宿主实际提供 API 时注册。缺失能力返回 UNSUPPORTED。
 
@@ -35,6 +35,8 @@ login 采用官方 {timeout?} 参数并返回 {code}，缺少 code、类型错�
 业务层单独管理 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重与核实、广告结算、组件持有的 SDK Object、lifecycle.* 和 diagnostics.*。这些能力不生成 wx 别名。project.js 只保留 legacyKeys 迁移配置。
 
 ## 声明边界与人工验证
+
+openCustomerServiceConversation 省略未定义字段结构的返回值 query。reportEvent 的 data 仅接受一层字符串、数字或布尔值字段。分享卡片、推荐组件和广告的手写接口见[微信单机游戏接入](WECHAT_OFFLINE_zh.md)。
 
 生成包装不会切换微信执行域。仅限开放数据域的接口（如 getUserCloudStorage、getGroupInfo、shareMessageToFriend）不能据此认定主域可用。getRelationFriendList 需要 scope.interactedUserInfo。调用前检查实际能力、用户授权与启动场景。
 
@@ -265,7 +267,7 @@ requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值�
 | wx.offScreenRecordingStateChanged | stop-alias | stop |
 | wx.offShareAppMessage | needs-adapter | Synchronous share provider uses cached share.configure state |
 | wx.offShareMessageToFriend | stop-alias | stop |
-| wx.offShareTimeline | needs-adapter | Synchronous share provider uses cached share.configure state |
+| wx.offShareTimeline | needs-adapter | Synchronous timeline provider uses cached share.timeline state |
 | wx.offShow | needs-adapter | Engine-owned event; needs engine fan-out rather than a second native listener |
 | wx.offTouchCancel | needs-adapter | Engine-owned event; needs engine fan-out rather than a second native listener |
 | wx.offTouchEnd | needs-adapter | Engine-owned event; needs engine fan-out rather than a second native listener |
@@ -326,7 +328,7 @@ requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值�
 | wx.onScreenRecordingStateChanged | generated | wx.onScreenRecordingStateChanged |
 | wx.onShareAppMessage | needs-adapter | Synchronous share provider uses cached share.configure state |
 | wx.onShareMessageToFriend | generated | wx.onShareMessageToFriend |
-| wx.onShareTimeline | needs-adapter | Synchronous share provider uses cached share.configure state |
+| wx.onShareTimeline | needs-adapter | Synchronous timeline provider uses cached share.timeline state |
 | wx.onShow | needs-adapter | Engine-owned event; needs engine fan-out rather than a second native listener |
 | wx.onSocketClose | needs-adapter | Task/binary/asset access requires an engine or resource owner |
 | wx.onSocketError | needs-adapter | Task/binary/asset access requires an engine or resource owner |
@@ -354,7 +356,7 @@ requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值�
 | wx.openChannelsUserProfile | generated | wx.openChannelsUserProfile |
 | wx.openChatTool | generated | wx.openChatTool |
 | wx.openCustomerServiceChat | generated | wx.openCustomerServiceChat |
-| wx.openCustomerServiceConversation | needs-adapter | Unsupported untyped value: any |
+| wx.openCustomerServiceConversation | generated | wx.openCustomerServiceConversation |
 | wx.openPhotoTopicView | needs-adapter | Unsupported untyped value: any |
 | wx.openPrivacyContract | generated | wx.openPrivacyContract |
 | wx.openSetting | generated | wx.openSetting |
@@ -366,7 +368,7 @@ requestSubscribeSystemMessage 的 MSG_TYPE 按动态消息类型键处理，值�
 | wx.removeStorage | needs-adapter | Local storage must retain isolated keys and save protection |
 | wx.removeStorageSync | needs-adapter | Local storage must retain isolated keys and save protection |
 | wx.removeUserCloudStorage | generated | wx.removeUserCloudStorage |
-| wx.reportEvent | needs-adapter | Unsupported untyped value: any |
+| wx.reportEvent | generated | wx.reportEvent |
 | wx.reportMonitor | generated | wx.reportMonitor |
 | wx.reportPerformance | generated | wx.reportPerformance |
 | wx.reportScene | needs-adapter | Unsupported untyped value: any |

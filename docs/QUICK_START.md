@@ -1,6 +1,6 @@
 # Quick start
 
-Defold 1.14.2 · ABI 2 · v0.5.0
+Defold 1.14.2 · ABI 2 · v0.6.0
 
 ## What you need
 
@@ -46,7 +46,7 @@ Exported MyGame (Defold 1.14.2) for WeChat Mini Game
 
 ## 3. Add the Lua SDK (optional)
 
-Use the v0.5.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
+Use the v0.6.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
 
 ```lua
 local sdk = require "minigame.sdk"

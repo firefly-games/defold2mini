@@ -3,6 +3,7 @@
     "Setup": "服务与组件"
   },
   "functions": {
+    "wechat_game": "为当前组件创建微信游戏客户端。选项、生命周期和调用示例见 docs/WECHAT_OFFLINE_zh.md。",
     "query": "立即读取服务结果。false 也是有效结果，用 err 判断是否失败。",
     "command": "执行同步服务命令。成功只表示命令已受理。",
     "request": "发起一次请求，在发起请求的组件中转发 on_message 以接收结果。",
@@ -16,12 +17,28 @@
     "create_interstitial": "用 options.adUnitId 创建插屏广告。",
     "create_splash": "用 options.adUnitId 创建开屏广告，需宿主支持这一广告类型。",
     "create_club_button": "创建微信游戏圈按钮，options 中传入按钮类型和布局。",
-    "create_club_page": "创建微信游戏圈页面管理器，加载页面时传入 openlink。",
+    "create_club_page": "创建微信开放页面管理器，用于推荐组件或游戏圈。加载时传入 openlink。",
     "detach": "在组件 final 中停止投递并释放本组件的资源。",
     "on_message": "在接收组件的 on_message 里转交。SDK 消息返回 true，过期票据也会被消费。",
     "on_window_event": "可选。由游戏已有的窗口监听器成对转发失焦和恢复焦点事件。失焦时暂停轮询，恢复后在首次可用更新检查待处理任务。无返回值，SDK 不会注册窗口监听器。"
   },
   "methods": {
+    "game.report": "开启统计后上报预定义事件。请勿传身份信息和存档内容。",
+    "game.observe": "监听网络和可见性变化。on_network 收到联网标记，隐藏时关闭浮层。每个实例只注册一次。",
+    "game.configure_share": "初始化菜单分享与朋友圈卡片，创建实例后调用一次。",
+    "game.share": "由玩家点击触发分享，可传临时图片路径替换卡片封面。返回成功只代表调用已受理。",
+    "game.subscribe_message": "请求授权配置的订阅模板。用 data.accepted 判断是否同意。",
+    "game.toggle_recording": "按当前状态开始或停止录屏，检查 data.state 是否为 recording 或 ready。",
+    "game.share_recording": "在玩家单独点击时打开回放分享面板。",
+    "game.open_page": "传 recommend 或 club 打开页面。包含冷却和并发保护，仅在关闭事件确认推荐时调用 recommended。",
+    "game.preload": "预加载激励视频，不自动播放，已有缓存或请求时跳过。",
+    "game.rewarded": "播放激励广告。仅当 data.completed == true 时由游戏幂等发奖。",
+    "game.show_interstitial": "在自然间歇加载插屏。展示前再次检查可选的 can_show 条件，加载超时跳过。",
+    "game.close_overlay": "关闭好友榜和展示广告，在 detach 前调用。",
+    "game.display_ad": "传 banner 或 custom 和微信样式，返回受理标记。宿主关闭或报错时 on_close 接收可选的错误表。",
+    "game.rank_score": "取得明确同意后上传非负整数成绩并打开好友榜。",
+    "game.read_save": "读取云存档 data.code 与 data.version。版本为零表示尚无存档。",
+    "game.write_save": "按最近读取的版本写入可移植文本。遇到 data.conflict 应先解决冲突。",
     "object.destroy": "返回 accepted、err。BUSY 保留原状态。受理后立即停止对象操作和事件，原生释放由 JS 跟进到完成。重复调用共享在途任务，无需轮询。可选 callback(owner, data, err) 报告最终结果。收到 HOST_ERROR 可用原句柄显式重试。detach 只取消通知。无人接收时，框架仅对 Promise 明确拒绝补一次清理。OUTCOME_UNKNOWN 会禁用句柄的普通操作，不可自动重放结果不明的销毁。",
     "object.show": "请求展示广告或游戏圈页面，返回请求编号。",
     "object.hide": "同步隐藏横幅广告、开屏广告或游戏圈按钮。",
@@ -49,6 +66,7 @@
     "custom_ad.on_hide": "监听宿主发出的自定义广告隐藏事件。",
     "club_button.show": "同步显示游戏圈按钮。",
     "club_button.on_tap": "监听游戏圈按钮点击。",
-    "club_page.load": "请求加载 openlink 指定的游戏圈页面，返回请求编号。"
+    "club_page.load": "请求加载 openlink 指定的微信开放页面，返回请求编号。",
+    "club_page.on_event": "监听 ready、show、destroy 或 error。推荐组件关闭时可能返回 isRecommended。"
   }
 }

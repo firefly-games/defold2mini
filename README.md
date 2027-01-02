@@ -1,4 +1,4 @@
-# Defold Mini Game · v0.5.0
+# Defold Mini Game · v0.6.0
 
 <img src="docs/images/banner-en.svg" alt="The HTML5 bundle Defold writes (dmloader.js, the engine glue, the engine binary, the archive) goes through one defold-minigame export command and becomes a WeChat, Douyin, or TikTok mini-game project." />
 
@@ -7,6 +7,8 @@ ABI 2 · Experimental support. Export single-threaded Defold 1.14.2 HTML5 bundle
 [English](README.md) · [中文](README_zh.md) · [Quick start](docs/QUICK_START.md) · [Usage](docs/USAGE.md) · [Examples](example/README.md) · [Lua API](docs/API.md) · [Acceptance](docs/ACCEPTANCE_zh.md) · [Branches and releases](docs/RELEASING.md)
 
 ## Run from a release checkout
+
+For WeChat, [the game client](docs/WECHAT_OFFLINE_zh.md) provides sharing, recommendations, ads, recording, leaderboards and cloud save workflows. Use the same revision for the CLI and Lua library. Until a candidate tag is published, use a local copy of the SDK.
 
 ```bash
 npm ci

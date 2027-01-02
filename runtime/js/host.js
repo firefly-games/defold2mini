@@ -176,6 +176,7 @@ export function preflight(target, config, scope, boot, platformServices) {
     performance: createPerformanceShim(api, global, scope),
     platformServices,
     bindServices() {
+      if (target === "wechat") api.cloud = () => readProperty(host, "cloud");
       for (const name of SERVICE_METHODS) bindMethod(host, api, name);
       platformServices.bindPlatform(target, (name) => bindMethod(host, api, name));
     },

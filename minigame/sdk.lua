@@ -1,13 +1,19 @@
 local transport = require "minigame.internal.transport"
 local delivery = require "minigame.internal.delivery"
 local objects = require "minigame.internal.objects"
-local M = { VERSION = "0.5.0", ABI = transport.ABI }
+local wechat_game = require "minigame.internal.wechat_game"
+local M = { VERSION = "0.6.0", ABI = transport.ABI }
 
 -- Resource and content methods use dedicated SDK wrappers.
 local function reserved(method)
     if type(method) ~= "string" then return false end
     return method:match("^content%.") or method:match("^audio%.") or method:match("^club%.button%.") or method:match("^club%.page%.")
         or (method:match("^ads%.") and method ~= "ads.rewarded.show" and method ~= "ads.rewarded.load")
+end
+
+--- Create a WeChat game client for this component. See docs/WECHAT_OFFLINE_zh.md for options and workflows.
+function M.wechat_game(self, options)
+    return wechat_game.new(M, self, options or {})
 end
 
 --- Check err before using the result. A successful query can return false.
@@ -83,7 +89,7 @@ function M.create_club_button(self, options)
     return objects.create(self, "club.button", options)
 end
 
---- Create a WeChat Game Club page manager. Pass the openlink when loading the page.
+--- Create a WeChat PageManager for recommendations or Game Club. Pass the openlink to load.
 function M.create_club_page(self, options)
     if options == nil then options = {} end
     return objects.create(self, "club.page", options)

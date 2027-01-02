@@ -50,7 +50,7 @@ export const PLATFORM_SERVICES = Object.freeze({
  */
 export function runtimeFiles(platform, delivery = "polling") {
   const files = [...COMMON_RUNTIME_FILES, "js/" + PLATFORM_SERVICES[platform] + ".js"];
-  if (platform === "wechat") files.push("js/wechat_generated.js");
+  if (platform === "wechat") files.push("js/wechat_generated.js", "js/wechat_game.js", "js/wechat_rank.js");
   if (platform === "wechat" && delivery === "native") files.push("js/notify.js");
   return files;
 }

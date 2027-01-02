@@ -243,9 +243,14 @@ end
 
 local ClubPage = { destroy = Shared.destroy, show = Shared.show }
 
---- Load the Game Club page at openlink and return a request id.
+--- Load a WeChat page such as the recommendation dialog using its openlink.
 function ClubPage:load(owner, openlink, callback)
     return start_resource_call(self, owner, "request", "load", { openlink = openlink }, callback)
+end
+
+--- Observe ready, show, destroy or error. Recommendation status is optional on destroy.
+function ClubPage:on_event(owner, event, callback)
+    return start_resource_call(self, owner, "subscribe", "on_event", { event = event }, callback)
 end
 
 local handles = {

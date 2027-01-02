@@ -119,6 +119,7 @@ export class BrowserEnvironment {
       try {
         return callback(this.performance.now());
       } finally {
+        if (!this._disposed && this.afterRender) this.afterRender();
         if (!this._disposed && this._frameEndTimer === null && this.touchInput.hasPendingFrameWork()) {
           this._frameEndTimer = setTimeout(() => {
             this._frameEndTimer = null;
@@ -249,6 +250,8 @@ export class BrowserEnvironment {
       platform: this._platform,
       canvas: this.canvasHost.canvas,
       nativeCanvas: this.canvasHost.nativeCanvas,
+      webgl2: () => this.canvasHost._contextCache.get("webgl2"),
+      afterRender: (fn) => { this.afterRender = fn; },
       usesProxyCanvas: this.canvasHost.usesProxyCanvas,
       window: this.window,
       document: this.document,

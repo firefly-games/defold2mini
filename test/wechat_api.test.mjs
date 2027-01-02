@@ -161,6 +161,24 @@ test("generated positional commands and boolean queries preserve the native sign
   assert.deepEqual(calls, [30]);
 });
 
+test("game support excludes untyped query data and event reporting accepts only flat metrics", async (t) => {
+  const calls = [];
+  const c = await client(t, { extend(api) {
+    api.openCustomerServiceConversation = ({ sessionFrom, success }) => {
+      assert.equal(sessionFrom, "island");
+      success({ path: "game", query: { ignored: true } });
+    };
+    api.reportEvent = (name, fields) => calls.push([name, { ...fields }]);
+  } });
+  assert.ok(c.call("request", "wx.openCustomerServiceConversation", { sessionFrom: "island" }).ok);
+  assert.deepEqual(c.poll()[0].data, { path: "game" });
+  const report = data => c.call("command", "wx.reportEvent", { eventId: "round", data });
+  assert.equal(report({ extra: { nested: 1 } }).error.code, "INVALID_ARGUMENT");
+  const stats = { stage: 2, won: false, world: "ocean" };
+  assert.ok(report(stats).ok);
+  assert.deepEqual(calls, [["round", stats]]);
+});
+
 test("login uses the generated official options and code result without legacy mode or loggedIn", async (t) => {
   const timeouts = [];
   const c = await client(t, { extend(api) {

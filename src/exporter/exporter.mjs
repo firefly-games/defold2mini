@@ -109,10 +109,10 @@ export function exportPreparedBundle(prepared, bundleDir) {
   if (config.engineOverrideRequested) throw new ExportError("ABI 2 requires strict engine checks");
   const engineVersion = bundle.dmloader.engineVersion;
   if (!engineRecord) {
-    warnings.push(
-      `Defold ${engineVersion || "(unknown version)"} is not in the support matrix; `
-      + "the WASM binary and JS glue must match the verified release, including the SDK SHA. Treat this build as unverified.",
-    );
+    const version = engineVersion || "(unknown version)";
+    warnings.push(notifyAvailable
+      ? `Defold ${version} Native Extension uses a custom engine. This build is unverified. Test it on devices before shipping.`
+      : `This build of Defold ${version} is unverified. The WASM binary, JS glue and SDK SHA must match a verified release.`);
   }
 
   // 4. Engine module

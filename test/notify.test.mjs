@@ -13,7 +13,11 @@ test("native capability requires the glue mapping, hooks and a defined i32 -> i3
   const ok = make(hooks + mapping);
   assert.equal(inspectBundle(ok.bundleDir).notifyAvailable, true);
   assert.throws(() => ok.export("wechat", { messageDelivery: "polling" }), /without minigame_notify/);
-  assert.equal(ok.export("wechat", { requireNotify: true }).report.notifyAvailable, true);
+  const result = ok.export("wechat", { requireNotify: true });
+  assert.equal(result.report.notifyAvailable, true);
+  assert.equal(result.report.engineInSupportMatrix, false);
+  assert.match(result.warnings[0], /Native Extension.*custom engine.*unverified/);
+  assert.doesNotMatch(result.warnings[0], /is not in the support matrix/);
   const wrongType = moduleWithCode([], { extraSections: [section(7, vec([[...name("run"), 0, 0]]))] });
   for (const ws of [make(mapping), make(hooks + "// " + mapping), make(hooks + mapping.replace("run", "missing")),
     make(hooks + mapping, wrongType)]) {

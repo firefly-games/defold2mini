@@ -1,5 +1,7 @@
 # 微信接口的业务调用样例
 
+完整游戏的分享、推荐、客服、激励视频和插屏接入见[单机游戏接入微信小游戏](WECHAT_OFFLINE_zh.md)。
+
 以下使用当前 `minigame.wechat` 的 Lua 契约。函数名为 snake_case；生成接口的参数字段沿用微信命名。
 wx 原生接口统一使用官方契约：login 返回 {code}，check_session 成功返回空对象。
 存储隔离、分享配置、支付订单与 SDK Object 属于独立业务能力，使用 minigame.sdk，不在 wx 下伪装原生接口。

@@ -26,6 +26,8 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
   const sdk = readFileSync(join(directory, "minigame", "sdk.lua"), "utf8");
   assert.ok(!readdirSync(directory).includes("test"));
   assert.match(readFileSync(join(directory, "docs", "WECHAT_NOTIFY_zh.md"), "utf8"), /messageDelivery/);
+  assert.match(readFileSync(join(directory, "docs", "WECHAT_OFFLINE_zh.md"), "utf8"), /sdk\.wechat_game/);
+  assert.equal(existsSync(join(directory, "runtime", "wechat_rank.open.js")), true);
   assert.match(readFileSync(join(directory, "minigame_notify", "ext.manifest.in"), "utf8"), /MinigameNotify/);
   const native = readFileSync(join(directory, "minigame_notify", "src", "notify.cpp"), "utf8");
   assert.match(native, /NotifyPumpReady/);
@@ -39,7 +41,7 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
   assert.deepEqual(readdirSync(join(directory, "minigame")).sort(),
     ["editor", "internal", "pump.go", "pump.script", "sdk.lua", "wechat.lua"]);
   assert.deepEqual(readdirSync(join(directory, "minigame", "internal")).sort(),
-    ["content_mount.lua", "delivery.lua", "objects.lua", "transport.lua"]);
+    ["content_mount.lua", "delivery.lua", "objects.lua", "transport.lua", "wechat_game.lua"]);
   assert.deepEqual(readdirSync(join(directory, "minigame", "editor")).sort(),
     ["build.lua", "export.editor_script"]);
   makeBundle({ directory: join(root, "input") });
@@ -57,6 +59,8 @@ test("fresh npm consumer exports only ABI 2 modules", (t) => {
       assert.ok(existsSync(join(output, "js/env/clock.js")));
       assert.equal(existsSync(join(output, "js/wechat.js")), platform === "wechat");
       assert.equal(existsSync(join(output, "js/wechat_generated.js")), platform === "wechat");
+      assert.equal(existsSync(join(output, "js/wechat_game.js")), platform === "wechat");
+      assert.equal(existsSync(join(output, "js/wechat_rank.js")), platform === "wechat");
       assert.equal(existsSync(join(output, "js/tt.js")), platform !== "wechat");
       const bootConfig = readFileSync(join(output, "js/boot_config.js"), "utf8");
       assert.match(bootConfig, new RegExp('"diagnostics": ' + diagnostics));

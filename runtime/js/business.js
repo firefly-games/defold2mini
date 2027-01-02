@@ -47,30 +47,37 @@ function registerSharing(methods, api, platform) {
   const menu = platform !== "tiktok" && api.onShareAppMessage;
   const copy = platform === "tiktok" && api.onCopyUrl;
   const fields = platform === "tiktok" ? { query: text } : { title: text, imageUrl: text, query: text };
-  const check = (args) => !matches(args, {}, fields) && INVALID;
-  let content = {};
-  let bound = false;
-  const provide = () => ({ ...content });
-  if (menu || copy) methods.set("share.configure", {
-    op: "command", check,
-    call(args) {
-      content = args;
-      if (!bound) {
-        (menu || copy)(provide);
-        bound = true;
-      }
-    },
-    dispose() {
-      const off = copy ? api.offCopyUrl : api.offShareAppMessage;
-      content = {};
-      if (bound && off) off(provide);
-    },
-  });
+  // WeChat asks for both cards synchronously. Keep independent snapshots per channel.
+  function provider(name, on, off, schema) {
+    let content = {};
+    let bound = false;
+    const provide = () => ({ ...content });
+    if (on) methods.set(name, {
+      op: "command", check: (args) => !matches(args, {}, schema) && INVALID,
+      call(args) {
+        content = args;
+        if (!bound) {
+          on(provide);
+          bound = true;
+        }
+      },
+      dispose() {
+        content = {};
+        if (bound && off) off(provide);
+      },
+    });
+    return provide;
+  }
+  const card = provider("share.configure", menu || copy, copy ? api.offCopyUrl : api.offShareAppMessage, fields);
+  if (platform === "wechat") {
+    provider("share.timeline", api.onShareTimeline, api.offShareTimeline,
+      { ...fields, imageUrlId: text, imagePreviewUrl: text, imagePreviewUrlId: text });
+  }
   if (api.shareAppMessage) methods.set("share.direct", {
-    op: "command", check,
+    op: "command", check: (args) => !matches(args, {}, fields) && INVALID,
     call(args) {
       // Acknowledges dispatch only. The host may not report a sharing outcome.
-      const task = api.shareAppMessage({ ...content, ...args });
+      const task = api.shareAppMessage({ ...card(), ...args });
       if (task && typeof task.then === "function") {
         task.then(undefined, () => console.warn("[session] direct share rejected"));
       }
