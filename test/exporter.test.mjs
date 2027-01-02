@@ -766,6 +766,7 @@ test("a release record requires both engine fingerprints", (t) => {
     assert.equal(result.report.engineInSupportMatrix, false);
     assert.equal(result.manifest.engine.inSupportMatrix, false);
     assert.ok(result.warnings.some((message) => /WASM binary.*verified release/.test(message)));
+    assert.doesNotMatch(result.warnings.join(" "), /Native Extension|is not in the support matrix/);
   }
 });
 
