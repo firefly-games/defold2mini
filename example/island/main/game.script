@@ -792,12 +792,16 @@ function init(self)
     self.chunks = {}
     self.props_dirty = {}
     for index = 1, world.CHUNKS * world.CHUNKS do
-        self.chunks[index] = { ground = gfx.new("#solid_factory"), props = gfx.new("#solid_factory"), water = gfx.new("#water_factory") }
+        local sheet = build.chunk_sheet(index)
+        self.chunks[index] = {
+            ground = gfx.new("#solid_factory", build.sea_floor(sheet)),
+            props = gfx.new("#solid_factory"),
+            water = gfx.new("#water_factory", build.ocean(sheet)),
+        }
     end
-    self.ocean = gfx.new("#water_factory")
-    gfx.upload(self.ocean, build.ocean(460))
-    self.sea_floor = gfx.new("#solid_factory")
-    gfx.upload(self.sea_floor, build.sea_floor(460))
+    local sea = build.open_sea(460)
+    self.ocean = gfx.new("#water_factory", build.ocean(sea))
+    self.sea_floor = gfx.new("#solid_factory", build.sea_floor(sea))
     self.actors = gfx.new("#solid_factory")
     self.bodies = {}
     self.sails = {}

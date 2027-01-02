@@ -824,18 +824,25 @@ function M.water_chunk(w, chunk_x, chunk_z)
 end
 
 --- The four sheets that surround the map out to `reach`, as corner lists.
-local function around(reach)
+function M.open_sea(reach)
     local e = HALF
     return {
         { -reach, -reach, reach, -e }, { -reach, e, reach, reach }, { -reach, -e, -e, e }, { e, -e, reach, e },
     }
 end
 
+--- Cover a chunk with flat sea while its detailed meshes wait for a turn.
+function M.chunk_sheet(index)
+    local x = (index - 1) % world.CHUNKS * CHUNK - HALF
+    local z = floor((index - 1) / world.CHUNKS) * CHUNK - HALF
+    return { { x, z, x + CHUNK, z + CHUNK } }
+end
+
 --- The open sea around the map, out to the horizon. It has the depth of the
 -- map's own border, so there is no seam where the map ends.
-function M.ocean(reach)
+function M.ocean(sheets)
     begin()
-    for _, s in ipairs(around(reach)) do
+    for _, s in ipairs(sheets) do
         local x0, z0, x1, z1 = s[1], s[2], s[3], s[4]
         water_vertex(x0, z0, world.SEABED, true) water_vertex(x1, z0, world.SEABED, true) water_vertex(x1, z1, world.SEABED, true)
         water_vertex(x0, z0, world.SEABED, true) water_vertex(x1, z1, world.SEABED, true) water_vertex(x0, z1, world.SEABED, true)
@@ -844,12 +851,12 @@ function M.ocean(reach)
 end
 
 --- The sea floor under that open sea, in the colour of the map's own border.
-function M.sea_floor(reach)
+function M.sea_floor(sheets)
     begin()
     origin(0, 0, 0, 2)
     local col = mix(SEABED, DEEP, min(1, -world.SEABED / 1.3), 1)
     local y = world.SEABED
-    for _, s in ipairs(around(reach)) do
+    for _, s in ipairs(sheets) do
         quad(s[1], y, s[2], s[3], y, s[2], s[3], y, s[4], s[1], y, s[4], 0, 1, 0, { col[1], col[2], col[3] })
     end
     return finish()
