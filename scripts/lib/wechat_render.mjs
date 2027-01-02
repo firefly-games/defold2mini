@@ -156,6 +156,7 @@ export function renderDocumentation({ entries, inventory, officialApiCount, vers
     "构建工具保留全部官方声明的覆盖清单。首次使用 SDK 时，运行时只为已生成的 wx.* 方法及其配对退订方法绑定宿主函数。可选方法不可读或缺少配对退订时，该服务不可用。", "",
     "业务层单独管理 storage.* 隔离与迁移、share.* 缓存策略、payment.request 订单去重与核实、广告结算、组件持有的 SDK Object、lifecycle.* 和 diagnostics.*。这些能力不生成 wx 别名。project.js 只保留 legacyKeys 迁移配置。", "",
     "## 声明边界与人工验证", "",
+    "openCustomerServiceConversation 省略未定义字段结构的返回值 query。reportEvent 的 data 仅接受一层字符串、数字或布尔值字段。分享卡片、推荐组件和广告的手写接口见[微信单机游戏接入](WECHAT_OFFLINE_zh.md)。", "",
     "生成包装不会切换微信执行域。仅限开放数据域的接口（如 getUserCloudStorage、getGroupInfo、shareMessageToFriend）不能据此认定主域可用。getRelationFriendList 需要 scope.interactedUserInfo。调用前检查实际能力、用户授权与启动场景。", "",
     "清单中的 generated 和 stop-alias 表示已生成声明与包装（Declared）。统一示例已接入（Integrated）。模拟宿主联测（Simulated）验证桥接和回调，不能证明权限或业务结果。平台验收（Verified）必须逐项标明开发者工具或真机、版本及实际观察。详见[工程规范](ENGINEERING_zh.md)。", "",
     "文件系统、Task、二进制、同步返回值回调、无类型 any、空值及递归形状不能直接成为 JSON 透传。需要专门适配的接口全部列在下表，并非遗漏。getSetting/openSetting 的 SubscriptionsSetting.itemSettings 仍是 IAnyObject，本轮只省略该字段而不自动放宽类型。输入检查必填和已声明字段；结果只复制实际存在的已声明 JSON 字段，不转发 errMsg/errno 或未知字段。", "",

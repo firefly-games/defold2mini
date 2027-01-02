@@ -8,11 +8,11 @@ import { loadSupportMatrix } from "../src/core/meta.mjs";
 import { APP_ID, PLATFORMS, makeWorkspace } from "./helpers/workspace.mjs";
 import { readLuaApi } from "../scripts/lib/lua_api.mjs";
 
-function project(t, platform, persistence = "storage", custom = false) {
+function project(t, platform, persistence = "storage", custom = false, features) {
   const ws = makeWorkspace(t);
   const outputDir = ws.outputDir(platform);
   exportBundle({
-    platform, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, persistence, brotliQuality: 4,
+    platform, outputDir, bundleDir: ws.bundleDir, appId: APP_ID, persistence, brotliQuality: 4, features,
   });
   if (custom) {
     // Install the reviewed legacy-key migration policy in the isolated package.
@@ -112,6 +112,139 @@ for (const platform of PLATFORMS) {
     assert.equal(client.host.count("shareAppMessage"), 1);
   });
 }
+
+test("WeChat feature gates keep recording, update and profile actions explicit", async (t) => {
+  const events = {};
+  let applied = 0, shared = 0, destroyed = 0;
+  const config = { recorder: true, updates: true, profile_button: true };
+  const { query, request, command, poll, stop } = await project(t, "wechat", "storage", false, config)((api) => {
+    api.getUpdateManager = () => ({
+      onCheckForUpdate(fn) { events.check = fn; }, onUpdateReady(fn) { events.ready = fn; },
+      onUpdateFailed(fn) { events.failed = fn; }, applyUpdate() { applied++; },
+    });
+    api.getGameRecorder = () => ({
+      on(name, fn) { events[name] = fn; }, off(name) { delete events[name]; },
+      start() {}, stop() { events.stop(); return Promise.resolve(); }, abort() {},
+    });
+    api.operateGameRecorderVideo = ({ success }) => { shared++; success({}); };
+    api.createUserInfoButton = (options) => {
+      assert.equal(options.withCredentials, false);
+      return { onTap(fn) { events.tap = fn; }, offTap(fn) { assert.equal(fn, events.tap); },
+        destroy() { destroyed++; }, show() {} };
+    };
+    api.showModal = ({ success }) => success({ confirm: true, cancel: false });
+  });
+  assert.deepEqual(query("wechat.features").data, config);
+  assert.equal(command("updates.apply").ok, false);
+  events.ready();
+  events.check({ hasUpdate: false });
+  assert.equal(query("updates.state").data.state, "ready");
+  assert.equal(applied, 0);
+  assert.ok(command("updates.apply").ok);
+  assert.equal(applied, 1);
+  assert.equal(request("record.share", { title: "video" }).ok, false);
+  assert.ok(request("record.start").ok);
+  assert.equal(request("record.start").ok, false);
+  assert.deepEqual(poll(), []);
+  events.start();
+  assert.equal(poll()[0].data.state, "recording");
+  assert.ok(request("record.stop").ok);
+  await Promise.resolve();
+  assert.deepEqual(poll().map((item) => item.data.state), ["ready"]);
+  assert.equal(shared, 0);
+  assert.ok(request("record.share", { title: "video" }).ok);
+  assert.equal(shared, 1);
+  assert.ok(poll()[0].ok);
+  assert.ok(request("profile.button", { top: 20, left: 10 }).ok);
+  events.tap({ userInfo: { nickName: "island", avatarUrl: "unused" }, encryptedData: "unused" });
+  assert.deepEqual(poll()[0].data, { accepted: true, nickname: "island" });
+  assert.ok(request("profile.button", { top: 20, left: 10 }).ok);
+  stop(7); // rejected requests also consume a client-side id
+  assert.equal(destroyed, 2);
+  assert.ok(request("wx.showModal", { title: "Update" }).ok);
+  assert.equal(poll()[0].data.confirm, true);
+});
+
+test("WeChat cloud bounds staging, isolates stale versions and never trusts client fulfillment", async (t) => {
+  let initialized = 0;
+  const code = "DAO1." + "A".repeat(8000);
+  const config = { cloud_env: "test", cloud_function: "island" };
+  const { query, command, request, poll } = await project(t, "wechat", "storage", false, config)((api) => {
+    api.cloud = {
+      init(options) { initialized++; assert.equal(options.env, "test"); },
+      callFunction({ name, data, success }) {
+        assert.equal(name, "island");
+        if (data.action === "cloud.save") assert.equal(data.code, code);
+        success({ result: { ok: true, version: 3, code, conflict: true, fulfilled: false } });
+      },
+    };
+  });
+  assert.equal(initialized, 0);
+  assert.ok(request("cloud.read").ok);
+  const r = poll()[0].data;
+  assert.equal(r.size, code.length);
+  assert.equal(query("cloud.chunk", { generation: r.generation, offset: 0 }).data.text.length, 3000);
+  const { generation } = query("cloud.begin").data;
+  assert.equal(command("cloud.append", { generation, offset: 0, text: "非 ASCII" }).ok, false);
+  assert.equal(command("cloud.append", { generation, offset: 0, text: "a".repeat(3001) }).ok, false);
+  assert.equal(query("cloud.chunk", { generation: r.generation, offset: 0 }).ok, false);
+  assert.equal(command("cloud.append", { generation, offset: 1, text: "X" }).ok, false);
+  for (let offset = 0; offset < code.length; offset += 3000) {
+    assert.ok(command("cloud.append", { generation, offset, text: code.slice(offset, offset + 3000) }).ok);
+  }
+  assert.ok(request("cloud.save", { version: 2, generation }).ok);
+  assert.deepEqual(poll()[0].data, { conflict: true, version: 3 });
+  assert.equal(request("payment.verify", { orderId: "a", fulfilled: true }).ok, false);
+  assert.ok(request("payment.verify", { orderId: "a" }).ok);
+  assert.deepEqual(poll()[0].data, { fulfilled: false });
+  assert.equal(initialized, 1);
+});
+
+test("WeChat timeline snapshots stay separate from the friend menu and direct shares", async (t) => {
+  let friend, timeline, direct, bindings = 0;
+  const { command } = await project(t, "wechat")((api) => {
+    api.onShareAppMessage = fn => { friend = fn; };
+    api.onShareTimeline = fn => { bindings++; timeline = fn; };
+    api.shareAppMessage = data => { direct = data; };
+  });
+  assert.ok(command("share.configure", { title: "friend" }).ok);
+  assert.ok(command("share.timeline", { title: "draft" }).ok);
+  assert.ok(command("share.timeline", { title: "timeline", imagePreviewUrl: "pic.png" }).ok);
+  assert.equal(command("share.timeline", { arbitrary: true }).error.code, "INVALID_ARGUMENT");
+  assert.equal(command("share.direct", { imagePreviewUrl: "pic.png" }).error.code, "INVALID_ARGUMENT");
+  assert.ok(command("share.direct", { query: "from=button" }).ok);
+  assert.equal(bindings, 1);
+  timeline().title = "mutated";
+  assert.equal(timeline().title, "timeline");
+  assert.equal(timeline().imagePreviewUrl, "pic.png");
+  assert.equal(friend().title, "friend");
+  assert.equal(direct.title, "friend");
+  assert.equal(direct.imagePreviewUrl, undefined);
+});
+
+test("recommendation page filters named events and releases exactly its own listeners", async (t) => {
+  const listeners = new Map();
+  const client = await project(t, "wechat")(api => {
+    api.createPageManager = () => ({
+      on(event, fn) { listeners.set(event, fn); },
+      off(event, fn) { assert.equal(listeners.get(event), fn); listeners.delete(event); },
+      destroy() { assert.equal(listeners.size, 0); },
+    });
+  });
+  const { command, subscribe, poll } = client;
+  assert.ok(command("club.page.create", { ref: 1 }).ok);
+  const watch = event => subscribe("club.page.on_event", { ref: 1, event });
+  assert.equal(watch("other").error.code, "INVALID_ARGUMENT");
+  for (const event of ["ready", "show", "destroy", "error"]) assert.ok(watch(event).ok);
+  const late = listeners.get("destroy");
+  late({ isRecommended: false, unrelated: "ignore" });
+  listeners.get("error")({ errCode: -7, errMsg: "ignore" });
+  assert.deepEqual(poll().map(item => item.data), [{ isRecommended: false }, { errCode: -7 }]);
+  assert.ok(command("club.page.release", { ref: 1 }).ok);
+  assert.equal(listeners.size, 0);
+  late({ isRecommended: true });
+  assert.ok(poll().every(item => item.kind === "end"));
+});
 
 test("services: a stopped singleton stays locked through late close and never rewards on show", async (t) => {
   const closes = [];

@@ -19,6 +19,7 @@ export function readLuaApi(path = join(REPO_ROOT, "minigame", "sdk.lua")) {
   const entryLines = lines.length;
   if (basename(path) === "sdk.lua") {
     lines.push(...readText(join(dirname(path), "internal", "objects.lua")).split("\n"));
+    lines.push(...readText(join(dirname(path), "internal", "wechat_game.lua")).split("\n"));
   }
   const groups = [{ title: "Setup", functions: [] }];
   const methods = [];

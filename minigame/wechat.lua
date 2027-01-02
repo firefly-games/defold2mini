@@ -1103,6 +1103,16 @@ function M.open_customer_service_chat(self, args, callback)
     return sdk.request(self, "wx.openCustomerServiceChat", args == nil and {} or args, callback)
 end
 
+--- Open in-game customer support. The untyped return query is omitted. (wx.openCustomerServiceConversation)
+-- args {sendMessageImg?: string, sendMessagePath?: string, sendMessageTitle?: string, sessionFrom?: string,
+-- showMessageCard?: boolean}
+-- Returns id, err. The owning component receives callback(self, data, err) at most once.
+-- data {path: string}
+-- On OUTCOME_UNKNOWN check the outcome before repeating this action.
+function M.open_customer_service_conversation(self, args, callback)
+    return sdk.request(self, "wx.openCustomerServiceConversation", args == nil and {} or args, callback)
+end
+
 --- Show the game's privacy policy. (wx.openPrivacyContract)
 -- Returns id, err. The owning component receives callback(self, data, err) at most once.
 -- data {}
@@ -1165,6 +1175,13 @@ end
 -- On OUTCOME_UNKNOWN check the outcome before repeating this action.
 function M.remove_user_cloud_storage(self, args, callback)
     return sdk.request(self, "wx.removeUserCloudStorage", args == nil and {} or args, callback)
+end
+
+--- Send a configured event with flat string, number or boolean fields. (wx.reportEvent)
+-- args {eventId: string, data?: {[key]: string|number|boolean}}
+-- Returns accepted, err immediately. No completion notification.
+function M.report_event(args)
+    return sdk.command("wx.reportEvent", args == nil and {} or args)
 end
 
 --- Submit a configured monitoring counter. (wx.reportMonitor)

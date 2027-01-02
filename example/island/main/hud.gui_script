@@ -321,7 +321,7 @@ local function panel_collection(self)
 end
 
 local function panel_menu(self)
-    local back, top = sheet(self, "岛屿", 560, true)
+    local back, top = sheet(self, "岛屿", app.wechat_actions and 650 or 560, true)
     label(back, -300, top, "岛位", 22, SOFT, gui.PIVOT_W)
     for index = 1, 3 do
         local slot = app.slots[index]
@@ -348,9 +348,42 @@ local function panel_menu(self)
     button(self.panel_buttons, back, 155, top - 380, 290, 64, app.music and "音乐：开" or "音乐：关", { color = WHITE, size = 22 }, function()
         app.send({ type = "music" })
     end)
+    if app.wechat_actions then
+        button(self.panel_buttons, back, 0, top - 472, 600, 72, "微信 · 分享与推荐", { color = LEAF, size = 25 }, function()
+            self.panel = "wechat"
+            self.wechat_page = 1
+        end)
+    end
 end
 
-local PANELS = { sky = panel_sky, tasks = panel_tasks, collection = panel_collection, menu = panel_menu }
+local function panel_wechat(self)
+    local count, page = #app.wechat_actions, self.wechat_page or 1
+    local pages = math.ceil(count / 8)
+    local rows = math.ceil(math.min(count, 8) / 2)
+    local title = pages > 1 and ("微信  %d / %d"):format(page, pages) or "微信"
+    local back, top = sheet(self, title, 220 + rows * 94, true)
+    label(back, 0, top - 8, "分享游戏不含存档，想让朋友逛岛请复制岛屿码", 21, SOFT)
+    for i = 1, math.min(8, count - (page - 1) * 8) do
+        local action = app.wechat_actions[(page - 1) * 8 + i]
+        local reward = action.key == "reward"
+        local text = reward and app.gold_frame and "金边相框已解锁" or action.label
+        local x = i % 2 == 1 and -155 or 155
+        button(self.panel_buttons, back, x, top - 90 - math.floor((i - 1) / 2) * 94, 290, 76,
+            text, { color = reward and SUN or WHITE, size = 22 }, function()
+                if reward and app.gold_frame then return end
+                self.panel = nil
+                app.send({ type = "wechat", key = action.key })
+            end)
+    end
+    if pages > 1 then
+        button(self.panel_buttons, back, 155, top - 90 - rows * 94, 290, 62, page == pages and "第一页" or "下一页",
+            { color = LEAF, size = 22 }, function() self.wechat_page = page % pages + 1 app.changed() end)
+    end
+    button(self.panel_buttons, back, pages > 1 and -155 or 0, top - 90 - rows * 94, pages > 1 and 290 or 600, 62, "返回岛屿", { color = GREY, size = 22 },
+        function() self.panel = "menu" end)
+end
+
+local PANELS = { sky = panel_sky, tasks = panel_tasks, collection = panel_collection, menu = panel_menu, wechat = panel_wechat }
 
 -- ── photo mode ─────────────────────────────────────────────────
 
@@ -372,13 +405,14 @@ local function build_photo(self)
         nodes[#nodes + 1] = node
         return node
     end
-    if frame == "白边" or frame == "拍立得" then
+    if frame == "白边" or frame == "拍立得" or frame == "金边" then
         local thick = 26
-        edge(W / 2, H - thick / 2, W, thick, WHITE, nil, gui.ANCHOR_TOP)
-        edge(thick / 2, H / 2, thick, H, WHITE, gui.ANCHOR_LEFT, nil)
-        edge(W - thick / 2, H / 2, thick, H, WHITE, gui.ANCHOR_RIGHT, nil)
+        local border = frame == "金边" and SUN or WHITE
+        edge(W / 2, H - thick / 2, W, thick, border, nil, gui.ANCHOR_TOP)
+        edge(thick / 2, H / 2, thick, H, border, gui.ANCHOR_LEFT, nil)
+        edge(W - thick / 2, H / 2, thick, H, border, gui.ANCHOR_RIGHT, nil)
         local bottom = frame == "拍立得" and 300 or 250
-        edge(W / 2, bottom / 2, W, bottom, WHITE, nil, gui.ANCHOR_BOTTOM)
+        edge(W / 2, bottom / 2, W, bottom, border, nil, gui.ANCHOR_BOTTOM)
         if frame == "拍立得" then
             local caption = label(nil, W / 2, 268, ("捏一座岛  %s"):format(catalog.SEASONS[app.season]), 26, SOFT)
             gui.set_yanchor(caption, gui.ANCHOR_BOTTOM)
@@ -397,6 +431,7 @@ local function build_photo(self)
             { color = app.filter == index and SUN or CREAM, size = 22 }, function() app.send({ type = "filter", index = index }) end)
     end
     for index, name in ipairs(catalog.frames) do
+        if name == "金边" and not app.gold_frame then break end
         button(self.photo_buttons, bar, 66 + (index - 1) * 118, 132, 108, 54, name,
             { color = app.frame == index and SUN or CREAM, size = 22 }, function() app.send({ type = "frame", index = index }) end)
     end
@@ -516,6 +551,10 @@ local function find_button(self, x, y)
 end
 
 function on_input(self, action_id, action)
+    if app.rank or app.display_ad or app.profile_button then
+        if action_id == TOUCH and action.released then app.send({ type = "wechat", key = "close" }) end
+        return true
+    end
     if not app.progress then return false end
     if app.film then return true end
 

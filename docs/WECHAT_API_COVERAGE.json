@@ -1073,7 +1073,7 @@
     {
       "name": "offShareTimeline",
       "status": "needs-adapter",
-      "reason": "Synchronous share provider uses cached share.configure state"
+      "reason": "Synchronous timeline provider uses cached share.timeline state"
     },
     {
       "name": "offShow",
@@ -1384,7 +1384,7 @@
     {
       "name": "onShareTimeline",
       "status": "needs-adapter",
-      "reason": "Synchronous share provider uses cached share.configure state"
+      "reason": "Synchronous timeline provider uses cached share.timeline state"
     },
     {
       "name": "onShow",
@@ -1523,8 +1523,8 @@
     },
     {
       "name": "openCustomerServiceConversation",
-      "status": "needs-adapter",
-      "reason": "Unsupported untyped value: any"
+      "status": "generated",
+      "service": "wx.openCustomerServiceConversation"
     },
     {
       "name": "openPhotoTopicView",
@@ -1583,8 +1583,8 @@
     },
     {
       "name": "reportEvent",
-      "status": "needs-adapter",
-      "reason": "Unsupported untyped value: any"
+      "status": "generated",
+      "service": "wx.reportEvent"
     },
     {
       "name": "reportMonitor",

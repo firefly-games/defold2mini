@@ -3,7 +3,7 @@
 Complete reference for CLI options, platform differences, runtime behavior (saves, audio, input, display, network, subpackages), and troubleshooting. For a first export, see the [quick start](QUICK_START.md).
 
 > [!WARNING]
-Use the v0.5.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
+Use the v0.6.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
 
 ## 1. Requirements
 
@@ -108,7 +108,9 @@ TikTok is not a Douyin alias: its entry, config, and namespace differ, and the h
 
 ## 6. Lua SDK
 
-Use the v0.5.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
+For WeChat games, start with [the reusable game client](WECHAT_OFFLINE_zh.md) and the [Lua reference](API.md). Use the library and exporter from the same source revision. The game owns consent, reward rules and save encoding.
+
+Use the v0.6.0 source for both the CLI and Lua SDK. Run `npm ci` and `npm pack` in the checkout. Add a library ZIP from the same commit to Defold or copy the minigame directory. Add one persistent /minigame/pump.go for async work. Forward on_message and detach in final in each owning component.
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -145,7 +147,7 @@ For WeChat-specific calls, see the [official-declaration-generated wrappers](WEC
 Require `minigame.wechat` as `wx`, then call e.g. `wx.get_network_type(self, {}, callback)`.
 Argument/result fields keep their official spellings. Forward sdk.on_message, detach in final,
 and stop event handles with sdk.stop or the generated off_xxx(self, id) helpers. The generator
-inventories all 387 declared Wx members: 184 generated handlers and 28 listener stop helpers.
+inventories all 387 declared Wx members with 186 generated handlers and 28 listener stop helpers.
 Every native entry uses wx.* with its official fields; login returns {code}, and check_session
 succeeds with an empty object. WeChat no longer registers the old account.*, ui.* or system.*
 forwarding services. Storage isolation, sharing policy, payments and owned resources remain

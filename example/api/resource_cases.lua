@@ -106,6 +106,11 @@ function M.register(section, add, failed, response)
         if not config.openlink then return done("skip", "test openlink required") end
         local obj, err = select_resource(owner, "page", sdk.create_club_page, {})
         if not obj then return failed(done, err) end
+        if obj.on_event then
+            obj:on_event(owner, "destroy", function(_, _, issue)
+                if not issue then done("info", "page closed") end
+            end)
+        end
         local id, issue = obj:load(owner, config.openlink, response(done))
         if not id then failed(done, issue) end
     end)

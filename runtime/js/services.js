@@ -98,6 +98,6 @@ export function sessionMethods(runtime, adapter, database, markPlayable, config,
     } }],
   ]);
 
-  runtime.platformServices.registerServices(methods, runtime, diagnostics);
+  runtime.platformServices.registerServices(methods, runtime, diagnostics, config, adapter);
   return methods;
 }

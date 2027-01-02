@@ -58,11 +58,26 @@ assert(#calls == 3 and calls[3] == manual_output)
 local saved = { wechat = { appId = "touristappid", outputDir = "build/wechat", requireNotify = true, autoExport = true } }
 saved.wechat.allPackages = true
 local switch_to, original, stage, exported, fail_build, removed
+local section = 0
 local function identity(value) return value end
 editor.ui = {
     PADDING = { LARGE = 1 }, label = identity, string_field = identity, select_box = identity,
     check_box = identity, dialog_button = identity, dialog = identity, grid = identity,
     show_dialog = function(dialog)
+        if section == 0 then
+            assert(dialog.buttons[4].result == "features")
+            section = 1
+            return "features"
+        elseif section < 4 then
+            assert(dialog.title:find("WeChat " .. section .. "/3", 1, true))
+            for _, row in ipairs(dialog.content.children) do
+                if row[1].text == "share" then row[2].on_value_changed(false) end
+                if row[1].text == "banner unit" then row[2].on_value_changed(" test ") end
+                if row[1].text == "ranking" then row[2].on_value_changed(true) end
+            end
+            section = section + 1
+            return "next"
+        end
         for _, row in ipairs(dialog.content.children) do
             if row[1].text == "Message delivery" then
                 assert(row[2].value == original)
@@ -111,6 +126,7 @@ original = native
 for _, mode in ipairs({pure, native, pure, native}) do
     stage, exported, removed, switch_to = nil, nil, nil, mode
     commands[1].run()
+    assert(saved.wechat.features.share == false and saved.wechat.features.banner_unit == "test" and saved.wechat.features.ranking)
     assert(saved.wechat.messageDelivery == (mode == native and "native" or "polling"))
     assert(exported and removed == "/" .. (stage or exported))
     original = mode

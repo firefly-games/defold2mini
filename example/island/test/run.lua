@@ -211,5 +211,6 @@ world.sculpt(w, "lower", 0, 0, 30, 20)
 local removed = world.tidy(w, catalog.is_building)
 check("tidy removes drowned objects", removed > 5 and world.stats(w).objects == 0, removed)
 
+require("test.wechat")(check)
 print(("%d checks passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -181,7 +181,7 @@ M.filters = {
     { name = "黑白", grade = { 1, 1, 1, 0 } },
     { name = "糖果", grade = { 1.05, 1.02, 1.08, 1.45 } },
 }
-M.frames = { "无框", "白边", "拍立得", "电影" }
+M.frames = { "无框", "白边", "拍立得", "电影", "金边" }
 
 --- Island level from what has been built.
 function M.level(stats, population)

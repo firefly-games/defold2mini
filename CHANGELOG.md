@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Create a reusable WeChat game client with `sdk.wechat_game`. Both delivery modes use the same API and keep ABI 2.
+- Configure sharing, ads and optional services in the editor or the `wechat.features` export profile. Only enable cloud backups, recording and analytics when the game needs them.
+- Use Island as the full integration example. The API test project and Island now live under `example/`.
+- Export a friend leaderboard in its own open data context. See the [integration guide](docs/WECHAT_OFFLINE_zh.md) for opt-in services and [release notes](docs/releases/v0.6.0.md) for verification limits.
+
 ## 0.5.0
 
 See the [release notes](docs/releases/v0.5.0.md) for validation coverage and limitations.

@@ -3,12 +3,12 @@ name: defold-minigame
 description: Export a Defold game as a WeChat, Douyin, or TikTok mini game with the defold-minigame exporter, and use its minigame Lua SDK for login, storage, sharing, ads, payment, host audio, and subpackages. Use when the user wants a Defold project to run as a mini game (微信小游戏, 抖音小游戏, TikTok Mini Game), mentions defold-minigame, defold2mini, or defold_for_minigame, hits an export error or a start-up failure in WeChat DevTools, Douyin DevTools, or ttmg, or writes Lua that calls minigame functions.
 license: MIT
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # Defold Mini Game
 
-This skill describes version 0.5.0, with experimental platform support. Match the SDK and CLI to the same source revision. Validate the user's game separately. Do not publish, pay or replace user files during testing.
+This skill describes version 0.6.0, with experimental platform support. Match the SDK and CLI to the same source revision. Validate the user's game separately. Do not publish, pay or replace user files during testing.
 
 ## Export
 
@@ -22,9 +22,9 @@ Use minigame.sdk and one pump.go for async work. Check sdk.query("runtime.info",
 
 Pin both parts to the same published version.
 
-    git clone --branch v0.5.0 --depth 1 https://github.com/firefly-games/defold2mini.git
-    npx --yes github:firefly-games/defold2mini#v0.5.0 --version
-    https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.5.0.zip
+    git clone --branch v0.6.0 --depth 1 https://github.com/firefly-games/defold2mini.git
+    npx --yes github:firefly-games/defold2mini#v0.6.0 --version
+    https://github.com/firefly-games/defold2mini/archive/refs/tags/v0.6.0.zip
 
 ## The three platforms
 

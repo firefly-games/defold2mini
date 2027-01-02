@@ -455,7 +455,7 @@ test("unified example exercises advertised host operations including live object
   const host = ws.host("wechat", { extendApi(api) {
     wechat = installWechatFixture(api);
     for (const type of ["BannerAd", "InterstitialAd", "CustomAd", "SplashAd", "InnerAudioContext", "GameClubButton", "PageManager"]) {
-      api["create" + type] = resource;
+      api["create" + type] = type === "PageManager" ? () => ({ ...resource(), on() {}, off() {} }) : resource;
     }
     for (const method of ["showShareMenu", "showLoading", "hideLoading", "showToast", "hideToast", "showModal", "vibrateShort", "vibrateLong", "setKeepScreenOn",
       "setClipboardData", "getClipboardData", "exitMiniProgram", "restartMiniProgram", "getGameClubData", "login", "checkSession"]) {
@@ -497,7 +497,7 @@ test("unified example exercises advertised host operations including live object
   assert.equal(session.diagnostics.sdkObjects.current, 0);
   assert.ok(session.diagnostics.sdkObjects.peak > 0);
   assert.ok(session.diagnostics.transport.polls > 0);
-  const { methods: handles } = readLuaApi();
+  const handles = readLuaApi().methods.filter(({ key }) => !key.startsWith("game."));
   const actions = new Set([...accepted].filter((name) => /^(audio|club|ads)\./.test(name) && !name.startsWith("ads.rewarded."))
     .map((name) => name.split(".").at(-1)));
   for (const { name } of handles) {
@@ -506,6 +506,17 @@ test("unified example exercises advertised host operations including live object
   t.diagnostic(accepted.size + " accepted services, one rejected order, " + handles.length + " object methods");
   assert.ok(methods.size > 70);
   assert.deepEqual([...methods].filter((method) => !accepted.has(method)), ["payment.request"]);
+});
+
+test("WeChat game workflows work without an Island module or a GUI", { skip }, async () => {
+  const scenario = "scenario_game.lua";
+  const source = readFileSync(join("test", "lua", scenario), "utf8");
+  for (const record of readLuaApi().methods.filter(({ key }) => key.startsWith("game."))) {
+    assert.ok(source.includes("game:" + record.name + "("), "Missing workflow " + record.key);
+  }
+  const { results } = await runLua({ mode: "bridge", scenario, answer: () => assert.fail("Unexpected host access") });
+  assert.ok(results.length > 0);
+  assert.deepEqual(results.filter((item) => !item.ok), []);
 });
 
 test("async destruction completes independently of its observers and scene lifetime", { skip }, async (t) => {

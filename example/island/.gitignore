@@ -3,3 +3,5 @@
 /.editor_settings
 *.DS_Store
 /output/
+/node_modules/
+/minigame.export.json

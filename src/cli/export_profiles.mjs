@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { z } from "zod";
 
 import { ExportError } from "../core/errors.mjs";
+import { wechatFeatures } from "../exporter/wechat_features.mjs";
 import { normalisePlatform } from "../platforms.mjs";
 
 const fields = {
@@ -21,6 +22,7 @@ const fields = {
 const profile = z.strictObject(fields);
 const profiles = z.strictObject({
   wechat: profile.extend({
+    features: wechatFeatures.optional(),
     libVersion: z.string().optional(),
     bootLayout: z.string().optional(),
     messageDelivery: z.enum(["polling", "native"]).optional(),

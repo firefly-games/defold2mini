@@ -9,7 +9,8 @@ const read = (file) => readFileSync(new URL(file, root), "utf8");
 
 test("the SDK shares one delivery module and only the transport crosses the JSON bridge", () => {
   const graph = {
-    sdk: ["delivery", "objects", "transport"],
+    sdk: ["delivery", "objects", "transport", "wechat_game"],
+    "internal/wechat_game": [],
     "internal/objects": ["delivery", "transport"],
     "internal/delivery": ["content_mount", "transport"],
     "internal/content_mount": [],

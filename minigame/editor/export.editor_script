@@ -43,15 +43,55 @@ local function optional_number(profile, key, label, auto)
     end
 end
 
-local function configure(platform)
-    local profiles = build.load_profiles()
-    local values = profiles[platform] or {
-        outputDir = "build/minigame/" .. platform,
-    }
-    local tools = {
-        node = editor.prefs.get("defold2mini.node"),
-        cli = editor.prefs.get("defold2mini.cli"),
-    }
+local sections = {
+    { "Sharing and community", { "share", "timeline", "recommend", "customer_service" },
+        { "title", "image_url", "club_openlink", "customer_corp_id", "customer_url", "subscription_id" } },
+    { "Advertising and analytics", { "preload", "analytics" },
+        { "rewarded_unit", "interstitial_unit", "banner_unit", "custom_unit", "interval" } },
+    { "Game services", { "screenshot", "recorder", "updates", "ranking", "desktop", "profile_button" },
+        { "rank_key", "rank_title", "cloud_env", "cloud_function" } },
+}
+
+local function features_dialog(values)
+    local features = {}
+    for key, value in pairs(values.features or {}) do features[key] = value end
+    local index = 1
+    while index do
+        local section, rows = sections[index], {}
+        for _, key in ipairs(section[2]) do
+            local enabled = features[key]
+            if enabled == nil then enabled = key == "share" or key == "timeline" or key == "recommend" end
+            add_field(rows, key:gsub("_", " "), ui.check_box({
+                text = "Enabled", value = enabled, on_value_changed = function(value) features[key] = value end,
+            }))
+        end
+        for _, key in ipairs(section[3]) do
+            text_field(rows, features, key == "interval" and "Ad interval (seconds, min 60)" or key:gsub("_", " "), key)
+        end
+        local action = ui.show_dialog(ui.dialog({
+            title = "WeChat " .. index .. "/3 — " .. section[1],
+            content = ui.grid({ children = rows, columns = { {}, { grow = true } }, padding = ui.PADDING.LARGE }),
+            buttons = {
+                ui.dialog_button({ text = "Cancel", cancel = true }),
+                ui.dialog_button({ text = index == 1 and "Back to export" or "Previous", result = "previous" }),
+                ui.dialog_button({ text = index == #sections and "Done" or "Next", result = "next", default = true }),
+            },
+        }))
+        if not action then return end
+        index = index + (action == "previous" and -1 or 1)
+        if index < 1 or index > #sections then break end
+    end
+    if features.interval == "" then features.interval = nil end
+    if features.rank_key == "" then features.rank_key = nil end
+    if features.rank_title == "" then features.rank_title = nil end
+    optional_number(features, "interval", "Ad interval")
+    if features.interval then assert(features.interval >= 60 and features.interval % 1 == 0, "Use at least 60 whole seconds.") end
+    local has_cloud = (features.cloud_env or "") ~= ""
+    assert(has_cloud == ((features.cloud_function or "") ~= ""), "Set both cloud env and function.")
+    values.features = next(features) and features or nil
+end
+
+local function export_dialog(platform, values, tools)
     local rows = {}
     text_field(rows, values, platform == "tiktok" and "Client Key" or "App ID", "appId")
     text_field(rows, values, "Project name", "name")
@@ -100,15 +140,30 @@ local function configure(platform)
     text_field(rows, tools, "Node executable (optional)", "node")
     text_field(rows, tools, "CLI entry (optional)", "cli")
 
-    local action = ui.show_dialog(ui.dialog({
+    return ui.show_dialog(ui.dialog({
         title = "Mini Game — " .. titles[platform],
         content = ui.grid({ children = rows, columns = { {}, { grow = true } }, padding = ui.PADDING.LARGE }),
         buttons = {
             ui.dialog_button({ text = "Cancel", cancel = true }),
             ui.dialog_button({ text = "Save", result = "save" }),
             ui.dialog_button({ text = "Save and Export", result = "export", default = true }),
+            platform == "wechat" and ui.dialog_button({ text = "WeChat features...", result = "features" }) or nil,
         },
     }))
+end
+
+local function configure(platform)
+    local profiles = build.load_profiles()
+    local values = profiles[platform] or { outputDir = "build/minigame/" .. platform }
+    local tools = {
+        node = editor.prefs.get("defold2mini.node"),
+        cli = editor.prefs.get("defold2mini.cli"),
+    }
+    local action
+    repeat
+        action = export_dialog(platform, values, tools)
+        if action == "features" then features_dialog(values) end
+    until action ~= "features"
     if not action then
         return
     end

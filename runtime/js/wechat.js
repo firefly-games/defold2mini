@@ -3,6 +3,7 @@ import { invoke, INVALID } from "./arguments";
 import { registerBusiness } from "./business";
 import { registerTransactions } from "./transactions";
 import { registerObjects } from "./objects";
+import { registerGameServices } from "./wechat_game";
 
 /**
  * Bind only the native methods owned by this platform at first SDK use.
@@ -17,7 +18,9 @@ export function bindPlatform(target, bind) {
     bind(name);
     if (off) bind(off);
   }
-  for (const name of ["onShareAppMessage", "offShareAppMessage", "requestMidasPayment", "createGameClubButton", "createPageManager"]) {
+  for (const name of ["onShareAppMessage", "offShareAppMessage", "onShareTimeline", "offShareTimeline",
+    "getUpdateManager", "getGameRecorder", "operateGameRecorderVideo", "getOpenDataContext", "createUserInfoButton",
+    "requestMidasPayment", "createGameClubButton", "createPageManager"]) {
     bind(name);
   }
 }
@@ -27,10 +30,13 @@ export function bindPlatform(target, bind) {
  * @param {Map<string, import("./transport").SessionService>} methods Session-owned service table.
  * @param {object} runtime Bound host methods and lifecycle state.
  * @param {object|null} [diagnostics] Optional resource counters.
+ * @param {object} [config] Exported public settings.
+ * @param {object} [adapter] Display and frame hooks.
  * @returns {void} Installs handlers in the session table. The bridge disposes them at shutdown.
  * @throws {Error} A service name is already registered.
  */
-export function registerServices(methods, runtime, diagnostics) {
+export function registerServices(methods, runtime, diagnostics, config = {}, adapter) {
+  registerGameServices(methods, runtime, config.features, adapter);
   registerBusiness(methods, runtime);
   registerTransactions(methods, runtime);
   registerObjects(methods, runtime, diagnostics);
@@ -124,6 +130,10 @@ export function registerWechat(methods, { platform, api }, diagnostics) {
 
       call(args, send) {
         const project = (value) => {
+          // A non-editable dialog has no text field on some clients.
+          if (entry.name === "showModal" && !args.editable && value && value.content === undefined) {
+            value = { ...value, content: "" };
+          }
           const result = typed(entry.result, entry.projection === "rejection"
             ? { reason: rejectionReason(value && value.reason) } : value, false, entry.name);
           if (entry.name === "login" && (!result.code || !result.code.trim())) throw new Error("Missing login code");

@@ -1,4 +1,4 @@
-# Defold Mini Game · v0.5.0
+# Defold Mini Game · v0.6.0
 
 <img src="docs/images/banner-zh.svg" alt="Defold 打出的 HTML5 包（dmloader.js、引擎胶水、引擎二进制、归档）经过 defold-minigame export 一条命令，变成微信、抖音或 TikTok 的小游戏工程。" />
 
@@ -7,6 +7,8 @@ ABI 2，实验性支持。将 Defold 1.14.2 单线程 HTML5 包转换为小游�
 [English](README.md) · [中文](README_zh.md) · [快速开始](docs/QUICK_START_zh.md) · [使用指南](docs/USAGE_zh.md) · [示例](example/README.md) · [Lua API](docs/API_zh.md) · [统一验收](docs/ACCEPTANCE_zh.md) · [分支与版本管理](docs/VERSIONING_zh.md)
 
 ## 从版本标签对应的源码运行
+
+微信项目可直接使用[游戏客户端](docs/WECHAT_OFFLINE_zh.md)，接入分享、推荐、广告、回放、好友榜和云存档。CLI 和 Lua 库应来自同一修订。候选版本打标签前，请使用本地 SDK。
 
 ```bash
 npm ci

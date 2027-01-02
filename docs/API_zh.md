@@ -2,7 +2,7 @@
 
 <!-- 本文件由 scripts/generate_api_docs.mjs 根据 Lua SDK 注释生成，不要手工修改。 -->
 
-ABI 2 提供 17 个 Lua 函数，用于调用小游戏服务、管理组件回调和加载内容。
+ABI 2 提供 18 个 Lua 函数，用于调用小游戏服务、管理组件回调和加载内容。
 
 ```lua
 local sdk = require "minigame.sdk"
@@ -13,6 +13,10 @@ local sdk = require "minigame.sdk"
 同步查询返回数据，命令返回成功标记，失败时附错误表。异步请求和订阅受理时返回编号，失败时返回 nil 和错误表。回调在发起调用的组件中执行，签名为 callback(self, data, err)。
 
 ## 服务与组件
+
+### `sdk.wechat_game(self, options)`
+
+为当前组件创建微信游戏客户端。选项、生命周期和调用示例见 docs/WECHAT_OFFLINE_zh.md。
 
 ### `sdk.query(method, args)`
 
@@ -68,7 +72,7 @@ local sdk = require "minigame.sdk"
 
 ### `sdk.create_club_page(self, options)`
 
-创建微信游戏圈页面管理器，加载页面时传入 openlink。
+创建微信开放页面管理器，用于推荐组件或游戏圈。加载时传入 openlink。
 
 ### `sdk.detach(self)`
 
@@ -198,4 +202,76 @@ local sdk = require "minigame.sdk"
 
 ### `club_page:load(owner, openlink, callback)`
 
-请求加载 openlink 指定的游戏圈页面，返回请求编号。
+请求加载 openlink 指定的微信开放页面，返回请求编号。
+
+### `club_page:on_event(owner, event, callback)`
+
+监听 ready、show、destroy 或 error。推荐组件关闭时可能返回 isRecommended。
+
+## 微信游戏客户端
+
+通过 `local game = sdk.wechat_game(self, options)` 创建。完成回调为 `done(data, err)`，立即拒绝时也会调用。先检查 err。
+
+### `game:report(event, source)`
+
+开启统计后上报预定义事件。请勿传身份信息和存档内容。
+
+### `game:observe(on_network, on_hide)`
+
+监听网络和可见性变化。on_network 收到联网标记，隐藏时关闭浮层。每个实例只注册一次。
+
+### `game:configure_share()`
+
+初始化菜单分享与朋友圈卡片，创建实例后调用一次。
+
+### `game:share(image)`
+
+由玩家点击触发分享，可传临时图片路径替换卡片封面。返回成功只代表调用已受理。
+
+### `game:subscribe_message(done)`
+
+请求授权配置的订阅模板。用 data.accepted 判断是否同意。
+
+### `game:toggle_recording(done)`
+
+按当前状态开始或停止录屏，检查 data.state 是否为 recording 或 ready。
+
+### `game:share_recording(done)`
+
+在玩家单独点击时打开回放分享面板。
+
+### `game:open_page(key, done, recommended)`
+
+传 recommend 或 club 打开页面。包含冷却和并发保护，仅在关闭事件确认推荐时调用 recommended。
+
+### `game:preload()`
+
+预加载激励视频，不自动播放，已有缓存或请求时跳过。
+
+### `game:rewarded(done)`
+
+播放激励广告。仅当 data.completed == true 时由游戏幂等发奖。
+
+### `game:show_interstitial(can_show)`
+
+在自然间歇加载插屏。展示前再次检查可选的 can_show 条件，加载超时跳过。
+
+### `game:close_overlay()`
+
+关闭好友榜和展示广告，在 detach 前调用。
+
+### `game:display_ad(kind, style, on_close)`
+
+传 banner 或 custom 和微信样式，返回受理标记。宿主关闭或报错时 on_close 接收可选的错误表。
+
+### `game:rank_score(value, done)`
+
+取得明确同意后上传非负整数成绩并打开好友榜。
+
+### `game:read_save(done)`
+
+读取云存档 data.code 与 data.version。版本为零表示尚无存档。
+
+### `game:write_save(code, version, done)`
+
+按最近读取的版本写入可移植文本。遇到 data.conflict 应先解决冲突。

@@ -145,7 +145,7 @@ for (const platform of PLATFORMS) {
     const output = workspace.outputDir(platform);
 
     const platformFiles = platform === "wechat"
-      ? ["js/wechat.js", "js/wechat_generated.js", "project.private.config.json"] : ["js/tt.js"];
+      ? ["js/wechat.js", "js/wechat_game.js", "js/wechat_generated.js", "js/wechat_rank.js", "project.private.config.json"] : ["js/tt.js"];
     const expected = [...EXPECTED_FILES, ...platformFiles].sort();
     assert.deepEqual(listFiles(output), expected);
     assert.equal(result.platform, platform);
